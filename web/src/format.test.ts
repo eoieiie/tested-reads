@@ -13,6 +13,7 @@ import {
   formatRecommendationStat,
   formatTeamSpecificConclusion,
   formatTeamSpecificTable,
+  formatTimedSummary,
   formatTime,
   hasTodayItems,
   isBelowRoundThreshold,
@@ -161,6 +162,7 @@ describe("display formatting", () => {
   it("formats rates and unavailable values", () => {
     expect(formatPercent(0.625)).toBe("63%");
     expect(formatPercent(0.625, 1)).toBe("62.5%");
+    expect(formatPercent(-0.0004, 1)).toBe("0.0%");
     expect(formatPercent(null)).toBe("—");
   });
 
@@ -168,7 +170,18 @@ describe("display formatting", () => {
     expect(formatPp(2.35)).toBe("+2.4 pp");
     expect(formatPp(-1.25)).toBe("-1.3 pp");
     expect(formatPp(0)).toBe("0.0 pp");
+    expect(formatPp(-0.04)).toBe("0.0 pp");
+    expect(formatPp(0.04)).toBe("0.0 pp");
     expect(formatPp(undefined)).toBe("—");
+  });
+
+  it("puts the time at the beginning of a summary sentence", () => {
+    expect(formatTimedSummary("NRG look like the league here.", "0:40")).toBe(
+      "At 0:40, NRG look like the league here.",
+    );
+    expect(formatTimedSummary("NRG clear A late.", "0:20")).toBe("At 0:20, NRG clear A late.");
+    expect(formatTimedSummary("NRG leave B exposed.", "0:40")).toBe("At 0:40, NRG leave B exposed.");
+    expect(formatTimedSummary("NRG look like the league here.", "")).toBe("NRG look like the league here.");
   });
 
   it("formats seconds as m:ss", () => {

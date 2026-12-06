@@ -421,6 +421,27 @@ test("Attack plan does not repeat the primary passing item in its list", async (
   await expect(page.locator(".recommendation-list")).not.toContainText("Synthetic top passing item");
 });
 
+test("attack plan, utility, and weak-spot summaries start with their time", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.attack_plan = [];
+    data.utility = [];
+    data.weak_spots = [];
+    data.attack_plan_summary = "NRG look like the league here.";
+    data.utility_summary = "NRG clear A late.";
+    data.weak_spots_summary = "NRG leave B exposed.";
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo&tab=attack_plan");
+
+  await expect(page.locator(".conclusion")).toHaveText("At 0:40, NRG look like the league here.");
+  await page.getByRole("button", { name: "Utility to clear" }).click();
+  await expect(page.locator(".conclusion")).toHaveText("At 0:20, NRG clear A late.");
+  await page.getByRole("button", { name: "Weak spots" }).click();
+  await expect(page.locator(".conclusion")).toHaveText("At 0:40, NRG leave B exposed.");
+});
+
 test("Operator view shows holders, timed layers, and its descriptive note", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const pageErrors: string[] = [];
@@ -437,6 +458,9 @@ test("Operator view shows holders, timed layers, and its descriptive note", asyn
   await expect(page.locator(".operator-window-grid section h4")).toHaveText(["0–20 s", "20–40 s"]);
   await expect(page.locator(".operator-summary")).toContainText("Operator in 30/90 defence rounds");
   await expect(page.locator(".operator-summary")).toContainText("Main holder Player09 (Sova) 9/30 rounds · someone else 21/30");
+  await expect(page.locator(".operator-summary h4").filter({ hasText: "Holders" }).locator("+ ul")).toContainText(
+    "Player09 · Sova · 9/30 Operator rounds",
+  );
   const spot = page.locator(".operator-window-grid section").first().locator("li").first();
   const forward = page.locator(".operator-summary > ul").nth(1).locator("li").first();
   const spotCount = (await spot.textContent())?.match(/(\d+)\/(\d+)/);

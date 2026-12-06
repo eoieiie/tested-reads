@@ -145,15 +145,21 @@ export function formatPercent(rate: number | null | undefined, digits = 0): stri
   if (rate === null || rate === undefined || !Number.isFinite(rate)) {
     return "—";
   }
-  return `${(rate * 100).toFixed(digits)}%`;
+  const rounded = Number((rate * 100).toFixed(digits));
+  return `${rounded.toFixed(digits)}%`;
 }
 
 export function formatPp(points: number | null | undefined): string {
   if (points === null || points === undefined || !Number.isFinite(points)) {
     return "—";
   }
-  const sign = points > 0 ? "+" : "";
-  return `${sign}${points.toFixed(1)} pp`;
+  const rounded = Number(points.toFixed(1));
+  const sign = rounded > 0 ? "+" : "";
+  return `${sign}${rounded.toFixed(1)} pp`;
+}
+
+export function formatTimedSummary(summary: string, time: string): string {
+  return summary && time ? `At ${time}, ${summary}` : summary;
 }
 
 export function formatTime(seconds: number): string {

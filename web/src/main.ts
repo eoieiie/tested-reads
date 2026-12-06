@@ -28,6 +28,7 @@ import {
   formatTeamSpecificConclusion,
   formatTeamSpecificTable,
   formatTime,
+  formatTimedSummary,
   isBelowRoundThreshold,
   partitionRecommendations,
 } from "./format";
@@ -133,7 +134,7 @@ if (mount) {
     if (!operator) return "";
     const displayed = operator.fallback === "all_maps" && operator.all_maps ? operator.all_maps : operator;
     const defence = displayed.defence_rounds;
-    const holders = displayed.holders.map((holder) => `<li>${escapeHtml(holder.player)} · ${escapeHtml(featureLabel(holder.agent))} · holder ${formatKn(holder.rounds, defence.operator_n)} rounds</li>`).join("");
+    const holders = displayed.holders.map((holder) => `<li>${escapeHtml(holder.player)} · ${escapeHtml(featureLabel(holder.agent))} · ${formatKn(holder.rounds, defence.operator_k)} Operator rounds</li>`).join("");
     const positionWindows = [["0–20 s", "t10", "0_20"], ["20–40 s", "t30", "20_40"]] as const;
     const spots = positionWindows.map(([label, window, forwardWindow]) => {
       const positionWindow = displayed.position_windows[window];
@@ -197,7 +198,7 @@ if (mount) {
       : first;
     const primary = first
       ? `<p class="conclusion conclusion-primary"><strong>${escapeHtml(formatRecommendationHeadline(firstDisplay))}</strong><span>${escapeHtml(formatRecommendationStat(first))}${time ? ` · at ${time}` : ""}</span></p>`
-      : summary ? `<p class="conclusion">${escapeHtml(summary)}${time ? ` at ${time}` : ""}</p>` : "";
+      : summary ? `<p class="conclusion">${escapeHtml(formatTimedSummary(summary, time))}</p>` : "";
     const remaining = passing.slice(1).map((item) => formatRecommendationRow(
       teamData?.self_scout
         ? { ...item, headline: item.self_headline ?? item.headline, detail: item.self_plan ?? item.detail, plan: "" }
