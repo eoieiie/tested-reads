@@ -82,6 +82,19 @@ def test_rank_habits_labels_thresholds_and_sorts_by_score() -> None:
     assert ranked[1]["held_n"] == 4
     assert ranked[2]["held_k"] == 0
     assert ranked[2]["held_n"] == 0
+    assert ranked[0]["baseline"] == "insufficient"
+    assert ranked[0]["league_n"] == 10
+    available = rank_habits(
+        cards,
+        {
+            **holdout,
+            ("Alpha", "testmap", "p1", "jett"): {
+                **holdout[("Alpha", "testmap", "p1", "jett")],
+                "habit_league_zones": {"A": 12, "B": 8},
+            },
+        },
+    )
+    assert available[0]["baseline"] == "available"
     assert len(rank_habits(cards, holdout, top=1)) == 1
 
 

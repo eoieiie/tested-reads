@@ -12,10 +12,21 @@ export const densityColors = ["#fff2b2", "#ffd166", "#fca636", "#f46d43", "#b218
 
 export function densityThresholds(cells: [number, number, number][]): number[] {
   const sorted = cells.map((cell) => cell[2]).sort((left, right) => left - right);
-  if (!sorted.length) return densityColors.map(() => 0);
-  return densityColors.map((_color, index) => {
+  if (!sorted.length) return [];
+  const thresholds = densityColors.map((_color, index) => {
     const quantile = (index + 1) / densityColors.length;
     return sorted[Math.max(0, Math.ceil(quantile * sorted.length) - 1)];
+  });
+  return [...new Set(thresholds)];
+}
+
+export function densityLegendLabels(thresholds: number[]): string[] {
+  return thresholds.map((threshold, index) => {
+    if (thresholds.length === 1) return String(threshold);
+    if (index === 0) return threshold === 1 ? "1" : `1–${threshold}`;
+    const lower = thresholds[index - 1] + 1;
+    if (index === thresholds.length - 1) return `${lower}+`;
+    return lower === threshold ? String(threshold) : `${lower}–${threshold}`;
   });
 }
 
@@ -48,11 +59,23 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     const layerCellX = width / Math.max(1, layer.grid);
     const layerCellY = height / Math.max(1, layer.grid);
     const thresholds = densityThresholds(layer.cells);
+    const layerCanvas = document.createElement("canvas");
+    layerCanvas.width = canvas.width;
+    layerCanvas.height = canvas.height;
+    const layerContext = layerCanvas.getContext("2d");
+    layerContext?.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     for (const [x, y, count] of layer.cells) {
       const thresholdStep = thresholds.findIndex((threshold) => count <= threshold);
       const step = thresholdStep === -1 ? densityColors.length - 1 : thresholdStep;
-      context.fillStyle = densityColors[step] ?? densityColors[densityColors.length - 1];
-      context.fillRect(x * layerCellX, y * layerCellY, Math.max(1, layerCellX), Math.max(1, layerCellY));
+      if (!layerContext) break;
+      layerContext.fillStyle = densityColors[step] ?? densityColors[densityColors.length - 1];
+      layerContext.fillRect(x * layerCellX, y * layerCellY, Math.max(1, layerCellX), Math.max(1, layerCellY));
+    }
+    if (layerContext && layer.cells.length) {
+      context.save();
+      context.filter = `blur(${Math.min(layerCellX, layerCellY) * 1.2}px)`;
+      context.drawImage(layerCanvas, 0, 0, width, height);
+      context.restore();
     }
     if (layer.spot) {
       const spotX = layer.spot.u * width;

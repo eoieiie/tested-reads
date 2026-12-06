@@ -175,6 +175,25 @@ def evaluate(
     league_zones: dict[tuple[str, str], defaultdict[tuple[str, str, str], Counter[str]]] = {}
     map_zones: dict[tuple[str, str], Counter[str]] = {}
     role_team_zones: dict[tuple[str, str], defaultdict[tuple[str, str, str, str], Counter[str]]] = {}
+    all_agent_zones: defaultdict[tuple[str, str, str], Counter[str]] = defaultdict(Counter)
+    for row in rounds:
+        map_name = str(row.get("map", "")).lower()
+        zone_data = zones.get(map_name)
+        players = row.get("players", {})
+        if not isinstance(zone_data, dict) or not zone_data.get("sites") or not isinstance(players, dict):
+            continue
+        for player_id, player in players.items():
+            if not isinstance(player, dict) or player.get("side") != "defender":
+                continue
+            player_team = team_identity(player)
+            if player_team is None:
+                continue
+            position = _position_at(row, str(player_id), window, offset)
+            if position is None:
+                continue
+            agent = str(player.get("agent") or "unknown").lower()
+            all_agent_zones[(map_name, agent, player_team)][zone_of(position, zone_data["sites"])] += 1
+
     for group_key, test_game in test_games.items():
         target_start = series_starts.get(test_game[0])
         group_league: defaultdict[tuple[str, str, str], Counter[str]] = defaultdict(Counter)
@@ -307,9 +326,13 @@ def evaluate(
         train_share = train_counts[train_top] / train_n if train_top is not None and train_n else 0.0
         team_name, map_name, _, agent = key
         outsider_zones: Counter[str] = Counter()
+        habit_outsider_zones: Counter[str] = Counter()
         for (base_map, base_agent, base_team), base_counts in league_zones[(team_name, map_name)].items():
             if base_map == map_name and base_agent == agent and base_team != team_name:
                 outsider_zones.update(base_counts)
+        for (base_map, base_agent, base_team), base_counts in all_agent_zones.items():
+            if base_map == map_name and base_agent == agent and base_team != team_name:
+                habit_outsider_zones.update(base_counts)
         league_n = sum(outsider_zones.values())
         by_card[key] = {
             "train_n": train_n,
@@ -318,6 +341,7 @@ def evaluate(
             "test_hits": observations["test_hits"],
             "league_share": outsider_zones.get(train_top, 0) / league_n if train_top and league_n else 0.0,
             "league_zones": dict(sorted(outsider_zones.items())),
+            "habit_league_zones": dict(sorted(habit_outsider_zones.items())),
         }
 
     all_keys = list(player_data)

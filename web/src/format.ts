@@ -40,10 +40,14 @@ export function hasTodayItems<T>(items: readonly T[]): boolean {
 export function partitionRecommendations(items: RecommendationItem[]): {
   passing: RecommendationItem[];
   unvalidated: RecommendationItem[];
+  insufficient: RecommendationItem[];
 } {
   return {
-    passing: items.filter((item) => item.passes === true && item.validated === true),
-    unvalidated: items.filter((item) => item.validated === false),
+    passing: items.filter(
+      (item) => item.passes === true && item.validated === true && item.baseline !== "insufficient",
+    ),
+    unvalidated: items.filter((item) => item.validated === false && item.baseline !== "insufficient"),
+    insufficient: items.filter((item) => item.baseline === "insufficient"),
   };
 }
 
@@ -57,10 +61,11 @@ export function formatRecommendationRow(
   const selectedClass = selected ? " selected" : "";
   const validationClass = unvalidated ? " unvalidated-item" : "";
   const side = item.side ? `<span>${item.side === "their_attack" ? "Their attack" : "Their defence"}</span>` : "";
+  const baseline = item.baseline === "insufficient" ? `<span class="baseline-status">Baseline insufficient</span>` : "";
   const detail = item.detail || item.line ? `<p class="recommendation-detail">${escapeHtml(item.detail ?? item.line)}</p>` : "";
   return `<article class="recommendation-row${validationClass}${selectedClass}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
     <button class="line-button item-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(formatRecommendationHeadline(item))}</button>
-    <div class="row-stats"><strong>${escapeHtml(formatRecommendationStat(item))}</strong>${side}</div>
+    <div class="row-stats"><strong>${escapeHtml(formatRecommendationStat(item))}</strong>${side}${baseline}</div>
     ${item.plan ? `<p class="recommendation-plan">${escapeHtml(item.plan)}</p>` : ""}
     ${detail}
     <button class="text-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>

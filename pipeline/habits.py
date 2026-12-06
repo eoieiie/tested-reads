@@ -41,7 +41,7 @@ def rank_habits(
         else:
             label = "Changes often"
         zone = card.get("top_zone")
-        league_zones = held.get("league_zones", {})
+        league_zones = held.get("habit_league_zones", held.get("league_zones", {}))
         league_n = sum(league_zones.values()) if isinstance(league_zones, dict) else 0
         if league_n:
             league_share = league_zones.get(zone, 0) / league_n
@@ -64,6 +64,7 @@ def rank_habits(
             "vs_league_pp": round(100 * (share - league_share), 1),
             "league_k": league_k,
             "league_n": league_n,
+            "baseline": "available" if league_n >= 20 and league_k > 0 else "insufficient",
         }
         ranked.append((score, item))
     ranked.sort(

@@ -164,6 +164,7 @@ def test_map_layers_bin_minimap_points_and_attach_optional_markers() -> None:
     layer = _map_layer([(100, 100), (10_000, 10_000)], _CALLOUTS["testmap"], spot_name="A Main", site="A")
 
     assert layer == {
+        "name": "",
         "grid": 64,
         "cells": [[0, 0, 1], [63, 63, 1]],
         "spot": {"u": 0.0, "v": 0.0, "name": "A Main"},
@@ -206,9 +207,12 @@ def test_item_and_operator_layers_use_the_requested_source_samples() -> None:
     )
     operator = _operator_layers(rounds, "alpha", "testmap", _CALLOUTS["testmap"])
 
-    assert utility is not None and utility["cells"] == [[0, 0, 1]]
-    assert attack is not None and attack["site"] == "A" and attack["cells"] == [[0, 0, 1]]
+    assert utility is not None and utility["name"] == "A Main" and utility["cells"] == [[0, 0, 1]]
+    assert attack is not None and attack["name"] == "Site A light at 0:40" and attack["site"] == "A"
+    assert attack is not None and attack["cells"] == [[0, 0, 1]]
+    assert habit is not None and habit["name"] == "Alpha Player holds A at 0:15"
     assert habit is not None and habit["cells"] == [[0, 0, 1]]
+    assert operator["0_20"]["name"] == "Operator holder positions"
     assert operator["0_20"]["cells"] == [[0, 0, 2]]
     assert operator["20_40"]["cells"] == [[63, 63, 1]]
     assert _item_layer({"kind": "weak_spot"}, rounds, _ZONES, _CALLOUTS["testmap"], "alpha", "testmap") is None
@@ -238,7 +242,7 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
     assert result == {
         "files": 4,
-        "total_kb": 10.272,
+        "total_kb": 10.5,
         "teams": 2,
         "maps": 1,
         "vct_use_today_0": 2,

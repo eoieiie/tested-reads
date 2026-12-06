@@ -55,11 +55,22 @@ describe("display formatting", () => {
     const passing = { ...recommendation, passes: true, validated: true };
     const unvalidated = { ...recommendation, title: "Unvalidated", passes: false, validated: false };
     const notPassing = { ...recommendation, title: "Not passing", passes: false, validated: true };
+    const insufficient = { ...recommendation, title: "Insufficient", passes: true, validated: true, baseline: "insufficient" as const };
 
-    expect(partitionRecommendations([passing, unvalidated, notPassing] as RecommendationItem[])).toEqual({
+    expect(partitionRecommendations([passing, unvalidated, notPassing, insufficient] as RecommendationItem[])).toEqual({
       passing: [passing],
       unvalidated: [unvalidated],
+      insufficient: [insufficient],
     });
+  });
+
+  it("labels recommendations with insufficient league samples", () => {
+    const row = formatRecommendationRow({
+      ...recommendation,
+      baseline: "insufficient",
+    }, "a|baseline", false, false);
+
+    expect(row).toContain("Baseline insufficient");
   });
 
   it("formats selectable recommendation rows with escaping and validation styling", () => {

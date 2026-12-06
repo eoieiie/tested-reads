@@ -266,6 +266,7 @@ def _map_layer(
     points: list[tuple[int | float, int | float]],
     callout_data: dict[str, Any],
     *,
+    name: str = "",
     spot_name: str | None = None,
     site: str | None = None,
 ) -> dict[str, Any]:
@@ -278,6 +279,7 @@ def _map_layer(
             continue
         counts[(min(grid - 1, int(u * grid)), min(grid - 1, int(v * grid)))] += 1
     return {
+        "name": name,
         "grid": grid,
         "cells": [[i, j, count] for (i, j), count in sorted(counts.items())],
         "spot": _spot_marker(callout_data, spot_name),
@@ -357,7 +359,19 @@ def _item_layer(
                     points.append(position)
     spot = item.get("spot") if kind == "utility" else None
     site = item.get("site") if kind == "attack_plan" else None
-    return _map_layer(points, callout_data, spot_name=spot, site=site)
+    if kind == "habit":
+        layer_name = str(
+            item.get("headline")
+            or item.get("title")
+            or f"{item.get('player', 'Player')} holds {item.get('zone', 'a zone')} at 0:15"
+        )
+    elif kind == "attack_plan":
+        layer_name = str(
+            item.get("headline") or item.get("title") or f"Site {site or 'unknown'} light at 0:40"
+        )
+    else:
+        layer_name = str(spot or item.get("headline") or item.get("title") or "")
+    return _map_layer(points, callout_data, name=layer_name, spot_name=spot, site=site)
 
 
 def _operator_layers(
@@ -390,8 +404,8 @@ def _operator_layers(
             if position is not None:
                 target.append(position)
     return {
-        "0_20": _map_layer(early, callout_data),
-        "20_40": _map_layer(late, callout_data),
+        "0_20": _map_layer(early, callout_data, name="Operator holder positions"),
+        "20_40": _map_layer(late, callout_data, name="Operator holder positions"),
     }
 
 

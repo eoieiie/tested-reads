@@ -28,6 +28,7 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
       score: 1,
       watch: [{ event: "VCT Fake Event", date: "2026-01-01", map_number: 2, round_number: 14, t: 0, note: "Synthetic fake round" }],
       layer: {
+        name: "Synthetic A Main layer",
         grid: 64,
         cells: [[1, 2, 1], [3, 4, 2], [5, 6, 3], [7, 8, 4], [9, 10, 5]],
         spot: { u: 0.3, v: 0.35, name: "Synthetic A Main spot" },
@@ -47,13 +48,17 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
 
   const cards = page.locator(".today-card");
   await expect(cards).toHaveCount(3);
+  await expect(page.locator(".legend-title")).toHaveText("Synthetic A Main layer");
+  await expect(page.locator(".legend-label")).toHaveText("rounds");
+  for (const card of await cards.all()) await expect(card).not.toContainText("league 0%");
+  await expect(page.locator('.today-card[data-feature="habit"]')).toHaveCount(0);
   const otherCardHeights = await Promise.all([
     cards.nth(1).evaluate((card) => card.getBoundingClientRect().height),
     cards.nth(2).evaluate((card) => card.getBoundingClientRect().height),
   ]);
   const firstCard = cards.first();
   await firstCard.click();
-  await expect(page.locator(".legend-title")).toHaveText("Synthetic A Main spot");
+  await expect(page.locator(".legend-title")).toHaveText("Synthetic A Main layer");
   await expect(firstCard).toHaveClass(/selected/);
   await firstCard.getByRole("button", { name: "Rounds to watch" }).click();
 

@@ -63,6 +63,7 @@ export interface RecommendationItem {
   plan?: string;
   passes?: boolean;
   validated?: boolean;
+  baseline?: "available" | "insufficient";
   use_today: boolean;
   matches_seen?: number;
   matches_total?: number;
@@ -87,6 +88,7 @@ export interface RecommendationItem {
 }
 
 export interface MapLayer {
+  name?: string;
   grid: number;
   cells: DensityCell[];
   spot: { u: number; v: number; name: string } | null;
@@ -108,6 +110,7 @@ export interface Habit {
   team?: string;
   league_k?: number;
   league_n?: number;
+  baseline?: "available" | "insufficient";
 }
 
 export interface PlayerCard {

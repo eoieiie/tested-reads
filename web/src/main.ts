@@ -28,7 +28,7 @@ import {
   isBelowRoundThreshold,
   partitionRecommendations,
 } from "./format";
-import { densityColors, densityThresholds, drawMap, type MapHighlight } from "./map";
+import { densityColors, densityLegendLabels, densityThresholds, drawMap, type MapHighlight } from "./map";
 import { parseUrlState, serializeUrlState, type AppState, type TabId } from "./state";
 import "./style.css";
 
@@ -148,7 +148,7 @@ if (mount) {
     const selected = state?.item === itemKey ? " selected" : "";
     const coverage = formatMatchCoverage(item.matches_seen, item.matches_total);
     const side = item.side ? `<span class="side-tag">${item.side === "their_attack" ? "Their attack" : "Their defence"}</span>` : "";
-    return `<article class="today-card${selected}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
+    return `<article class="today-card${selected}" data-feature="${escapeHtml(item.feature)}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
       <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(formatRecommendationHeadline(item))}</button>
       <div class="today-metric">${item.stat || Number.isFinite(item.k) ? `<strong>${escapeHtml(formatRecommendationStat(item))}</strong>` : ""}${coverage ? `<span class="match-coverage">${escapeHtml(coverage)}</span>` : ""}${side}</div>
       ${item.detail ? `<p class="recommendation-detail">${escapeHtml(item.detail)}</p>` : ""}
@@ -158,7 +158,7 @@ if (mount) {
   };
 
   const recommendationList = (items: RecommendationItem[], summary = "", note = ""): string => {
-    const { passing, unvalidated } = partitionRecommendations(items);
+    const { passing, unvalidated, insufficient } = partitionRecommendations(items);
     const first = passing[0];
     const primary = first
       ? `<p class="conclusion conclusion-primary"><strong>${escapeHtml(formatRecommendationHeadline(first))}</strong><span>${escapeHtml(formatRecommendationStat(first))}</span></p>`
@@ -179,7 +179,16 @@ if (mount) {
         watchPanel(item, "list"),
       )).join("")}</section>`
       : "";
-    return `${primary}${remaining ? `<div class="recommendation-list">${remaining}</div>` : ""}${unvalidatedGroup}${note ? `<p class="descriptive-note"><span>0:20 (not validated)</span>${escapeHtml(note)}</p>` : ""}`;
+    const insufficientGroup = insufficient.length
+      ? `<section class="unvalidated-group"><h3>Insufficient league baseline</h3>${insufficient.map((item) => formatRecommendationRow(
+        item,
+        keyForItem(item),
+        state?.item === keyForItem(item),
+        false,
+        watchPanel(item, "list"),
+      )).join("")}</section>`
+      : "";
+    return `${primary}${remaining ? `<div class="recommendation-list">${remaining}</div>` : ""}${unvalidatedGroup}${insufficientGroup}${note ? `<p class="descriptive-note"><span>0:20 (not validated)</span>${escapeHtml(note)}</p>` : ""}`;
   };
 
   const habitSection = (data: TeamMapData): string => {
@@ -195,10 +204,13 @@ if (mount) {
       const selected = state?.item === key ? " selected" : "";
       const status = habit.label === "Strong" ? "strong" : habit.label === "Lean" ? "lean" : "changing";
       const agent = habit.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(habit.agent);
+      const baseline = habit.baseline === "insufficient"
+        ? `<span class="baseline-status">Baseline insufficient</span>`
+        : `<span>vs league ${formatPp(habit.vs_league_pp)}</span>`;
       return `<article class="habit-row${selected}">
         <button class="line-button habit-select" data-action="select-item" data-item="${escapeHtml(key)}"><strong>${escapeHtml(habit.player)}</strong> <span>(${escapeHtml(agent)}) · ${escapeHtml(habit.zone)}</span></button>
         <span>${formatKn(habit.k, habit.n)}</span><span class="status-chip ${status}">${escapeHtml(habit.label)}</span>
-        <span>vs league ${formatPp(habit.vs_league_pp)}</span><span>${formatHeldMatch(habit.held_k, habit.held_n)}</span>
+        ${baseline}<span>${formatHeldMatch(habit.held_k, habit.held_n)}</span>
       </article>`;
     }).join("");
     const cards: (Habit | null)[] = habits.slice(0, 5);
@@ -295,22 +307,31 @@ if (mount) {
       };
       operatorLayerActive = false;
     } else if (selectedHabit) {
+      const selectedHabitTitle = `${selectedHabit.player} holds ${selectedHabit.zone} at 0:15`;
+      const habitLayer = teamData.habit_items?.find(
+        (item) => item.title === selectedHabitTitle,
+      )?.layer;
       activeMapHighlight = {
         feature: "habit",
         zone: selectedHabit.zone,
         text: `${selectedHabit.player} ${selectedHabit.zone}`,
-        layer: activeMapHighlight?.layer,
+        layer: habitLayer,
       };
     } else if (operatorLayerActive && teamData.operator?.layers) {
       const layerKey = state.t === "0-20" ? "0_20" : "20_40";
       activeMapHighlight = { feature: "operator", text: "Operator holder positions", layer: teamData.operator.layers[layerKey] };
+    } else {
+      activeMapHighlight = null;
     }
 
     const densityCells = activeMapHighlight?.layer?.cells ?? mapData.cells;
     const densityValues = densityThresholds(densityCells);
-    const legendTitle = activeMapHighlight?.layer?.spot?.name
+    const densityLabels = densityLegendLabels(densityValues);
+    const legendTitle = activeMapHighlight?.layer?.name
+      ?? activeMapHighlight?.layer?.spot?.name
       ?? (operatorLayerActive ? "Operator holder positions" : activeMapHighlight?.text ?? teamData.map);
-    const mapLegend = `<div class="map-legend" aria-label="Rounds density legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><span class="legend-label">rounds</span><div class="legend-steps">${densityValues.map((value, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${value}</span>`).join("")}</div></div>`;
+    const legendUnit = selectedRecommendation?.feature === "c" ? "casts" : "rounds";
+    const mapLegend = `<div class="map-legend" aria-label="${legendUnit === "casts" ? "Casts" : "Rounds"} density legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><span class="legend-label">${legendUnit}</span><div class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}</div></div>`;
 
     mount.innerHTML = `<header class="topbar">
       <div class="brand"><span class="brand-mark">C9</span><strong>Opponent scouting</strong></div>
@@ -379,6 +400,14 @@ if (mount) {
         } else {
           watchPanelOpen = allItems.some((item) => keyForItem(item) === state?.item);
           if (watchPanelOpen && !watchPanelLocation) watchPanelLocation = "list";
+        }
+      }
+      if (!state.item) {
+        const activeTabItems = state.tab === "habits" ? nextTeam.habit_items ?? [] : nextTeam[state.tab];
+        const firstItem = nextTeam.today[0] ?? activeTabItems[0];
+        if (firstItem) {
+          state.item = keyForItem(firstItem);
+          updateUrl(false);
         }
       }
       render();

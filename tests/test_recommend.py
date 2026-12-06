@@ -125,6 +125,45 @@ def test_score_rate_item_and_situation_title_signs() -> None:
     assert _situation_title("defender:opening:lost") == "on defence after losing the opening duel"
 
 
+def test_recommendation_pass_requires_a_sufficient_feature_baseline_and_habit_share() -> None:
+    values = {
+        "title": "sample",
+        "line": "sample line",
+        "k": 22,
+        "n": 40,
+        "league_k": 1,
+        "league_n": 20,
+        "watch": [],
+        "matches_seen": 2,
+        "matches_total": 2,
+    }
+    habit = _item(feature="habit", **values)
+    below_habit_share = _item(feature="habit", **{**values, "k": 21})
+    attack_with_small_baseline = _item(
+        feature="a40", **{**values, "league_k": 10, "league_n": 19}
+    )
+    utility_at_minimum = _item(
+        feature="c", **{**values, "k": 36, "league_k": 8, "league_n": 15}
+    )
+    utility_below_minimum = _item(
+        feature="c", **{**values, "k": 36, "league_k": 8, "league_n": 14}
+    )
+    zero_rate_baseline = _item(
+        feature="a40", **{**values, "league_k": 0, "league_n": 20}
+    )
+
+    assert habit["passes"] is True
+    assert habit["baseline"] == "available"
+    assert below_habit_share["passes"] is False
+    assert attack_with_small_baseline["passes"] is False
+    assert attack_with_small_baseline["baseline"] == "insufficient"
+    assert utility_at_minimum["passes"] is True
+    assert utility_below_minimum["passes"] is False
+    assert utility_below_minimum["baseline"] == "insufficient"
+    assert zero_rate_baseline["passes"] is False
+    assert zero_rate_baseline["baseline"] == "insufficient"
+
+
 def test_watch_rows_are_recent_id_free_round_references() -> None:
     old = {"series_id": "private-id", "round_number": 1, "buy_end": 1, "game_index": 0}
     new = {"series_id": "private-id", "round_number": 2, "buy_end": 2, "game_index": 1}
@@ -252,6 +291,26 @@ def test_weak_spots_require_eight_rounds_and_score_league_minus_team() -> None:
     assert opening_loss["watch"] and len(opening_loss["watch"]) <= 12
 
 
+def test_weak_spots_keep_candidates_without_a_usable_league_baseline() -> None:
+    team_rounds = [
+        _round(
+            number=index + 1,
+            defender="Alpha",
+            attacker="Bravo",
+            winner="attacker",
+            opening_winner="attacker",
+        )
+        for index in range(8)
+    ]
+
+    items = weak_spots(team_rounds, "Alpha", "testmap")
+    opening_loss = next(item for item in items if "losing the opening" in item["title"].lower())
+
+    assert opening_loss["league_n"] == 0
+    assert opening_loss["baseline"] == "insufficient"
+    assert opening_loss["passes"] is False
+
+
 def test_display_names_and_unknown_identifier_fallbacks() -> None:
     assert agent_name("kay/o") == "KAY/O"
     assert agent_name("killjoy") == "Killjoy"
@@ -338,8 +397,8 @@ def test_weak_spot_situations_use_the_eight_supported_descriptions() -> None:
 
 def test_today_top3_requires_pass_and_feature_validation() -> None:
     items = [
-        {"kind": "attack_plan", "title": "Thin site at 0:40: B", "score": 5, "passes": True, "validated": True},
-        {"kind": "attack_plan", "title": "Thin site at 0:40: A", "score": 4, "passes": True, "validated": False},
+        {"feature": "a40", "kind": "attack_plan", "title": "Thin site at 0:40: B", "score": 5, "passes": True, "validated": True},
+        {"feature": "a40", "kind": "attack_plan", "title": "Thin site at 0:40: A", "score": 4, "passes": True, "validated": False},
     ]
 
     selected = today_top3(items)
@@ -374,20 +433,22 @@ def test_today_top3_selects_a_passed_attack_plan() -> None:
     assert invalid_feature["use_today"] is False
 
 
-def test_today_top3_caps_two_of_a_kind_and_fills_with_passing_habits() -> None:
+def test_today_top3_caps_two_of_a_kind_and_never_fills_with_habits() -> None:
     items = [
-        {"kind": "utility", "title": "Utility 1", "score": 8, "passes": True, "validated": True},
-        {"kind": "utility", "title": "Utility 2", "score": 7, "passes": True, "validated": True},
-        {"kind": "utility", "title": "Utility 3", "score": 6, "passes": True, "validated": True},
-        {"kind": "utility", "title": "Failed utility", "score": 9, "passes": False, "validated": True},
-        {"kind": "habit", "title": "Habit 1", "score": 5, "passes": True, "validated": False},
-        {"kind": "habit", "title": "Habit 2", "score": 4, "passes": True, "validated": False},
+        {"feature": "c", "kind": "utility", "title": "Utility 1", "score": 8, "passes": True, "validated": True},
+        {"feature": "c", "kind": "utility", "title": "Utility 2", "score": 7, "passes": True, "validated": True},
+        {"feature": "c", "kind": "utility", "title": "Utility 3", "score": 6, "passes": True, "validated": True},
+        {"feature": "c", "kind": "utility", "title": "Failed utility", "score": 9, "passes": False, "validated": True},
+        {"feature": "a40", "kind": "attack_plan", "title": "Insufficient baseline", "score": 7.5, "passes": True, "validated": True, "baseline": "insufficient"},
+        {"feature": "habit", "kind": "habit", "title": "Habit 1", "score": 5, "passes": True, "validated": True},
+        {"feature": "habit", "kind": "habit", "title": "Habit 2", "score": 4, "passes": True, "validated": True},
+        {"feature": "b", "kind": "other", "title": "Unvalidated feature", "score": 10, "passes": True, "validated": True},
     ]
 
     selected = today_top3(items)
 
-    assert [item["title"] for item in selected] == ["Utility 1", "Utility 2", "Habit 1"]
-    assert [item["use_today"] for item in items] == [True, True, False, False, True, False]
+    assert [item["title"] for item in selected] == ["Utility 1", "Utility 2"]
+    assert [item["use_today"] for item in items] == [True, True, False, False, False, False, False, False]
 
 
 def test_wilson_match_support_and_habit_item_apply_card_evidence_rules() -> None:
@@ -417,7 +478,8 @@ def test_wilson_match_support_and_habit_item_apply_card_evidence_rules() -> None
         _ZONES,
         validated=False,
     )
-    assert habit["kind"] == "habit" and habit["passes"] is True
+    assert habit["kind"] == "habit" and habit["passes"] is False
+    assert habit["baseline"] == "insufficient"
     assert habit["validated"] is False
     assert habit["matches_seen"] == habit["matches_total"] == 2
     assert habit["plan"] == "Check A first for Alpha Player 0 around 0:15."

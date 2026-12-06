@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pipeline.habits import rank_habits
 from pipeline.holdout import _cluster_bootstrap_intervals, evaluate
 
 
@@ -118,6 +119,7 @@ def test_evaluate_splits_latest_game_and_uses_league_fallback_and_baselines() ->
         "test_hits": 5,
         "league_share": 0.0,
         "league_zones": {"B": 10},
+        "habit_league_zones": {"B": 10},
     }
     assert result["by_card"][("Alpha", "testmap", "p2", "reyna")]["train_n"] == 4
     assert result["by_card"][("Alpha", "testmap", "p2", "reyna")]["test_hits"] == 5
@@ -196,6 +198,44 @@ def test_future_series_does_not_change_holdout_league_reference() -> None:
 
     assert after["league_zones"] == before["league_zones"] == {"B": 10}
     assert after["league_share"] == before["league_share"]
+
+
+def test_habit_league_baseline_uses_other_teams_even_when_their_series_is_later() -> None:
+    rounds = _fixture()
+    for row in rounds:
+        player = next(iter(row["players"].values()))
+        team = player["team_name"]
+        game = row["game_id"]
+        row["series_id"] = f"{team.lower()}-{game}"
+        row["scheduled_start"] = {
+            "early": "2026-01-01",
+            "latest": "2026-01-02",
+            "only": "2026-01-03",
+        }[game]
+
+    result = evaluate(rounds, _ZONES, boot=20)
+    key = ("Alpha", "testmap", "p1", "jett")
+    held = result["by_card"][key]
+    habit = rank_habits(
+        {
+            key: {
+                "team": "Alpha",
+                "map": "testmap",
+                "name": "p1",
+                "agent": "jett",
+                "top_zone": "A",
+                "n": 10,
+                "share": 0.7,
+                "zones": {"A": 7, "B": 3},
+            }
+        },
+        {key: held},
+    )[0]
+
+    assert held["league_zones"] == {}
+    assert held["habit_league_zones"] == {"B": 10}
+    assert habit["league_k"] == 0
+    assert habit["league_n"] == 10
 
 
 def test_strong_holdout_cluster_bootstrap_is_reproducible_and_wider_than_unit_bootstrap() -> None:

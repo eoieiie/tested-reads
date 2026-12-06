@@ -119,7 +119,16 @@ def _item(
     league_rate = _rate(league_k, league_n)
     interval = wilson(k, n)
     direction = league_rate > interval[1] if reverse else league_rate < interval[0]
-    passes = n >= 8 and direction and matches_seen >= 2 and 3 * matches_seen >= 2 * matches_total
+    minimum_league_n = 15 if feature == "c" else 20
+    baseline_sufficient = league_n >= minimum_league_n and league_k > 0
+    passes = (
+        n >= 8
+        and baseline_sufficient
+        and (feature != "habit" or rate >= 0.55)
+        and direction
+        and matches_seen >= 2
+        and 3 * matches_seen >= 2 * matches_total
+    )
     return {
         "feature": feature,
         "kind": kind,
@@ -132,6 +141,7 @@ def _item(
         "plan": plan,
         "validated": validated,
         "passes": passes,
+        "baseline": "available" if baseline_sufficient else "insufficient",
         "matches_seen": matches_seen,
         "matches_total": matches_total,
         "wilson": [round(interval[0], 6), round(interval[1], 6)],
@@ -469,7 +479,7 @@ def weak_spots(
         league = league_counts[situation]
         n, league_n = counts["n"], league["n"]
         k, league_k = counts["k"], league["k"]
-        if not n or not league_n or _rate(k, n) >= _rate(league_k, league_n):
+        if not n or (league_n and _rate(k, n) >= _rate(league_k, league_n)):
             continue
         title = _situation_title(situation).capitalize()
         reverse = True
@@ -598,37 +608,38 @@ def habit_item(
 
 
 def today_top3(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Select passing validated items, then use habits to fill remaining slots."""
+    """Select passing items from features validated for their competition group."""
     for item in items:
         item["use_today"] = False
 
     result: list[dict[str, Any]] = []
     kind_count: Counter[str] = Counter()
-    for kind_group in ("validated", "habit"):
-        candidates = [
-            item
-            for item in items
-            if (item.get("kind") == "habit") == (kind_group == "habit")
-        ]
-        ordered = sorted(
-            candidates,
-            key=lambda item: (
-                -float(item.get("score", 0.0)),
-                -int(item.get("n", 0)),
-                str(item.get("headline", item.get("title", ""))),
-            ),
+    candidates = [
+        item
+        for item in items
+        if item.get("feature") in {"a40", "c", "f"} and item.get("kind") != "habit"
+    ]
+    ordered = sorted(
+        candidates,
+        key=lambda item: (
+            -float(item.get("score", 0.0)),
+            -int(item.get("n", 0)),
+            str(item.get("headline", item.get("title", ""))),
         )
-        for item in ordered:
-            kind = str(item.get("kind", ""))
-            if item.get("passes") is not True:
-                continue
-            if kind_group == "validated" and item.get("validated") is not True:
-                continue
-            if kind_count[kind] >= 2:
-                continue
-            result.append(item)
-            item["use_today"] = True
-            kind_count[kind] += 1
-            if len(result) == 3:
-                return result
+    )
+    for item in ordered:
+        kind = str(item.get("kind", ""))
+        if (
+            item.get("passes") is not True
+            or item.get("validated") is not True
+            or item.get("baseline") == "insufficient"
+        ):
+            continue
+        if kind_count[kind] >= 2:
+            continue
+        result.append(item)
+        item["use_today"] = True
+        kind_count[kind] += 1
+        if len(result) == 3:
+            return result
     return result
