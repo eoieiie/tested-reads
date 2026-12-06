@@ -54,6 +54,17 @@ if (mount) {
   const allTeams = (): TeamEntry[] => index ? [...index.groups.vct, ...index.groups.gc] : [];
   const keyForItem = (item: RecommendationItem): string => `${item.feature}|${item.title}`;
   const keyForHabit = (habit: Habit): string => `habit|${habit.player}|${habit.zone}`;
+  const validationLabels: Record<string, string> = {
+    a20: "Attack plan (0:20, descriptive)",
+    a40: "Attack plan (0:40)",
+    b: "First-duel location",
+    bop: "Operator first-duel location",
+    c: "Utility",
+    d: "Next-round buy",
+    e: "Retake timing",
+    f: "Weak spots",
+    habits_strong: "Opponent habits (Strong)",
+  };
 
   const updateUrl = (push = true): void => {
     if (!state) return;
@@ -76,19 +87,8 @@ if (mount) {
   };
 
   const validationTable = (group: ValidationGroup): string => {
-    const labels: Record<string, string> = {
-      a20: "Attack plan (0:20, descriptive)",
-      a40: "Attack plan (0:40)",
-      b: "First duel location",
-      bop: "Operator first spot",
-      c: "Utility",
-      d: "Other candidate",
-      e: "Retake delay MAE",
-      f: "Weak spots",
-      habits_strong: "Opponent habits (Strong)",
-    };
     const features = group.features ?? {};
-    return `<table class="validation-table"><thead><tr><th>Measurement</th><th>Model</th><th>League</th><th>95% cluster-bootstrap difference interval</th><th>n</th><th>Status</th></tr></thead><tbody>${Object.entries(labels).map(([key, label]) => {
+    return `<table class="validation-table"><thead><tr><th>Measurement</th><th>Model</th><th>League</th><th>95% cluster-bootstrap difference interval</th><th>n</th><th>Status</th></tr></thead><tbody>${Object.entries(validationLabels).map(([key, label]) => {
       const metric = key === "habits_strong" ? group.habits_strong : features[key] ?? group[key as keyof ValidationGroup];
       if (!metric || Array.isArray(metric) || typeof metric !== "object" || !("difference_interval" in metric)) return "";
       const interval = metric.difference_interval ?? [null, null];
@@ -101,7 +101,7 @@ if (mount) {
   const aboutDialog = (): string => `<dialog id="about-dialog" aria-labelledby="about-title">
     <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
     <p class="dialog-intro">Held-out validation compares each model with the league baseline. Rates are shown as percentages; retake delay is measured as mean absolute error. Intervals use a series-level cluster bootstrap.</p>
-    ${index ? `<p>We measured ${Math.max(index.validation.vct.measured ?? 0, index.validation.gc.measured ?? 0)} candidate signals on held-out matches; these passed: ${(["vct", "gc"] as const).map((groupName) => `${groupName === "vct" ? "VCT" : "Game Changers"}: ${(index!.validation[groupName].passed ?? []).map(escapeHtml).join(", ") || "none"}`).join("; ")}.</p>` : ""}
+    ${index ? `<p>We measured ${Math.max(index.validation.vct.measured ?? 0, index.validation.gc.measured ?? 0)} candidate signals on held-out matches; these passed: ${(["vct", "gc"] as const).map((groupName) => `${groupName === "vct" ? "VCT" : "Game Changers"}: ${(index!.validation[groupName].passed ?? []).map((key) => escapeHtml(validationLabels[key] ?? key)).join(", ") || "none"}`).join("; ")}.</p>` : ""}
     ${index ? (["vct", "gc"] as const).map((groupName) => {
       const group = index!.validation[groupName];
       const groupLabel = groupName === "vct" ? "VCT" : "Game Changers";
@@ -127,7 +127,11 @@ if (mount) {
       const value = operator.forward[window];
       return value ? `<li>${window.replace("_", "–")} s forward ${formatKn(value.k, value.n)}</li>` : "";
     }).join("");
-    const changes = Object.entries(operator.holder_changes).map(([kind, value]) => `<li>${kind.replaceAll("_", " ")} ${value.k}/${value.n}</li>`).join("");
+    const changeLabels: Record<string, string> = {
+      common: "Not their usual holder",
+      previous_operator: "Different holder from their previous Operator round",
+    };
+    const changes = Object.entries(operator.holder_changes).map(([kind, value]) => `<li>${changeLabels[kind] ?? kind} ${value.k}/${value.n}</li>`).join("");
     return `<section class="operator-summary" aria-label="Operator setup summary">
       <h3>Operator setups</h3>
       <p>Operator holder in ${formatKn(defence.operator_k, defence.operator_n)} defence rounds.</p>
@@ -335,7 +339,7 @@ if (mount) {
     const densityLabels = densityLegendLabels(densityValues);
     const legendTitle = activeMapHighlight?.layer?.name
       ?? activeMapHighlight?.layer?.spot?.name
-      ?? (operatorLayerActive ? "Operator holder positions" : activeMapHighlight?.text ?? teamData.map);
+      ?? (operatorLayerActive ? "Operator holder positions" : activeMapHighlight?.text ?? "All player positions");
     const legendUnit = activeMapHighlight?.feature === "c" ? "casts" : "rounds";
     const mapLegend = `<div class="map-legend" aria-label="${legendUnit === "casts" ? "Casts" : "Rounds"} density legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><span class="legend-label">${legendUnit}</span><div class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}</div></div>`;
 

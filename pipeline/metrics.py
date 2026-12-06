@@ -199,7 +199,7 @@ def operator_preset(
             "operator_rounds": [],
             "holders": Counter(),
             "holder_info": {},
-            "spots": {"t10": Counter(), "t15": Counter(), "t30": Counter()},
+            "spots": {"t10": Counter(), "t30": Counter()},
             "zones": {"t15": Counter(), "t30": Counter()},
             "spot_n": Counter(),
             "forward": {"0_20": Counter(), "20_40": Counter()},
@@ -261,35 +261,42 @@ def operator_preset(
             record["operator_rounds"].append(
                 (str(round_data.get("series_id", "")), str(round_data.get("game_id", "")), int(round_data.get("round_number", 0) or 0), player_id)
             )
-            for label in ("t10", "t15", "t30"):
-                position = _position_at(round_data, player_id, label, int(label[1:]))
+            positions = (
+                (
+                    "t10",
+                    "0_20",
+                    _position_at(round_data, player_id, "t15", 15)
+                    or _position_at(round_data, player_id, "t10", 10),
+                ),
+                ("t30", "20_40", _position_at(round_data, player_id, "t30", 30)),
+            )
+            for label, window, position in positions:
                 if position is None:
                     continue
-                if label in {"t15", "t30"}:
-                    record["zones"][label][zone_of(position, zone_data["sites"])] += 1
+                zone_label = "t15" if label == "t10" else "t30"
+                record["zones"][zone_label][zone_of(position, zone_data["sites"])] += 1
                 callouts = zone_data.get("callouts", [])
                 if callouts:
                     spot = spot_of(position, {"callouts": callouts})
                     record["spots"][label][spot] += 1
                     record["spot_n"][label] += 1
-                window = "0_20" if label in {"t10", "t15"} else "20_40"
-                defender_spawn = spawn_sums.get((map_name, "defender"), [0.0, 0.0, 0.0])
-                attacker_spawn = spawn_sums.get((map_name, "attacker"), [0.0, 0.0, 0.0])
-                if defender_spawn[2] and attacker_spawn[2]:
-                    origin = (defender_spawn[0] / defender_spawn[2], defender_spawn[1] / defender_spawn[2])
-                    destination = (attacker_spawn[0] / attacker_spawn[2], attacker_spawn[1] / attacker_spawn[2])
-                    dx, dy = destination[0] - origin[0], destination[1] - origin[1]
-                    length = (dx * dx + dy * dy) ** 0.5
-                    sites = [site for site in zone_data["sites"] if isinstance(site, dict)]
-                    if length and sites:
-                        nearest = min(
-                            sites,
-                            key=lambda site: (position[0] - site["x"]) ** 2 + (position[1] - site["y"]) ** 2,
-                        )
-                        projection = ((position[0] - origin[0]) * dx + (position[1] - origin[1]) * dy) / length
-                        site_projection = ((nearest["x"] - origin[0]) * dx + (nearest["y"] - origin[1]) * dy) / length
-                        record["forward"][window]["n"] += 1
-                        record["forward"][window]["k"] += projection > site_projection + 1_000
+                    record["forward"][window]["n"] += 1
+                    defender_spawn = spawn_sums.get((map_name, "defender"), [0.0, 0.0, 0.0])
+                    attacker_spawn = spawn_sums.get((map_name, "attacker"), [0.0, 0.0, 0.0])
+                    if defender_spawn[2] and attacker_spawn[2]:
+                        origin = (defender_spawn[0] / defender_spawn[2], defender_spawn[1] / defender_spawn[2])
+                        destination = (attacker_spawn[0] / attacker_spawn[2], attacker_spawn[1] / attacker_spawn[2])
+                        dx, dy = destination[0] - origin[0], destination[1] - origin[1]
+                        length = (dx * dx + dy * dy) ** 0.5
+                        sites = [site for site in zone_data["sites"] if isinstance(site, dict)]
+                        if length and sites:
+                            nearest = min(
+                                sites,
+                                key=lambda site: (position[0] - site["x"]) ** 2 + (position[1] - site["y"]) ** 2,
+                            )
+                            projection = ((position[0] - origin[0]) * dx + (position[1] - origin[1]) * dy) / length
+                            site_projection = ((nearest["x"] - origin[0]) * dx + (nearest["y"] - origin[1]) * dy) / length
+                            record["forward"][window]["k"] += projection > site_projection + 1_000
 
             kills = round_data.get("kills", [])
             engagements = [
@@ -325,7 +332,7 @@ def operator_preset(
                 previous_changes += previous[1] != current[1]
 
         position_windows: dict[str, Any] = {}
-        for label, window in (("t10", "0_20"), ("t15", "0_20"), ("t30", "20_40")):
+        for label, window in (("t10", "0_20"), ("t30", "20_40")):
             spots = record["spots"][label]
             sample_n = record["spot_n"][label]
             ordered_spots = sorted(spots.items(), key=lambda item: (-item[1], item[0]))

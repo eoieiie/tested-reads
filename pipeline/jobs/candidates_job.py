@@ -75,7 +75,7 @@ def _validation_group(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
         "features": features,
         "passed": passed,
         "measured": 8,
-        "not_built": ["first_duel_spot", "next_buy", "retake_timing"],
+        "not_built": ["First-duel location", "Next-round buy", "Retake timing"],
     }
 
 

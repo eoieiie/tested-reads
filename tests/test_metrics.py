@@ -259,10 +259,58 @@ def test_operator_preset_reports_holder_shares_windows_forward_and_changes() -> 
         {"player": "Player Two", "agent": "omen", "rounds": 1, "share": 1 / 3},
     ]
     assert preset["position_windows"]["t10"]["top_spots"] == [{"name": "B Site", "k": 3, "n": 3}]
-    assert preset["forward"]["0_20"] == {"k": 6, "n": 6}
+    assert preset["forward"]["0_20"] == {"k": 3, "n": 3}
     assert preset["forward"]["20_40"] == {"k": 3, "n": 3}
     assert preset["holder_changes"] == {
         "common": {"k": 1, "n": 3},
         "previous_operator": {"k": 1, "n": 2},
     }
     assert preset["note"].startswith("Descriptive, not a prediction.")
+
+
+def test_operator_windows_count_one_preferred_or_fallback_sample_per_round() -> None:
+    rounds = []
+    for number, early_t10, early_t15, late_t30 in (
+        (1, [2_500, 0], [50, 0], [2_500, 0]),
+        (2, [2_500, 0], None, [50, 0]),
+        (3, [50, 0], [950, 0], [2_500, 0]),
+    ):
+        players = {
+            "holder": {
+                "name": "Player One",
+                "team_id": "Alpha",
+                "side": "defender",
+                "agent": "jett",
+                "has_operator": True,
+                "spawn": [0, 0],
+            },
+            "enemy": {
+                "name": "Opponent",
+                "team_id": "Bravo",
+                "side": "attacker",
+                "agent": "jett",
+                "has_operator": False,
+                "spawn": [10_000, 0],
+            },
+        }
+        round_data = _round(players=players, number=number)
+        round_data["samples"] = {
+            "t10": {"holder": early_t10},
+            "t15": {"holder": early_t15} if early_t15 is not None else {},
+            "t30": {"holder": late_t30},
+        }
+        rounds.append(round_data)
+
+    preset = operator_preset(rounds, _ZONES)[("Alpha", "testmap")]
+
+    assert preset["position_windows"]["t10"] == {
+        "n": 3,
+        "top_spots": [
+            {"name": "B Site", "k": 2, "n": 3},
+            {"name": "A Site", "k": 1, "n": 3},
+        ],
+        "spots": {"A Site": 1, "B Site": 2},
+    }
+    assert preset["position_windows"]["t30"]["n"] == 3
+    assert preset["forward"]["0_20"] == {"k": 1, "n": 3}
+    assert preset["forward"]["20_40"] == {"k": 2, "n": 3}

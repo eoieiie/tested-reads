@@ -43,6 +43,7 @@ def test_candidate_validation_group_uses_feature_specific_pass_directions() -> N
     assert validation["passed"] == ["a20", "e", "f"]
     assert validation["features"]["e"]["model_rate"] == 5.0
     assert validation["features"]["f"]["difference_interval"] == [-0.2, -0.1]
+    assert validation["not_built"] == ["First-duel location", "Next-round buy", "Retake timing"]
 
 
 def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Path) -> None:

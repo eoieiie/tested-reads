@@ -138,6 +138,42 @@ test("Use today is hidden when a fake team-map has no items", async ({ page }) =
   await expect(page.getByText("No edge with enough evidence on this map yet.")).toHaveCount(0);
 });
 
+test("About the numbers uses English measurement names and not-built labels", async ({ page }) => {
+  await page.goto("/?data=fake&team=fake-alpha");
+  await page.getByRole("button", { name: "About the numbers" }).click();
+
+  const dialog = page.locator("#about-dialog");
+  const measurements = dialog.locator(".validation-table").first();
+  await expect(measurements).toContainText("First-duel location");
+  await expect(measurements).toContainText("Next-round buy");
+  await expect(measurements).toContainText("Retake timing");
+  await expect(measurements).not.toContainText("Other candidate");
+  await expect(measurements).not.toContainText("first_duel_spot");
+  await expect(dialog).toContainText("these passed: VCT: Attack plan (0:20, descriptive), Attack plan (0:40)");
+  await expect(dialog).not.toContainText("a20");
+  await expect(dialog).not.toContainText("a40");
+  await expect(dialog.locator(".not-built").first()).toHaveText(
+    "Not built: First-duel location, Next-round buy, Retake timing.",
+  );
+});
+
+test("map legend names all player positions when no item is selected", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.today = [];
+    data.attack_plan = [];
+    data.utility = [];
+    data.weak_spots = [];
+    data.habits = [];
+    data.habit_items = [];
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo");
+
+  await expect(page.locator(".legend-title")).toHaveText("All player positions");
+});
+
 test("Attack plan does not repeat the primary passing item in its list", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
@@ -170,6 +206,8 @@ test("Operator view shows holders, timed layers, and its descriptive note", asyn
   await expect(page.getByRole("button", { name: "Show 0–20 s holder layer" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show 20–40 s holder layer" })).toBeVisible();
   await expect(page.locator(".operator-window-grid section h4")).toHaveText(["0–20 s", "20–40 s"]);
+  await expect(page.locator(".operator-summary")).toContainText(/Not their usual holder \d+\/\d+/);
+  await expect(page.locator(".operator-summary")).toContainText(/Different holder from their previous Operator round \d+\/\d+/);
 });
 
 test("the 1280px scouting layout has no horizontal scroll", async ({ page }) => {

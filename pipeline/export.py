@@ -435,8 +435,13 @@ def _operator_layers(
         if not holders:
             continue
         player_id = holders[0]
-        for label, offset, target in (("t10", 10, early), ("t15", 15, early), ("t30", 30, late)):
-            position = _position_at(row, player_id, label, offset)
+        early_position = _position_at(row, player_id, "t15", 15) or _position_at(
+            row, player_id, "t10", 10
+        )
+        for position, target in (
+            (early_position, early),
+            (_position_at(row, player_id, "t30", 30), late),
+        ):
             if position is not None:
                 target.append(position)
     return {
@@ -476,7 +481,7 @@ def _validation(
         "n": int(strong.get("rounds", 0)),
         "passed": strong.get("diff_lo") is not None and strong.get("diff_lo", 0) > 0,
     }
-    result["not_built"] = ["first_duel_spot", "next_buy", "retake_timing"]
+    result["not_built"] = ["First-duel location", "Next-round buy", "Retake timing"]
     result["features"] = features
     result["passed"] = passed
     result["measured"] = 8

@@ -196,7 +196,7 @@ def test_item_and_operator_layers_use_the_requested_source_samples() -> None:
     row = {
         "map": "testmap",
         "players": {"p1": player},
-        "samples": {"t10": {"p1": [100, 100]}, "t15": {"p1": [100, 100]}, "t30": {"p1": [10_000, 10_000]}, "t40": {"p1": [100, 100]}},
+        "samples": {"t10": {"p1": [10_000, 10_000]}, "t15": {"p1": [100, 100]}, "t30": {"p1": [10_000, 10_000]}, "t40": {"p1": [100, 100]}},
         "casts": [
             {"player": "p1", "ability": "turret", "t": 20, "x": 100, "y": 100},
             {"player": "p1", "ability": "turret", "t": 21, "x": 10_000, "y": 10_000},
@@ -231,9 +231,25 @@ def test_item_and_operator_layers_use_the_requested_source_samples() -> None:
     assert habit is not None and habit["name"] == "Alpha Player holds A at 0:15"
     assert habit is not None and habit["cells"] == [[0, 0, 1]]
     assert operator["0_20"]["name"] == "Operator holder positions"
-    assert operator["0_20"]["cells"] == [[0, 0, 2]]
+    assert operator["0_20"]["cells"] == [[0, 0, 1]]
     assert operator["20_40"]["cells"] == [[63, 63, 1]]
     assert _item_layer({"kind": "weak_spot"}, rounds, _ZONES, _CALLOUTS["testmap"], "alpha", "testmap") is None
+
+
+def test_operator_layers_fall_back_to_t10_when_t15_is_missing() -> None:
+    row = {
+        "map": "testmap",
+        "players": {
+            "p1": {"team_id": "alpha", "side": "defender", "has_operator": True},
+        },
+        "samples": {"t10": {"p1": [100, 100]}, "t15": {}, "t30": {"p1": [10_000, 10_000]}},
+        "deaths": {},
+    }
+
+    operator = _operator_layers([row], "alpha", "testmap", _CALLOUTS["testmap"])
+
+    assert operator["0_20"]["cells"] == [[0, 0, 1]]
+    assert operator["20_40"]["cells"] == [[63, 63, 1]]
 
 
 def test_neutral_recommendation_summary_appears_only_without_a_validated_pass() -> None:
@@ -260,7 +276,7 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
     assert result == {
         "files": 4,
-        "total_kb": 10.5,
+        "total_kb": 10.539,
         "teams": 2,
         "maps": 1,
         "vct_use_today_0": 2,
@@ -274,7 +290,7 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     }
     assert [item["team"] for item in index["groups"]["vct"]] == ["Alpha", "Bravo"]
     assert index["validation"]["vct"]["a40"]["n"] == 8
-    assert index["validation"]["vct"]["not_built"] == ["first_duel_spot", "next_buy", "retake_timing"]
+    assert index["validation"]["vct"]["not_built"] == ["First-duel location", "Next-round buy", "Retake timing"]
     assert alpha["def_rounds"] == 4 and bravo["def_rounds"] == 4
     assert all(card["player"].startswith("Alpha") for card in alpha["players"])
     assert all(card["window"] in {"t15", "t30"} for card in alpha["players"])
@@ -379,14 +395,14 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
                     "features": {},
                     "passed": ["a40", "c", "f"],
                     "measured": 8,
-                    "not_built": ["first_duel_spot", "next_buy", "retake_timing"],
+                    "not_built": ["First-duel location", "Next-round buy", "Retake timing"],
                     "habits_strong": {"passed": True},
                 },
                 "gc": {
                     "features": {},
                     "passed": [],
                     "measured": 8,
-                    "not_built": ["first_duel_spot", "next_buy", "retake_timing"],
+                    "not_built": ["First-duel location", "Next-round buy", "Retake timing"],
                     "habits_strong": {"passed": False},
                 },
             }
