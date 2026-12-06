@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pipeline.habits import rank_habits
+from pipeline.habits import rank_habits, rank_habits_by_team_map
 
 
 def test_rank_habits_labels_thresholds_and_sorts_by_score() -> None:
@@ -102,3 +102,33 @@ def test_rank_habits_uses_share_minus_point_zero_five_without_enough_tests() -> 
 
     assert ranked[0]["held_k"] == 0
     assert ranked[0]["held_n"] == 0
+
+
+def test_rank_habits_are_top_per_team_map_and_count_strong_maps_before_truncation() -> None:
+    cards = {}
+    for team, map_name, player, share in (
+        ("Alpha", "mapa", "A1", 0.72),
+        ("Alpha", "mapa", "A2", 0.60),
+        ("Bravo", "mapa", "B1", 0.71),
+        ("Bravo", "mapb", "B2", 0.75),
+    ):
+        key = (team, map_name, player, "jett")
+        cards[key] = {
+            "name": player,
+            "team": team,
+            "map": map_name,
+            "agent": "jett",
+            "n": 10,
+            "zones": {"A": round(share * 10)},
+            "top_zone": "A",
+            "share": share,
+        }
+
+    habits, strong_maps = rank_habits_by_team_map(cards, {}, top=1)
+
+    assert {(item["team"], item["map"]) for item in habits} == {
+        ("Alpha", "mapa"),
+        ("Bravo", "mapa"),
+        ("Bravo", "mapb"),
+    }
+    assert strong_maps == 3

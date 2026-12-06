@@ -10,7 +10,7 @@ from statistics import median
 from typing import Any
 
 from pipeline.callouts import load_callouts
-from pipeline.habits import rank_habits
+from pipeline.habits import rank_habits_by_team_map
 from pipeline.holdout import evaluate
 from pipeline.metrics import operator_preset, player_cards
 from pipeline.safe import report, report_error
@@ -73,7 +73,7 @@ def main() -> int:
                 for situation in ("full", "eco_force", "won_opening", "lost_opening")
             }
             holdout = evaluate(group_rounds, zones)
-            habits = rank_habits(cards, holdout["by_card"])
+            habits, strong_team_maps = rank_habits_by_team_map(cards, holdout["by_card"])
             presets = operator_preset(group_rounds, zones)
 
             public_cards = [dict(value) for value in cards.values()]
@@ -143,12 +143,7 @@ def main() -> int:
             report(f"{group}.holdout.strong.rounds", holdout["strong"]["rounds"])
             report(f"{group}.cards.share_median", median([card["share"] for card in public_cards]) if public_cards else 0.0)
             report(f"{group}.cards.n_median", median([card["n"] for card in public_cards]) if public_cards else 0.0)
-            strong_team_maps = {
-                (habit["team"], habit["map"])
-                for habit in habits
-                if habit["label"] == "Strong"
-            }
-            report(f"{group}.habits.team_maps_with_strong", len(strong_team_maps))
+            report(f"{group}.habits.team_maps_with_strong", strong_team_maps)
 
         output_path = work_directory / "metrics.json"
         descriptor = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

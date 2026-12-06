@@ -62,3 +62,27 @@ def rank_habits(
         )
     )
     return [item for _, item in ranked[:top]]
+
+
+def rank_habits_by_team_map(
+    cards: dict[tuple[str, str, str, str], dict[str, Any]],
+    holdout_by_card: dict[tuple[str, str, str, str], dict[str, Any]],
+    top: int = 5,
+) -> tuple[list[dict[str, Any]], int]:
+    """Return each team-map's top habits and count maps with a Strong habit."""
+    if top < 0:
+        raise ValueError("top must not be negative")
+    grouped: dict[tuple[str, str], dict[tuple[str, str, str, str], dict[str, Any]]] = {}
+    for key, card in cards.items():
+        pair = (str(card.get("team", key[0])), str(card.get("map", key[1])))
+        grouped.setdefault(pair, {})[key] = card
+
+    results: list[dict[str, Any]] = []
+    strong_maps = 0
+    for pair in sorted(grouped):
+        team_cards = grouped[pair]
+        ranked = rank_habits(team_cards, holdout_by_card, top=len(team_cards))
+        if any(item["label"] == "Strong" for item in ranked):
+            strong_maps += 1
+        results.extend(ranked[:top])
+    return results, strong_maps

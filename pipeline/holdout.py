@@ -16,10 +16,14 @@ def evaluate(
     zones: dict[str, dict[str, Any]],
     seed: int = 7,
     boot: int = 1_000,
+    window: str = "t15",
 ) -> dict[str, Any]:
     """Evaluate latest-game predictions using player-resampled bootstrap intervals."""
     if boot < 1:
         raise ValueError("boot must be positive")
+    if window not in {"t15", "t30"}:
+        raise ValueError("window must be t15 or t30")
+    offset = int(window[1:])
     team_games: defaultdict[tuple[str, str], dict[tuple[str, str], float]] = defaultdict(dict)
     team_rounds: defaultdict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     game_tokens: dict[int, tuple[str, str]] = {}
@@ -82,7 +86,7 @@ def evaluate(
                     or player.get("team_name") != group_key[0]
                 ):
                     continue
-                position = _position_at(round_data, str(player_id), "t15", 15)
+                position = _position_at(round_data, str(player_id), window, offset)
                 if position is None:
                     continue
                 agent = str(player.get("agent") or "unknown").lower()
@@ -108,7 +112,7 @@ def evaluate(
             team_name = player.get("team_name")
             if not isinstance(team_name, str) or not team_name:
                 continue
-            position = _position_at(round_data, str(player_id), "t15", 15)
+            position = _position_at(round_data, str(player_id), window, offset)
             if position is None:
                 continue
             zone = zone_of(position, zone_data["sites"])
@@ -159,7 +163,7 @@ def evaluate(
                     or player.get("team_name") != team_name
                 ):
                     continue
-                position = _position_at(round_data, str(player_id), "t15", 15)
+                position = _position_at(round_data, str(player_id), window, offset)
                 if position is None:
                     continue
                 actual_zone = zone_of(position, zone_data["sites"])

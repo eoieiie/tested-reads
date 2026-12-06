@@ -4,3 +4,4 @@
 ^all\.zones\.[a-z0-9_]+\.(plants|max_dist_m)$
 ^(vct|gc)\.cand\.(a20|a40|b|bop|c|d|e|f)\.(model|base|n|base_n|units|diff|diff_lo|diff_hi)$
 ^(vct|gc)\.cand\.(e_model_mae|e_base_mae)$
+^all\.export\.(files|total_kb|teams|maps)$

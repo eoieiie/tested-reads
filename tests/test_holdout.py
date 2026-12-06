@@ -43,7 +43,10 @@ def _round(
                 "loadout_value": 4_000,
             }
         },
-        "samples": {"t15": {player_id: list(position)}},
+        "samples": {
+            "t15": {player_id: list(position)},
+            "t30": {player_id: list(position)},
+        },
         "deaths": {},
     }
 
@@ -165,3 +168,16 @@ def test_evaluate_excludes_every_teams_latest_game_from_league_baselines() -> No
     assert result["baseline_map"] == 5 / 36
     assert result["by_card"][("Alpha", "testmap", "p1", "jett")]["league_zones"] == {"B": 10}
     assert result["baseline_agent"] == 26 / 36
+
+
+def test_evaluate_supports_t30_holdout_cards_and_rejects_other_windows() -> None:
+    result = evaluate(_fixture(), _ZONES, boot=20, window="t30")
+
+    assert result["test_rounds"] == 15
+    assert result["by_card"][("Alpha", "testmap", "p1", "jett")]["test_n"] == 5
+    try:
+        evaluate(_fixture(), _ZONES, boot=1, window="t10")
+    except ValueError as error:
+        assert "window must be t15 or t30" in str(error)
+    else:
+        raise AssertionError("unsupported holdout window was accepted")

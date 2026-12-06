@@ -1,0 +1,273 @@
+"""Tests for safe, deterministic static aggregate exports."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from pipeline.export import ExportError, assign_slugs, export_data, map_document, slugify, validate_files
+
+_ROOT = Path(__file__).resolve().parents[1]
+_ZONES = {
+    "testmap": {
+        "sites": [
+            {"letter": "A", "x": 0, "y": 0},
+            {"letter": "B", "x": 10_000, "y": 10_000},
+        ],
+        "callouts": [],
+    }
+}
+_CALLOUTS = {
+    "testmap": {
+        "transform": {"xm": 0.0001, "ym": 0.0001, "xa": 0, "ya": 0},
+        "callouts": [
+            {"x": 0, "y": 0, "super": "A", "region": "A Main"},
+            {"x": 10_000, "y": 10_000, "super": "B", "region": "B Main"},
+        ],
+    }
+}
+
+
+def _round(game: int, number: int, defending: str) -> dict[str, object]:
+    """Return a fake extracted round with two opposing teams."""
+    players: dict[str, dict[str, object]] = {}
+    positions: dict[str, list[int]] = {}
+    attacking = "Bravo" if defending == "Alpha" else "Alpha"
+    zone_position = [100, 100] if defending == "Alpha" else [9_900, 9_900]
+    for team, side in ((defending, "defender"), (attacking, "attacker")):
+        for index in range(5):
+            player_id = f"{team.lower()}_player_{index}"
+            players[player_id] = {
+                "name": f"{team} Player {index}",
+                "team_name": team,
+                "side": side,
+                "agent": "jett" if index == 0 else "omen",
+                "has_operator": index == 0 and number == 1,
+                "loadout_value": 4_000,
+            }
+            if side == "defender":
+                positions[player_id] = zone_position
+    return {
+        "series_id": "fake-series",
+        "game_id": f"fake-game-{game}",
+        "game_index": game,
+        "map": "testmap",
+        "round_number": number,
+        "started_at": f"2026-01-0{game + 1}T00:00:00Z",
+        "buy_end": float(game * 100 + number),
+        "players": players,
+        "samples": {"t15": positions, "t30": positions},
+        "plant": [0, 0],
+        "winner_side": "attacker" if number % 2 else "defender",
+        "first_kill": {"killer_side": "attacker" if number % 2 else "defender", "t": 10},
+        "deaths": {},
+        "casts": [],
+    }
+
+
+def _export_inputs() -> tuple[list[dict[str, object]], dict[str, object], dict[str, object], dict[str, object], dict[str, object]]:
+    """Create two maps of fake competition data sufficient for holdout export."""
+    rounds = []
+    for game in range(2):
+        for number, defending in enumerate(("Alpha", "Alpha", "Bravo", "Bravo"), start=1):
+            rounds.append(_round(game, number, defending))
+    metrics = {
+        "vct": {
+            "holdout": {"strong": {"card": 0.8, "agent": 0.5, "diff_lo": 0.1, "diff_hi": 0.4, "rounds": 8}},
+            "habits": [
+                {"team": "Alpha", "map": "testmap", "player": "Alpha Player 0", "agent": "jett", "zone": "A", "label": "Strong", "share": 1.0}
+            ],
+            "operator_presets": [
+                {"team": "Alpha", "map": "testmap", "holder": "Alpha Player 0", "agent": "jett", "holder_n": 1}
+            ],
+        },
+        "gc": {},
+    }
+    candidates = {
+        "vct": {
+            "candidates": {
+                feature: {
+                    "model_rate": 0.6,
+                    "base_rate": 0.4,
+                    "diff_lo": 0.05,
+                    "diff_hi": 0.35,
+                    "model_n": 8,
+                }
+                for feature in ("a40", "c", "f")
+            }
+        },
+        "gc": {"candidates": {}},
+    }
+    return rounds, _ZONES, _CALLOUTS, metrics, candidates
+
+
+def test_slug_rules_are_ascii_deterministic_and_collision_safe() -> None:
+    assert slugify("Cloud9 x JetBrains!") == "cloud9-x-jetbrains"
+    assert slugify("東京") == "team"
+    slugs = assign_slugs([("vct", "Alpha"), ("gc", "Alpha"), ("gc", "Bravo")])
+    assert slugs[("gc", "Alpha")] == "alpha"
+    assert slugs[("vct", "Alpha")] == "alpha-2"
+    assert slugs[("gc", "Bravo")] == "bravo"
+
+
+def test_map_document_keeps_only_cells_with_at_least_two_observations() -> None:
+    rounds = [
+        {"map": "testmap", "samples": {"t15": {"p1": [100, 100]}, "t30": {"p1": [100, 100]}}},
+        {"map": "testmap", "samples": {"t15": {"p2": [200, 200]}, "t30": {"p3": [9_900, 9_900]}}},
+    ]
+
+    document = map_document("testmap", rounds, _ZONES["testmap"], _CALLOUTS["testmap"], grid=160)
+
+    assert document["grid"] == 160
+    assert document["cells"]
+    assert all(count >= 2 for _i, _j, count in document["cells"])
+    assert document["sites"][0] == {"letter": "A", "u": 0.0, "v": 0.0}
+    assert document["callouts"][0]["name"] == "A Main"
+
+
+def test_export_safety_rejects_uuid_long_id_and_lines_without_k_n() -> None:
+    fake_uuid = "-".join(("a" * 8, "b" * 4, "c" * 4, "d" * 4, "e" * 12))
+    with pytest.raises(ExportError, match="private identifier"):
+        validate_files({"bad.json": json.dumps({"team": fake_uuid}).encode("utf-8")})
+    with pytest.raises(ExportError, match="private identifier"):
+        validate_files({"bad.json": b'{"player_id":"123456"}'})
+    with pytest.raises(ExportError, match="omits k/n"):
+        validate_files({"bad.json": b'{"k":2,"n":4,"line":"An observation."}'})
+    assert validate_files({"ok.json": b'{"k":2,"n":4,"line":"2/4 rounds."}'}) > 0
+    assert validate_files({"aggregate.json": b'{"rate":0.123456}'}) > 0
+
+
+def test_export_safety_enforces_per_file_and_total_size_limits() -> None:
+    with pytest.raises(ExportError, match="300 KB"):
+        validate_files({"large.json": b"x" * (300 * 1024 + 1)})
+    with pytest.raises(ExportError, match="20 MB"):
+        validate_files({f"part-{index}.json": b"x" * (300 * 1024) for index in range(70)})
+
+
+def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: Path) -> None:
+    rounds, zones, callouts, metrics, candidates = _export_inputs()
+    result = export_data(
+        rounds,
+        zones,
+        callouts,
+        metrics,
+        candidates,
+        {"fake-series": "vct"},
+        {"fake-series": {"event": "VCT Fake Event", "date": "2026-01-01"}},
+        tmp_path,
+        generated_at="2026-01-01T00:00:00Z",
+    )
+
+    index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
+    alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
+    bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
+    assert result == {"files": 4, "total_kb": result["total_kb"], "teams": 2, "maps": 1}
+    assert [item["team"] for item in index["groups"]["vct"]] == ["Alpha", "Bravo"]
+    assert index["validation"]["vct"]["a40"]["n"] == 8
+    assert index["validation"]["vct"]["not_built"] == ["first_duel_spot", "next_buy", "retake_timing"]
+    assert alpha["def_rounds"] == 4 and bravo["def_rounds"] == 4
+    assert all(card["player"].startswith("Alpha") for card in alpha["players"])
+    assert all(card["window"] in {"t15", "t30"} for card in alpha["players"])
+    assert all("vs_league_pp" in card and "held_k" in card and "held_n" in card for card in alpha["players"])
+    assert alpha["habits"] and alpha["operator"]["holder"] == "Alpha Player 0"
+    assert all(item["k"] >= 0 and f"{item['k']}/{item['n']}" in item["line"] for item in alpha["attack_plan"])
+    assert all(card["player"].startswith("Bravo") for card in bravo["players"])
+
+
+def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp_path: Path) -> None:
+    rounds, zones, _callouts, metrics, candidates = _export_inputs()
+    work = tmp_path / "work"
+    rounds_directory = work / "rounds"
+    insights_directory = work / "insights"
+    data_directory = tmp_path / "grid"
+    (data_directory / "val").mkdir(parents=True)
+    rounds_directory.mkdir(parents=True)
+    insights_directory.mkdir()
+    (rounds_directory / "fake.json").write_text(json.dumps(rounds), encoding="utf-8")
+    (work / "zones.json").write_text(json.dumps(zones), encoding="utf-8")
+    grid_callouts = {
+        "data": [
+            {
+                "displayName": "Testmap",
+                "callouts": [
+                    {"regionName": "A Main", "superRegionName": "A", "location": {"x": 0, "y": 0}},
+                    {"regionName": "B Main", "superRegionName": "B", "location": {"x": 10_000, "y": 10_000}},
+                ],
+                "xMultiplier": 0.0001,
+                "yMultiplier": 0.0001,
+                "xScalarToAdd": 0,
+                "yScalarToAdd": 0,
+            }
+        ]
+    }
+    (work / "callouts.json").write_text(json.dumps(grid_callouts), encoding="utf-8")
+    (work / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
+    (insights_directory / "candidates.json").write_text(json.dumps(candidates), encoding="utf-8")
+    (data_directory / "val" / "series.csv").write_text(
+        "series_id,event,date\nfake-series,VCT Fake Event,2026-01-01\n",
+        encoding="utf-8",
+    )
+    output_directory = tmp_path / "public-data"
+    log_directory = tmp_path / "safe-logs"
+    environment = os.environ.copy()
+    environment.update(
+        {
+            "C9_WORK_DIR": str(work),
+            "STL_DATA_DIR": str(data_directory),
+            "C9_EXPORT_DIR": str(output_directory),
+            "C9_LOG_DIR": str(log_directory),
+        }
+    )
+
+    result = subprocess.run(
+        [str(_ROOT / ".venv" / "bin" / "python"), "tools/safe_run.py", "pipeline.jobs.export_job"],
+        cwd=_ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert len(lines) == 4
+    assert {line.split("\t")[1] for line in lines} == {
+        "all.export.files",
+        "all.export.total_kb",
+        "all.export.teams",
+        "all.export.maps",
+    }
+    assert (output_directory / "index.json").is_file()
+
+
+def test_fake_export_tool_is_deterministic(tmp_path: Path) -> None:
+    output = tmp_path / "fake-output"
+    command = [str(_ROOT / ".venv" / "bin" / "python"), str(_ROOT / "tools" / "make_fake_export.py"), "--output", str(output)]
+    first = subprocess.run(command, cwd=_ROOT, capture_output=True, text=True, check=False)
+    assert first.returncode == 0, first.stderr
+    first_files = {path.relative_to(output): path.read_bytes() for path in output.rglob("*.json")}
+    second = subprocess.run(command, cwd=_ROOT, capture_output=True, text=True, check=False)
+    assert second.returncode == 0, second.stderr
+    second_files = {path.relative_to(output): path.read_bytes() for path in output.rglob("*.json")}
+    assert first_files
+    assert first_files == second_files
+
+
+def test_readme_data_and_riot_notices_and_code_license_are_present() -> None:
+    readme = (_ROOT / "README.md").read_text(encoding="utf-8")
+    license_text = (_ROOT / "LICENSE").read_text(encoding="utf-8")
+    riot_notice = (
+        "This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. "
+        "Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc."
+    )
+    assert "## Data and notices" in readme
+    assert "official GRID esports data" in readme and "shown only as aggregates" in readme
+    assert "Raw data is not included in this repository or the app" in readme
+    assert "STL_DATA_DIR" in readme and "valorant-api.com" in readme
+    assert "The MIT License in `LICENSE` covers this code only, not GRID data." in readme
+    assert riot_notice in readme
+    assert "Copyright (c) 2026 the project contributors" in license_text

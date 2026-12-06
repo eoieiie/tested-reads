@@ -1,0 +1,95 @@
+"""Export validated aggregate scouting data for the static web application."""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from pipeline.callouts import load_callouts
+from pipeline.export import export_data
+from pipeline.safe import report, report_error
+
+
+def main() -> int:
+    """Load private pipeline inputs and write only the approved static aggregates."""
+    try:
+        work_value = os.environ.get("C9_WORK_DIR")
+        data_value = os.environ.get("STL_DATA_DIR")
+        if not work_value or not data_value:
+            raise ValueError("work and data directories are required")
+        work_directory = Path(work_value).expanduser().resolve()
+        data_directory = Path(data_value).expanduser().resolve()
+        rounds_directory = work_directory / "rounds"
+        zones_path = work_directory / "zones.json"
+        callouts_path = work_directory / "callouts.json"
+        metrics_path = work_directory / "metrics.json"
+        candidates_path = work_directory / "insights" / "candidates.json"
+        metadata_path = data_directory / "val" / "series.csv"
+        required = (rounds_directory, zones_path, callouts_path, metrics_path, candidates_path, metadata_path)
+        if not rounds_directory.is_dir() or any(not path.is_file() for path in required[1:]):
+            raise ValueError("rounds, zones, callouts, metrics, candidates, and series metadata are required")
+
+        zones = json.loads(zones_path.read_text(encoding="utf-8"))
+        callouts = load_callouts(callouts_path)
+        for map_name, map_info in callouts.items():
+            if map_name in zones and isinstance(zones[map_name], dict):
+                zones[map_name]["callouts"] = map_info["callouts"]
+        rounds: list[dict[str, Any]] = []
+        for rounds_path in sorted(rounds_directory.glob("*.json")):
+            content = json.loads(rounds_path.read_text(encoding="utf-8"))
+            if isinstance(content, list):
+                rounds.extend(item for item in content if isinstance(item, dict))
+
+        series_group: dict[str, str] = {}
+        series_info: dict[str, dict[str, str]] = {}
+        with metadata_path.open(encoding="utf-8", newline="") as metadata_file:
+            for row in csv.DictReader(metadata_file):
+                series_id = str(row.get("series_id", ""))
+                event = str(row.get("event", ""))
+                if event.startswith(("VCT", "VALORANT")):
+                    group = "vct"
+                elif event.startswith("Game Changers"):
+                    group = "gc"
+                else:
+                    continue
+                if series_id:
+                    series_group[series_id] = group
+                    series_info[series_id] = {"event": event, "date": str(row.get("date", ""))}
+
+        metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+        candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
+        output_value = os.environ.get("C9_EXPORT_DIR")
+        output_directory = (
+            Path(output_value).expanduser().resolve()
+            if output_value
+            else Path(__file__).resolve().parents[2] / "web" / "public" / "data"
+        )
+        result = export_data(
+            rounds,
+            zones,
+            callouts,
+            metrics,
+            candidates,
+            series_group,
+            series_info,
+            output_directory,
+        )
+        report("all.export.files", int(result["files"]))
+        report("all.export.total_kb", float(result["total_kb"]))
+        report("all.export.teams", int(result["teams"]))
+        report("all.export.maps", int(result["maps"]))
+        return 0
+    except Exception as exc:
+        report_error(exc)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
