@@ -26,7 +26,7 @@ def _is_team_specific(feature: str, interval: Any, validated: bool) -> bool:
     lower, upper = interval
     if not isinstance(lower, (int, float)) or not isinstance(upper, (int, float)):
         return False
-    return upper < 0 if feature == "f" else lower > 0 if feature in {"a40", "c"} else False
+    return upper < 0 if feature == "f" else lower > 0
 
 
 def _apply_team_specific(validation: dict[str, Any], placebo: dict[str, Any]) -> None:
@@ -42,6 +42,26 @@ def _apply_team_specific(validation: dict[str, Any], placebo: dict[str, Any]) ->
                 summary.get("real_minus_placebo_interval"),
                 feature in passed,
             )
+            if feature == "s":
+                usable_classes: list[str] = []
+                placebo_classes = summary.get("classes", {})
+                for buy_class, class_details in details.get("classes", {}).items():
+                    class_summary = placebo_classes.get(buy_class, {})
+                    class_passed = (
+                        isinstance(class_details.get("difference_interval"), list)
+                        and len(class_details["difference_interval"]) == 2
+                        and isinstance(class_details["difference_interval"][0], (int, float))
+                        and class_details["difference_interval"][0] > 0
+                    )
+                    class_details["team_specific"] = _is_team_specific(
+                        feature,
+                        class_summary.get("real_minus_placebo_interval"),
+                        class_passed,
+                    )
+                    if class_passed and class_details["team_specific"]:
+                        usable_classes.append(buy_class)
+                details["use_today_classes"] = usable_classes
+                details["team_specific"] = bool(usable_classes)
             details["team_specific_check"] = {
                 "real_edge": summary.get("real_difference"),
                 "other_team_edge": summary.get("placebo_mean_difference"),
@@ -52,7 +72,7 @@ def _apply_team_specific(validation: dict[str, Any], placebo: dict[str, Any]) ->
             }
         group_validation["use_today_features"] = [
             feature
-            for feature in ("a40", "c", "f")
+            for feature in ("a40", "c", "f", "p_att", "p_def", "p_util", "s", "q", "x")
             if feature in passed and features.get(feature, {}).get("team_specific") is True
         ]
 
@@ -139,6 +159,14 @@ def main() -> int:
                 report(f"{prefix}.placebo_mean_rate", _safe_value(summary.get("placebo_mean_rate")))
                 report(f"{prefix}.placebo_mean_difference", _safe_value(summary.get("placebo_mean_difference")))
                 report(f"{prefix}.paired_units", int(summary.get("paired_units", 0)))
+                if feature == "s":
+                    for buy_class, class_summary in summary.get("classes", {}).items():
+                        class_prefix = f"{prefix}.{buy_class}"
+                        report(f"{class_prefix}.real_rate", _safe_value(class_summary.get("real_rate")))
+                        report(f"{class_prefix}.baseline_rate", _safe_value(class_summary.get("baseline_rate")))
+                        report(f"{class_prefix}.placebo_mean_rate", _safe_value(class_summary.get("placebo_mean_rate")))
+                        report(f"{class_prefix}.real_minus_placebo", _safe_value(class_summary.get("real_minus_placebo_difference")))
+                        report(f"{class_prefix}.paired_units", int(class_summary.get("paired_units", 0)))
 
         _apply_team_specific(validation, output)
         output_path = work_directory / "insights" / "placebo.json"

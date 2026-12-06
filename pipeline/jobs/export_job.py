@@ -121,16 +121,15 @@ def main() -> int:
             for count in range(4):
                 report(f"all.{group}.use_today_{count}", int(result[f"{group}_use_today_{count}"]))
             for subset in ("all", "cloud9_opponents"):
-                for metric in (
-                    "team_maps",
-                    "on_map_validated",
-                    "on_map_share",
-                    "all_maps_needed",
-                    "other_map_needed",
-                    "descriptive_needed",
-                ):
+                for metric in ("team_maps", *(f"use_today_{count}" for count in range(4))):
                     value = result[f"{group}_coverage_{subset}_{metric}"]
-                    report(f"all.{group}.coverage.{subset}.{metric}", float(value))
+                    report(f"all.{group}.coverage.{subset}.{metric}", int(value))
+                for tab in ("attack_plan", "utility", "weak_spots", "habits"):
+                    value = result[f"{group}_coverage_{subset}_hidden_tab_{tab}"]
+                    report(f"all.{group}.coverage.{subset}.hidden_tab.{tab}", int(value))
+                for feature in ("a40", "c", "f", "p_att", "p_def", "p_util", "s", "q", "x"):
+                    value = result[f"{group}_coverage_{subset}_cards_per_feature_{feature}"]
+                    report(f"all.{group}.coverage.{subset}.cards_per_feature.{feature}", int(value))
         return 0
     except Exception as exc:
         report_error(exc)

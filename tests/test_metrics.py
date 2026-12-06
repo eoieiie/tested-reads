@@ -271,7 +271,7 @@ def test_operator_preset_reports_holder_shares_windows_and_main_holder() -> None
     assert preset["others_k"] == 1
     assert preset["fallback"] == "all_maps"
     assert preset["all_maps"]["defence_rounds"] == preset["defence_rounds"]
-    assert preset["note"].startswith("Descriptive, not a prediction.")
+    assert preset["note"] == "Holder: player with an Operator at the end of the buy phase."
 
 
 def test_operator_windows_count_one_preferred_or_fallback_sample_per_round() -> None:

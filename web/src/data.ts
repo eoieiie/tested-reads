@@ -19,7 +19,18 @@ export interface DataPeriod {
 
 export interface EventCoverage {
   events: string[];
-  data_period: DataPeriod | null;
+  series: number;
+  rounds: number;
+  first_match_date: string | null;
+  last_match_date: string | null;
+}
+
+export interface HeadlineResult {
+  model_rate: number | null;
+  league_rate: number | null;
+  difference: number | null;
+  difference_interval: [number | null, number | null];
+  n: number;
 }
 
 export interface ValidationMetric {
@@ -57,14 +68,14 @@ export interface ValidationGroup {
 
 export interface IndexData {
   generated_at: string;
-  data_period?: DataPeriod | null;
-  event_coverage?: Record<GroupName, EventCoverage>;
+  coverage: Record<GroupName, EventCoverage>;
+  headline: Record<GroupName, HeadlineResult>;
+  team_specific_headline: Record<GroupName, boolean>;
+  team_specific_other_history_mean_rate: Record<GroupName, number | null>;
   groups: Record<GroupName, TeamEntry[]>;
-  validation: Record<GroupName, ValidationGroup>;
   default?: { team: string; map: string } | null;
   cloud9_opponents?: string[];
-  use_today_features?: Record<GroupName, string[]>;
-  method?: string[];
+  method: string;
 }
 
 export interface WatchRound {
@@ -73,7 +84,7 @@ export interface WatchRound {
   map_number: number;
   round_number: number;
   t: number;
-  note: string;
+  note?: string;
 }
 
 export interface RecommendationItem {
@@ -153,6 +164,8 @@ export interface PlayerCard {
   k: number;
   n: number;
   share: number;
+  league_rate: number;
+  league_n: number;
   vs_league_pp: number;
   held_k: number;
   held_n: number;
@@ -166,10 +179,6 @@ export interface TeamMapData {
   data_period?: DataPeriod | null;
   self_scout?: boolean;
   today: RecommendationItem[];
-  attack_plan_summary?: string;
-  attack_plan_t20_note?: string;
-  utility_summary?: string;
-  weak_spots_summary?: string;
   attack_plan: RecommendationItem[];
   utility: RecommendationItem[];
   weak_spots: RecommendationItem[];

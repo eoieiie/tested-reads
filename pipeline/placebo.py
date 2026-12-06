@@ -19,10 +19,12 @@ from pipeline.candidates import (
     _top,
     _utility_spots,
 )
+from pipeline.candidates2 import _BUY_CLASSES, _buy_types, _score as _score_new_feature
 from pipeline.chronology import game_order, game_precedes_test, parse_scheduled_start
 
 MIN_TRAIN_ROUNDS = MIN_WEAK_SITUATION_ROUNDS
-_FEATURES = ("a40", "c", "f")
+_NEW_FEATURES = ("p_att", "p_def", "p_util", "s", "q", "x")
+_FEATURES = ("a40", "c", "f", *_NEW_FEATURES)
 
 
 def _before_test_game(
@@ -78,7 +80,7 @@ def _eligible_source_teams(
             ):
                 evaluable[team] = rows
         eligible = evaluable
-    elif feature not in {None, "a40", "c"}:
+    elif feature not in {None, "a40", "c", *_NEW_FEATURES}:
         raise ValueError(f"unsupported placebo feature: {feature}")
     return eligible
 
@@ -122,10 +124,22 @@ def _score_feature(
     source_train: list[dict[str, Any]],
     zones: dict[str, dict[str, Any]],
     callouts: dict[str, dict[str, Any]],
+    *,
+    buy_types: dict[str, dict[tuple[str, str, int], str]] | None = None,
 ) -> dict[str, int]:
     """Score one alternate-team model on the target unit's held-out rounds."""
     if feature not in _FEATURES:
         raise ValueError(f"unsupported placebo feature: {feature}")
+    if feature in _NEW_FEATURES:
+        return _score_new_feature(
+            feature,
+            unit,
+            source_team,
+            source_train,
+            zones,
+            callouts,
+            buy_types if buy_types is not None else _buy_types(unit.train + source_train + unit.test),
+        )
     if feature == "a40":
         league = [
             (row, team)
@@ -368,6 +382,7 @@ def evaluate_group(
     seed_values = list(range(20)) if seeds is None else list(seeds)
     resolved_rounds = _resolve_winners(rounds)
     units = _make_units(resolved_rounds)
+    buy_types = _buy_types(resolved_rounds)
     names = team_names or {}
     candidate_rows = {
         feature: {
@@ -385,14 +400,31 @@ def evaluate_group(
     for feature in _FEATURES:
         real_scores: list[dict[str, Any]] = []
         placebo_by_seed: list[list[dict[str, Any]]] = []
+        class_real_scores: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
+        class_placebo_by_seed: defaultdict[str, list[list[dict[str, Any]]]] = defaultdict(list)
         for unit in units:
             name = names.get(unit.team, unit.team)
             score = candidate_rows[feature].get((name, unit.map_name))
             if score is not None:
                 real_scores.append({**score, "series_id": unit.test_game[0]})
+                if feature == "s":
+                    for buy_class in _BUY_CLASSES:
+                        counts = score.get("by_class", {}).get(
+                            buy_class,
+                            {"model_k": 0, "model_n": 0, "base_k": 0, "base_n": 0},
+                        )
+                        class_real_scores[buy_class].append(
+                            {
+                                **counts,
+                                "team": unit.team,
+                                "map": unit.map_name,
+                                "series_id": unit.test_game[0],
+                            }
+                        )
         for seed in seed_values:
             rng = random.Random(seed)
             seed_scores: list[dict[str, Any]] = []
+            class_seed_scores: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
             for unit in units:
                 sources = f_eligible[id(unit)] if feature == "f" else eligible[id(unit)]
                 if not sources:
@@ -405,6 +437,7 @@ def evaluate_group(
                     sources[source_team],
                     zones,
                     callouts,
+                    buy_types=buy_types,
                 )
                 real = candidate_rows[feature].get(
                     (names.get(unit.team, unit.team), unit.map_name)
@@ -426,11 +459,50 @@ def evaluate_group(
                         "seed": seed,
                     }
                 )
+                if feature == "s":
+                    for buy_class in _BUY_CLASSES:
+                        real_class = real.get("by_class", {}).get(
+                            buy_class,
+                            {"model_k": 0, "model_n": 0, "base_k": 0, "base_n": 0},
+                        )
+                        placebo_class = placebo.get("by_class", {}).get(
+                            buy_class,
+                            {"model_k": 0, "model_n": 0, "base_k": 0, "base_n": 0},
+                        )
+                        class_seed_scores[buy_class].append(
+                            {
+                                "series_id": unit.test_game[0],
+                                "unit_id": f"{unit.team}\0{unit.map_name}",
+                                "real_k": int(real_class.get("model_k", 0)),
+                                "real_n": int(real_class.get("model_n", 0)),
+                                "real_base_k": int(real_class.get("base_k", 0)),
+                                "real_base_n": int(real_class.get("base_n", 0)),
+                                "placebo_k": int(placebo_class.get("model_k", 0)),
+                                "placebo_n": int(placebo_class.get("model_n", 0)),
+                                "placebo_base_k": int(placebo_class.get("base_k", 0)),
+                                "placebo_base_n": int(placebo_class.get("base_n", 0)),
+                                "seed": seed,
+                            }
+                        )
             placebo_by_seed.append(seed_scores)
-        output["features"][feature] = _feature_summary(
+            if feature == "s":
+                for buy_class in _BUY_CLASSES:
+                    class_placebo_by_seed[buy_class].append(class_seed_scores[buy_class])
+        feature_summary = _feature_summary(
             real_scores,
             placebo_by_seed,
             seed_values,
             candidates.get(feature, {}),
         )
+        if feature == "s":
+            feature_summary["classes"] = {
+                buy_class: _feature_summary(
+                    class_real_scores[buy_class],
+                    class_placebo_by_seed[buy_class],
+                    seed_values,
+                    candidates.get("s", {}).get("classes", {}).get(buy_class, {}),
+                )
+                for buy_class in _BUY_CLASSES
+            }
+        output["features"][feature] = feature_summary
     return output

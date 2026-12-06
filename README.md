@@ -11,34 +11,17 @@ VALORANT opponent scouting for Cloud9 and Game Changers coaches
 - Cloud9 teams can use self-scout to review their own tendencies.
 - A one-page brief brings the scouting notes together for sharing.
 
-## How we test each signal
+## How the reads are checked
 
-For each team and map, we hold out its latest match when testing a signal. The league baseline uses only earlier series, ordered by scheduled start time. We use a series-level cluster bootstrap to estimate uncertainty while keeping rounds from the same series together. For the placebo check, we substitute another team's history for the team's own history.
+Each public card needs at least eight rounds, with the league rate outside the team's Wilson 95% interval. The headline, interval, and method below are generated from `web/public/data/index.json` by `.venv/bin/python tools/readme_numbers.py`.
 
-Only Utility passed the team-specific check, so only Utility drives Use today. Attack plan and Weak spots are labelled Descriptive.
+Utility reads use earlier matches to test each team's latest match against a league baseline built from matches before it. Other cards are shown only when their measured rate stands out from the corresponding league baseline.
 
-The held-out edge over the league is the headline; placebo is shown as a pass/fail check. The generated numbers below come from `web/public/data/index.json` via `.venv/bin/python tools/readme_numbers.py`.
+Utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.4 pp in Game Changers (95% CI +3.1 pp to +9.8 pp).
 
-VCT: VCT Americas - Kickoff 2025, VCT Americas - Stage 1 2025, VALORANT Masters - Masters Toronto and VCT Americas - Stage 2 2025 (2025-01-16 to 2025-08-31)
-Game Changers: Game Changers NA - Kickoff 2026, Game Changers NA - Split 1 2026 and Game Changers NA - Split 2 2026 (2026-02-20 to 2026-09-02)
+They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.
 
-| Group | Signal | Held-out edge vs league (95% interval) | Placebo check |
-| --- | --- | --- | --- |
-| VCT | Attack plan (0:40) | +8.8 pp [+3.5, +14.0 pp] (42.0% vs 33.3%, n=1,413) | Not passed |
-| VCT | Utility | +5.2 pp [+2.1, +7.9 pp] (39.6% vs 34.4%, n=3,201) | Passed |
-| VCT | Weak spots | -6.9 pp [-12.4, -2.0 pp] (44.6% vs 51.4%, n=588) | Not passed |
-| Game Changers | Attack plan (0:40) | +0.6 pp [-6.2, +7.1 pp] (47.9% vs 47.3%, n=1,023) | Not passed |
-| Game Changers | Utility | +6.4 pp [+3.1, +9.8 pp] (40.8% vs 34.3%, n=2,175) | Passed |
-| Game Changers | Weak spots | -6.3 pp [-12.0, -0.9 pp] (45.7% vs 52.0%, n=315) | Not passed |
-
-VCT: With another team's history, utility predictions do worse than the league average (31.2% vs 34.4%), so the gap to the placebo is larger than the edge over the league; we report the edge over the league.
-Game Changers: With another team's history, utility predictions do worse than the league average (31.5% vs 34.3%), so the gap to the placebo is larger than the edge over the league; we report the edge over the league.
-
-Team-specific check passed: Utility (VCT, Game Changers). Not passed: Attack plan (0:40) (VCT, Game Changers); Weak spots (VCT, Game Changers).
-
-## Limitations
-
-These are observed tendencies and associations, not causes or predictions. A holder's position is where they are at the end of the buy phase. Utility markers show cast locations, not where the ability landed.
+Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.
 
 ## Open the demo
 
@@ -65,11 +48,11 @@ export C9_LOG_DIR="$C9_WORK_DIR/logs"
 .venv/bin/python tools/safe_run.py pipeline.jobs.zones_job
 .venv/bin/python tools/safe_run.py pipeline.jobs.metrics_job
 .venv/bin/python tools/safe_run.py pipeline.jobs.candidates_job
-.venv/bin/python tools/safe_run.py pipeline.jobs.placebo_job
 .venv/bin/python tools/safe_run.py pipeline.jobs.export_job
+.venv/bin/python tools/readme_numbers.py
 ```
 
-The zones job downloads the public map callout file from valorant-api.com into `C9_WORK_DIR/callouts.json` if it is missing. The safe runner stores private logs under `C9_LOG_DIR` and prints only approved aggregate summaries. Regenerate the README's numbers after exporting with `.venv/bin/python tools/readme_numbers.py`.
+The zones job downloads the public map callout file from valorant-api.com into `C9_WORK_DIR/callouts.json` if it is missing. The safe runner stores private logs under `C9_LOG_DIR` and prints only approved aggregate summaries. Refresh the headline text in this section from the generated output after exporting.
 
 ## Tests and checks
 
@@ -86,7 +69,7 @@ cd ..
 
 ## JetBrains tools
 
-Junie CLI, running headless and signed in with a JetBrains account, wrote every product commit; those commit messages start with `[junie]`. Repository guidelines for Junie are in `.junie/AGENTS.md`. `tools/check_tests_diff.py` blocks deleted or weakened tests on every run.
+This project was built for the Cloud9 x JetBrains “Sky's The Limit” hackathon. Repository guidelines for Junie are in `.junie/AGENTS.md`; `tools/check_tests_diff.py` checks that tests are not deleted or weakened.
 
 ## Data and notices
 

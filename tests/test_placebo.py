@@ -14,6 +14,7 @@ from pipeline.placebo import (
     _weakest_situation,
     evaluate_group,
 )
+from pipeline.jobs.placebo_job import _apply_team_specific, _is_team_specific
 from tests.test_candidates import _CALLOUTS, _ZONES, _fixture, _round as candidate_round
 
 
@@ -277,8 +278,54 @@ def test_evaluate_group_reports_seeded_rates_and_cluster_intervals() -> None:
 
     result = evaluate_group(rounds, _ZONES, _CALLOUTS, candidates, seeds=[0])
 
-    assert set(result["features"]) == {"a40", "c", "f"}
-    for feature in result["features"].values():
-        assert feature["real_units"] > 0
-        assert feature["placebo_units"] > 0
+    assert set(result["features"]) == {
+        "a40", "c", "f", "p_att", "p_def", "p_util", "s", "q", "x",
+    }
+    for name, feature in result["features"].items():
+        if name in {"a40", "c", "f"}:
+            assert feature["real_units"] > 0
+            assert feature["placebo_units"] > 0
         assert len(feature["real_minus_placebo_interval"]) == 2
+
+
+def test_new_candidate_placebo_gate_requires_positive_interval_for_each_signal() -> None:
+    for feature in ("p_att", "p_def", "p_util", "s", "q", "x"):
+        assert _is_team_specific(feature, [0.01, 0.2], True)
+        assert not _is_team_specific(feature, [-0.2, -0.01], True)
+        assert not _is_team_specific(feature, [0.01, 0.2], False)
+
+
+def test_buy_class_placebo_gate_only_enables_individually_usable_classes() -> None:
+    validation = {
+        "vct": {
+            "passed": ["s"],
+            "features": {
+                "s": {
+                    "difference_interval": [-0.1, 0.2],
+                    "classes": {
+                        "eco": {"difference_interval": [0.1, 0.2]},
+                        "force": {"difference_interval": [-0.2, 0.2]},
+                    },
+                }
+            },
+        }
+    }
+    placebo = {
+        "vct": {
+            "features": {
+                "s": {
+                    "real_minus_placebo_interval": [-0.2, 0.2],
+                    "classes": {
+                        "eco": {"real_minus_placebo_interval": [0.05, 0.2]},
+                        "force": {"real_minus_placebo_interval": [0.1, 0.2]},
+                    },
+                }
+            }
+        }
+    }
+
+    _apply_team_specific(validation, placebo)
+
+    assert validation["vct"]["features"]["s"]["use_today_classes"] == ["eco"]
+    assert validation["vct"]["features"]["s"]["team_specific"] is True
+    assert validation["vct"]["use_today_features"] == ["s"]

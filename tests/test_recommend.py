@@ -300,7 +300,7 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
     assert item["league_k"] == 1 and item["league_n"] == 6
     assert item["score"] > 0
     assert item["line"] == (
-        "Alpha Player 0 (Killjoy) used Turret at A Main by 0:20 in 6/6 defence rounds "
+        "Alpha Player 0 (Killjoy) used Turret from A Main by 0:20 in 6/6 defence rounds "
         "(league Killjoy on Testmap: 17%)."
     )
     assert item["plan"] == "Expect Turret set from A Main before 0:20: check it before you commit there."
@@ -313,16 +313,15 @@ def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
         "Expect Trapwire set from A Main before 0:20: check it before you commit there."
     )
     assert _utility_plan("recon-bolt", "Recon Bolt", "Mid Window") == (
-        "Expect Recon Bolt thrown from Mid Window before 0:20 "
-        "(cast spot, not where it lands): don't take that fight in the open early."
+        "Expect Recon Bolt from Mid Window before 0:20: contest that spot early or play around the info."
     )
 
 
 def test_unknown_utility_uses_the_thrown_plan() -> None:
     assert _utility_plan("unknown-ability", "Unknown Ability", "Mid Window") == (
-        "Expect Unknown Ability thrown from Mid Window before 0:20 "
-        "(cast spot, not where it lands): don't take that fight in the open early."
+        "Expect Unknown Ability from Mid Window before 0:20: contest that spot early or play around the info."
     )
+    assert "cast spot" not in _utility_plan("unknown-ability", "Unknown Ability", "Mid Window")
 
 
 def test_weak_spots_require_eight_rounds_and_score_league_minus_team() -> None:
@@ -467,32 +466,40 @@ def test_weak_spot_situations_use_the_eight_supported_descriptions() -> None:
     ]
 
 
-def test_today_top3_requires_pass_and_feature_validation() -> None:
+def test_today_top3_requires_standout_and_feature_validation() -> None:
     items = [
-        {"feature": "a40", "kind": "attack_plan", "title": "Thin site at 0:40: B", "score": 5, "passes": True, "validated": True},
-        {"feature": "a40", "kind": "attack_plan", "title": "Thin site at 0:40: A", "score": 4, "passes": True, "validated": False},
+        {"feature": "a40", "kind": "attack_plan", "title": "Thin site at 0:40: B", "score": 5, "passes": False, "validated": True, "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100},
+        {"feature": "c", "kind": "utility", "title": "League-like", "score": 4, "passes": True, "validated": True, "k": 50, "n": 100, "league_rate": 0.5, "league_n": 100},
+        {"feature": "a40", "kind": "attack_plan", "title": "Unvalidated", "score": 6, "passes": True, "validated": False, "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100},
     ]
 
     selected = today_top3(items)
 
     assert [item["title"] for item in selected] == ["Thin site at 0:40: B"]
-    assert [item["use_today"] for item in items] == [True, False]
+    assert [item["use_today"] for item in items] == [True, False, False]
+    assert selected[0]["passes"] is False
 
 
-def test_today_top3_selects_a_passed_attack_plan() -> None:
+def test_today_top3_selects_a_standout_attack_plan() -> None:
     qualifying = {
         "feature": "a40",
         "kind": "attack_plan",
         "title": "Thin site at 0:40: A",
         "score": 5,
-        "passes": True,
+        "passes": False,
         "validated": True,
+        "k": 80,
+        "n": 100,
+        "league_rate": 0.4,
+        "league_n": 100,
     }
     assert today_top3([qualifying]) == [qualifying]
 
     below_share = {
         **qualifying,
         "passes": False,
+        "k": 50,
+        "league_rate": 0.5,
     }
     assert today_top3([below_share]) == []
     assert below_share["use_today"] is False
@@ -507,10 +514,10 @@ def test_today_top3_selects_a_passed_attack_plan() -> None:
 
 def test_today_top3_prioritizes_three_of_a_kind_and_never_fills_with_habits() -> None:
     items = [
-        {"feature": "c", "kind": "utility", "title": "Utility 1", "score": 8, "passes": True, "validated": True},
-        {"feature": "c", "kind": "utility", "title": "Utility 2", "score": 7, "passes": True, "validated": True},
-        {"feature": "c", "kind": "utility", "title": "Utility 3", "score": 6, "passes": True, "validated": True},
-        {"feature": "c", "kind": "utility", "title": "Failed utility", "score": 9, "passes": False, "validated": True},
+        {"feature": "c", "kind": "utility", "title": "Utility 1", "score": 8, "passes": True, "validated": True, "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100},
+        {"feature": "c", "kind": "utility", "title": "Utility 2", "score": 7, "passes": True, "validated": True, "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100},
+        {"feature": "c", "kind": "utility", "title": "Utility 3", "score": 6, "passes": True, "validated": True, "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100},
+        {"feature": "c", "kind": "utility", "title": "Failed utility", "score": 9, "passes": False, "validated": True, "k": 50, "n": 100, "league_rate": 0.5, "league_n": 100},
         {"feature": "a40", "kind": "attack_plan", "title": "Insufficient baseline", "score": 7.5, "passes": True, "validated": True, "baseline": "insufficient"},
         {"feature": "habit", "kind": "habit", "title": "Habit 1", "score": 5, "passes": True, "validated": True},
         {"feature": "habit", "kind": "habit", "title": "Habit 2", "score": 4, "passes": True, "validated": True},
@@ -525,65 +532,74 @@ def test_today_top3_prioritizes_three_of_a_kind_and_never_fills_with_habits() ->
 
 def test_today_top3_fills_in_on_map_all_maps_other_map_then_descriptive_order() -> None:
     on_map = {
-        "feature": "a40", "kind": "attack_plan", "title": "On map", "score": 1,
-        "passes": True, "validated": True, "baseline": "available",
+        "feature": "c", "kind": "utility", "title": "On map", "score": 8,
+        "passes": True, "validated": True, "baseline": "available", "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100,
     }
     all_maps = {
         "feature": "f", "kind": "weak_spot", "title": "All maps", "score": 4,
         "passes": True, "validated": True, "baseline": "available", "scope": "all_maps",
     }
     other_map = {
-        "feature": "c", "kind": "utility", "title": "Other map", "score": 8,
-        "passes": True, "validated": True, "baseline": "available", "map": "Lotus",
+        "feature": "c", "kind": "utility", "title": "Other map", "score": 7,
+        "passes": True, "validated": True, "baseline": "available", "map": "Lotus", "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100,
     }
     descriptive = {
-        "feature": "f", "kind": "weak_spot", "title": "Descriptive", "score": 9,
+        "feature": "f", "kind": "weak_spot", "title": "Not selected", "score": 9,
         "passes": False, "validated": False, "baseline": "available", "n": 8,
-        "rate": 0.3, "league_rate": 0.6, "league_n": 25,
+        "k": 0, "rate": 0.0, "league_rate": 0.6, "league_n": 25,
+    }
+    attack_observation = {
+        "feature": "a40", "kind": "attack_plan", "title": "Thin site", "score": 6,
+        "passes": True, "validated": True, "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100,
     }
 
     selected = today_top3(
-        [on_map, descriptive], all_maps_items=[all_maps], other_map_items=[other_map]
+        [on_map, descriptive, attack_observation], all_maps_items=[all_maps], other_map_items=[other_map]
     )
 
-    assert [item["title"] for item in selected] == ["On map", "All maps", "Other map"]
-    assert [item["scope"] for item in selected] == ["on_map", "all_maps", "other_map"]
+    assert [item["title"] for item in selected] == ["On map", "Other map", "Thin site"]
+    assert [item["scope"] for item in selected] == ["on_map", "other_map", "on_map"]
+    assert all("descriptive" not in item and "note" not in item for item in selected)
     assert descriptive["use_today"] is False
+    assert "use_today" not in all_maps
 
 
-def test_today_top3_uses_the_largest_supported_nonpassing_gap_as_descriptive() -> None:
+def test_today_top3_does_not_fill_with_a_nonstandout_gap() -> None:
     items = [
         {
             "feature": "a40", "kind": "attack_plan", "title": "Thin site", "score": -1,
             "passes": False, "validated": True, "baseline": "available", "n": 8,
-            "rate": 0.2, "league_rate": 0.7, "league_n": 25,
+            "k": 4, "rate": 0.5, "league_rate": 0.5, "league_n": 25,
         },
         {
             "feature": "f", "kind": "weak_spot", "title": "Small gap", "score": 1,
             "passes": False, "validated": True, "baseline": "available", "n": 8,
-            "rate": 0.4, "league_rate": 0.5, "league_n": 25,
+            "k": 4, "rate": 0.5, "league_rate": 0.5, "league_n": 25,
         },
     ]
 
     selected = today_top3(items)
 
-    assert [item["title"] for item in selected] == ["Thin site"]
-    assert selected[0]["descriptive"] is True
+    assert selected == []
+    assert [item["use_today"] for item in items] == [False, False]
+    assert all("descriptive" not in item and "note" not in item for item in selected)
 
 
-def test_today_top3_limits_validated_and_fill_stages_to_team_specific_features() -> None:
+def test_today_top3_limits_features_and_fills_other_map_standouts() -> None:
     also_common = {
         "feature": "a40", "kind": "attack_plan", "title": "Common site", "score": 8,
         "passes": True, "validated": True, "baseline": "available", "team_specific": False,
-        "n": 8, "rate": 0.25, "league_rate": 0.5, "league_n": 24,
+        "k": 2, "n": 8, "rate": 0.25, "league_rate": 0.5, "league_n": 24,
     }
     pooled_common = {
         "feature": "f", "kind": "weak_spot", "title": "Pooled weakness", "score": 9,
         "passes": True, "validated": True, "baseline": "available", "team_specific": False,
+        "k": 0, "n": 100, "league_rate": 0.8, "league_n": 100,
     }
     other_common = {
         "feature": "c", "kind": "utility", "title": "Other-map utility", "score": 10,
         "passes": True, "validated": True, "baseline": "available", "team_specific": False,
+        "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100, "map": "Ascent",
     }
 
     selected = today_top3(
@@ -593,11 +609,47 @@ def test_today_top3_limits_validated_and_fill_stages_to_team_specific_features()
         use_today_features={"c"},
     )
 
-    assert selected == [also_common]
-    assert also_common["descriptive"] is True
-    assert also_common["note"] == "Also common in the league"
-    assert pooled_common["use_today"] is False
-    assert other_common["use_today"] is False
+    assert selected == [other_common]
+    assert other_common["scope"] == "other_map"
+    assert other_common["map"] == "Ascent"
+    assert also_common["use_today"] is False
+    assert "use_today" not in pooled_common
+    assert other_common["use_today"] is True
+    assert "descriptive" not in other_common and "note" not in other_common
+
+
+def test_today_top3_uses_standout_wilson_items_in_the_new_priority_order() -> None:
+    on_map_utility = {
+        "feature": "c", "kind": "utility", "title": "On-map utility", "score": 1,
+        "validated": True, "passes": False, "k": 80, "n": 100, "league_rate": 0.4,
+        "league_n": 100,
+    }
+    other_map_utility = {
+        **on_map_utility, "title": "Other-map utility", "map": "Sunset", "score": 9,
+    }
+    on_map_attack = {
+        "feature": "a40", "kind": "attack_plan", "title": "On-map attack", "score": 8,
+        "validated": True, "passes": False, "k": 20, "n": 100, "league_rate": 0.4,
+        "league_n": 100,
+    }
+    on_map_weak_spot = {
+        **on_map_attack, "feature": "f", "kind": "weak_spot", "title": "On-map weak spot",
+    }
+    no_standout = {
+        **on_map_utility, "title": "League-like utility", "k": 50, "league_rate": 0.5,
+    }
+
+    selected = today_top3(
+        [on_map_utility, on_map_attack, on_map_weak_spot, no_standout],
+        other_map_items=[other_map_utility],
+        use_today_features={"c"},
+    )
+
+    assert [item["title"] for item in selected] == [
+        "On-map utility", "Other-map utility", "On-map attack",
+    ]
+    assert [item["scope"] for item in selected] == ["on_map", "other_map", "on_map"]
+    assert no_standout["use_today"] is False
 
 
 def test_weak_spots_all_maps_weights_each_league_map_by_team_rounds() -> None:

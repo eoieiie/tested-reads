@@ -11,9 +11,11 @@ from pipeline.candidates import (
     _resolve_winners,
     _situation_records,
     _site_counts,
+    _top,
     _team_sides,
     site_attack_stats,
 )
+from pipeline.candidates2 import _MIN_TRAIN, _buy_types, _feature_observations
 from pipeline.names import ability_name, agent_name, map_name as display_map, possessive_name
 from pipeline.team_names import team_id as team_identity
 from pipeline.zones import spot_of, zone_of
@@ -48,6 +50,30 @@ def wilson(k: int, n: int) -> tuple[float, float]:
     centre = (rate + z * z / (2 * n)) / denominator
     margin = z * math.sqrt(rate * (1 - rate) / n + z * z / (4 * n * n)) / denominator
     return centre - margin, centre + margin
+
+
+def stands_out(item: dict[str, Any]) -> bool:
+    """Return whether an item has at least eight rounds and a distinct league rate."""
+    try:
+        k, n = int(item.get("k", 0)), int(item.get("n", 0))
+        league_n = int(item.get("league_n", 0))
+        league_rate = float(item.get("league_rate", 0.0))
+    except (TypeError, ValueError):
+        return False
+    if (
+        item.get("validated") is False
+        or item.get("baseline") == "insufficient"
+        or n < 8
+        or k < 0
+        or k > n
+        or league_n <= 0
+        or not math.isfinite(league_rate)
+    ):
+        return False
+    lower, upper = wilson(k, n)
+    if item.get("kind") == "weak_spot" or item.get("feature") == "f":
+        return league_rate > upper
+    return league_rate < lower or league_rate > upper
 
 
 def _match_support(
@@ -133,10 +159,11 @@ def _item(
     league_rate = _rate(league_k, league_n)
     interval = wilson(k, n)
     direction = league_rate > interval[1] if reverse else league_rate < interval[0]
-    minimum_league_n = 15 if feature == "c" else 20
+    minimum_observations = _MIN_TRAIN.get(feature, 8)
+    minimum_league_n = _MIN_TRAIN.get(feature, 15 if feature == "c" else 20)
     baseline_sufficient = league_n >= minimum_league_n and league_k > 0
     passes = (
-        n >= 8
+        n >= minimum_observations
         and baseline_sufficient
         and (feature != "habit" or rate >= 0.55)
         and direction
@@ -171,13 +198,10 @@ def _item(
 
 
 def _utility_plan(ability: str, display_ability: str, spot: str) -> str:
-    """Describe a placement check or an early cast threat without implying landing data."""
+    """Describe an early check for placed or thrown utility."""
     if ability.lower() in _PLACED_UTILITY_ABILITIES:
         return f"Expect {display_ability} set from {spot} before 0:20: check it before you commit there."
-    return (
-        f"Expect {display_ability} thrown from {spot} before 0:20 "
-        "(cast spot, not where it lands): don't take that fight in the open early."
-    )
+    return f"Expect {display_ability} from {spot} before 0:20: contest that spot early or play around the info."
 
 
 def attack_plan(
@@ -416,7 +440,7 @@ def utility_to_clear(
         display_agent = agent_name(agent)
         display_ability = ability_name(ability)
         line = (
-            f"{name} ({display_agent}) used {display_ability} at {spot} by 0:20 "
+            f"{name} ({display_agent}) used {display_ability} from {spot} by 0:20 "
             f"in {k}/{n} defence rounds (league {display_agent} on {display_map(M)}: "
             f"{100 * _rate(league_k, league_n):.0f}%)."
         )
@@ -775,6 +799,161 @@ def habit_item(
     return item
 
 
+def candidate_signal_items(
+    rounds: list[dict[str, Any]],
+    zones: dict[str, dict[str, Any]],
+    callouts: dict[str, dict[str, Any]],
+    T: str,
+    M: str,
+    *,
+    usable_features: set[str],
+    usable_classes: set[str] | None = None,
+    series_info: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """Build map-level recommendation items for validated candidate signals."""
+    result: dict[str, list[dict[str, Any]]] = {"attacks": [], "utility": []}
+    features = {"p_att", "p_def", "p_util", "s", "q", "x"} & usable_features
+    if not features:
+        return result
+    map_rounds = [row for row in rounds if str(row.get("map", "")).lower() == M.lower()]
+    buy_types = _buy_types(rounds)
+    for feature in sorted(features):
+        team_records: list[tuple[Any, Any, Any, dict[str, Any]]] = []
+        league_counts: defaultdict[Any, Counter[str]] = defaultdict(Counter)
+        for row in map_rounds:
+            sides = _team_sides(row)
+            if T in sides:
+                values = _feature_observations(
+                    feature, [(row, T)], zones, callouts, buy_types
+                )
+                team_records.extend((*value, row) for value in values)
+            for other_team in sides:
+                if other_team == T:
+                    continue
+                values = _feature_observations(
+                    feature, [(row, other_team)], zones, callouts, buy_types
+                )
+                for _model_key, league_key, label in values:
+                    league_counts[league_key][label] += 1
+        grouped: defaultdict[Any, list[tuple[Any, Any, Any, dict[str, Any]]]] = defaultdict(list)
+        for record in team_records:
+            grouped[record[0]].append(record)
+        for model_key, records in grouped.items():
+            if (
+                feature == "s"
+                and usable_classes is not None
+                and str(model_key[0]) not in usable_classes
+            ):
+                continue
+            counts = Counter(record[2] for record in records)
+            if sum(counts.values()) < _MIN_TRAIN[feature]:
+                continue
+            selected = _top(counts)[0]
+            k, n = counts[selected], sum(counts.values())
+            _model_key, league_key, _actual, first_row = records[0]
+            baseline = league_counts[league_key]
+            league_n = sum(baseline.values())
+            league_k = baseline[selected]
+            league_rate = _rate(league_k, league_n)
+            match_counts: defaultdict[str, list[int]] = defaultdict(lambda: [0, 0])
+            watch_matches: list[tuple[dict[str, Any], int, str]] = []
+            for _key, _baseline_key, actual, row in records:
+                series_id = str(row.get("series_id", ""))
+                match_counts[series_id][1] += 1
+                match_counts[series_id][0] += actual == selected
+                if actual == selected:
+                    time = 20
+                    if feature in {"p_att", "s"}:
+                        plant_t = row.get("plant_t")
+                        time = int(plant_t) if isinstance(plant_t, (int, float)) else 40
+                    elif feature == "q":
+                        time = int((row.get("plant_t") or 0) + 10)
+                    elif feature == "x":
+                        time = {"fast": 20, "mid": 40, "slow": 40}.get(str(actual), 40)
+                    watch_matches.append((row, time, f"Observed {selected}"))
+            match_summary = {
+                series: (values[0], values[1]) for series, values in match_counts.items()
+            }
+            matches_seen, matches_total = _match_support(match_summary, league_rate)
+            watch = _watch_rows(watch_matches, series_info)
+            label = str(selected)
+            title = headline = ""
+            kind = ""
+            side = "their_attack"
+            plan = ""
+            extra: dict[str, Any] = {}
+            if feature in {"p_att", "p_def", "s"}:
+                extra["site"] = label
+            if feature == "p_att":
+                title = headline = f"Pistol attack: {label} in {k}/{n} rounds"
+                kind = "pistol_attack"
+                plan = f"On pistol rounds, check {label} early and keep a defender ready to contest the plant."
+            elif feature == "p_def":
+                side = "their_defence"
+                title = headline = f"Pistol defence: {label} stack in {k}/{n} rounds"
+                kind = "pistol_defence"
+                plan = f"On pistol, probe the less-stacked site and watch for their rotation from {label}."
+            elif feature == "p_util":
+                player_id, ability = model_key
+                player = first_row.get("players", {}).get(str(player_id), {})
+                agent = str(player.get("agent") or "unknown").lower()
+                player_name = str(player.get("name") or "Unknown player")
+                display_ability = ability_name(str(ability))
+                title = headline = (
+                    f"Pistol utility: {player_name} ({agent_name(agent)}) at {label} {k}/{n}"
+                )
+                kind = "pistol_utility"
+                side = "their_defence"
+                plan = f"On pistol, check {label} for {display_ability} before committing."
+                extra.update({"player": player_name, "agent": agent, "ability": ability, "spot": label})
+            elif feature == "s":
+                buy_class = str(model_key[0])
+                class_name = "bonus" if buy_class == "bonus" else buy_class
+                title = headline = f"On {class_name} attacks: {label} in {k}/{n}"
+                kind = "buy_site"
+                plan = f"On their {class_name} attacks, keep a second defender available to retake {label}."
+                extra["buy_class"] = buy_class
+            elif feature == "q":
+                player_id, agent, site = model_key
+                player = first_row.get("players", {}).get(str(player_id), {})
+                player_name = str(player.get("name") or "Unknown player")
+                title = headline = (
+                    f"After planting {site}: {agent_name(agent)} at {label} {k}/{n}"
+                )
+                kind = "postplant"
+                plan = f"If they plant {site}, clear {label} during the post-plant retake."
+                extra.update({"player": player_name, "agent": agent, "site": site, "spot": label})
+            else:
+                class_name = {"fast": "Fast hit by 0:20", "mid": "Mid hit at 0:30 or 0:40", "slow": "No site hit by 0:40"}.get(label, label)
+                title = headline = f"{class_name} in {k}/{n} attack rounds"
+                kind = "execution"
+                plan = "Keep early utility ready across both sites through 0:20; avoid over-rotating before the hit forms."
+            line = f"{k}/{n} rounds ({100 * _rate(k, n):.0f}%); league {100 * league_rate:.0f}%"
+            item = _item(
+                feature=feature,
+                title=title,
+                line=line,
+                k=k,
+                n=n,
+                league_k=league_k,
+                league_n=league_n,
+                watch=watch,
+                validated=True,
+                kind=kind,
+                side=side,
+                headline=headline,
+                plan=plan,
+                matches_seen=matches_seen,
+                matches_total=matches_total,
+            )
+            item.update(extra)
+            target = result["utility"] if feature in {"p_def", "p_util"} else result["attacks"]
+            target.append(item)
+    result["attacks"].sort(key=lambda item: (-item["score"], item["feature"], item["title"]))
+    result["utility"].sort(key=lambda item: (-item["score"], item["feature"], item["title"]))
+    return result
+
+
 def today_top3(
     items: list[dict[str, Any]],
     *,
@@ -782,27 +961,31 @@ def today_top3(
     other_map_items: list[dict[str, Any]] | None = None,
     use_today_features: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Fill Use today in map, pooled, other-map, and descriptive priority order."""
-    all_sources = items + (all_maps_items or []) + (other_map_items or [])
+    """Select standout on-map, other-map, then attack and weak-spot observations."""
+    del all_maps_items
+    all_sources = items + (other_map_items or [])
     for item in all_sources:
         item["use_today"] = False
 
     result: list[dict[str, Any]] = []
-    allowed_features = use_today_features
-    if allowed_features is None:
-        allowed_features = {
-            str(item.get("feature"))
-            for item in all_sources
-            if item.get("team_specific") is not False
-        }
+    allowed_features = (
+        use_today_features
+        if use_today_features is not None
+        else {str(item.get("feature")) for item in all_sources}
+    )
     candidates = [
         item
         for item in items
-        if item.get("feature") in {"a40", "c", "f"}
+        if item.get("feature") in {"a40", "c", "f", "p_att", "p_def", "p_util", "s", "q", "x"}
         and item.get("kind") != "habit"
     ]
     ordered = sorted(
-        (item for item in candidates if item.get("feature") in allowed_features),
+        (
+            item
+            for item in candidates
+            if item.get("feature") in allowed_features
+            and item.get("kind") not in {"attack_plan", "weak_spot"}
+        ),
         key=lambda item: (
             -float(item.get("score", 0.0)),
             -int(item.get("n", 0)),
@@ -810,78 +993,51 @@ def today_top3(
         )
     )
     for item in ordered:
-        if (
-            item.get("passes") is not True
-            or item.get("validated") is not True
-            or item.get("baseline") == "insufficient"
-            or item.get("descriptive") is True
-            or item.get("team_specific") is False
-        ):
+        if not _is_passing_item(item):
             continue
         result.append(item)
         item["scope"] = "on_map"
         item["use_today"] = True
-        if len(result) == 3:
-            return result
-    for item in sorted(
-        all_maps_items or [],
-        key=lambda value: (-float(value.get("score", 0.0)), -int(value.get("n", 0)), str(value.get("title", ""))),
-    ):
-        if item.get("feature") not in allowed_features or not _is_passing_item(item):
-            continue
-        item["scope"] = "all_maps"
-        item["use_today"] = True
-        result.append(item)
         if len(result) == 3:
             return result
     other_candidates = sorted(
         (
             item
             for item in (other_map_items or [])
-            if item.get("feature") in allowed_features and _is_passing_item(item)
+            if item.get("feature") in allowed_features
+            and isinstance(item.get("map"), str)
+            and item["map"].strip()
+            and _is_passing_item(item)
         ),
         key=lambda value: (-float(value.get("score", 0.0)), -int(value.get("n", 0)), str(value.get("title", ""))),
-    )[:2]
+    )[: 3 - len(result)]
     for item in other_candidates:
         item["scope"] = "other_map"
         item["use_today"] = True
         result.append(item)
         if len(result) == 3:
             return result
-    descriptive = [
+    on_map_observations = [
         item
         for item in candidates
-        if item.get("feature") in {"a40", "c", "f"}
-        and (item.get("passes") is not True or item.get("team_specific") is False)
-        and int(item.get("n", 0)) >= 8
-        and item.get("baseline") == "available"
-        and int(item.get("league_n", 0)) > 0
+        if item.get("kind") in {"attack_plan", "weak_spot"}
+        and _is_passing_item(item)
     ]
-    if descriptive:
-        item = max(
-            descriptive,
-            key=lambda value: (
-                abs(float(value.get("rate", 0.0)) - float(value.get("league_rate", 0.0))),
-                float(value.get("score", 0.0)),
-                int(value.get("n", 0)),
-            ),
-        )
-        item["descriptive"] = True
+    for item in sorted(
+        on_map_observations,
+        key=lambda value: (-float(value.get("score", 0.0)), -int(value.get("n", 0)), str(value.get("title", ""))),
+    ):
         item["scope"] = "on_map"
         item["use_today"] = True
-        if item.get("team_specific") is False:
-            item["note"] = "Also common in the league"
         result.append(item)
+        if len(result) == 3:
+            break
     return result
 
 
 def _is_passing_item(item: dict[str, Any]) -> bool:
-    """Return whether an item meets every existing validation and baseline gate."""
+    """Return whether an eligible scouting feature is a statistical standout."""
     return (
-        item.get("feature") in {"a40", "c", "f"}
-        and item.get("passes") is True
-        and item.get("validated") is True
-        and item.get("baseline") != "insufficient"
-        and item.get("team_specific") is not False
-        and item.get("descriptive") is not True
+        item.get("feature") in {"a40", "c", "f", "p_att", "p_def", "p_util", "s", "q", "x"}
+        and stands_out(item)
     )

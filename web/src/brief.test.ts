@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { EventCoverage, RecommendationItem, TeamMapData } from "./data";
-import { formatDataPeriod, formatGroupCoverage, selectBriefItems } from "./brief";
+import {
+  formatGroupCoverage,
+  formatHeadlineResult,
+  formatMatchPeriod,
+  formatTeamSpecificHeadline,
+  selectBriefItems,
+} from "./brief";
 
 const recommendation = (
   title: string,
@@ -39,44 +45,56 @@ const teamData = (today: RecommendationItem[], attackPlan: RecommendationItem[] 
 });
 
 describe("brief helpers", () => {
-  it("puts the strongest validated on-map layers first, then fills from Use today, up to five", () => {
+  it("uses exported Use today cards in their existing priority order", () => {
     const layer = { grid: 10, cells: [], spot: null, site: null };
-    const best = recommendation("Validated layer", 4, { layer, scope: "on_map" });
-    const second = recommendation("Second layer", 2, { layer, scope: "on_map" });
-    const filler = recommendation("Filled item", 10, { passes: false, validated: false, layer: null });
-    const extra = recommendation("Not in today", 20, { layer, scope: "on_map" });
-    const team = teamData([best, second, filler], [extra]);
+    const best = recommendation("On-map utility", 4, { layer, scope: "on_map" });
+    const otherMap = recommendation("Other-map utility", 2, { map: "Sunset", scope: "other_map" });
+    const fallback = recommendation("Attack observation", 1, { kind: "attack_plan", layer: null });
+    const duplicate = recommendation("On-map utility", 0, { layer, scope: "on_map" });
+    const excluded = recommendation("Not in today", 20, { layer, scope: "on_map" });
+    const team = teamData([best, otherMap, fallback, duplicate], [excluded]);
 
     expect(selectBriefItems(team).map((item) => item.title)).toEqual([
-      "Not in today",
-      "Validated layer",
-      "Second layer",
-      "Filled item",
+      "On-map utility",
+      "Other-map utility",
+      "Attack observation",
     ]);
-    expect(selectBriefItems(team)).toHaveLength(4);
+    expect(selectBriefItems(team)[1].scope).toBe("other_map");
   });
 
-  it("caps the brief at five unique items and handles absent data periods", () => {
+  it("caps the brief at three unique items and formats match periods", () => {
     const today = Array.from({ length: 6 }, (_value, index) => recommendation(`Fake ${index}`, 6 - index));
     const items = selectBriefItems(teamData([...today, today[0]]));
-    expect(items).toHaveLength(5);
-    expect(new Set(items.map((item) => item.title)).size).toBe(5);
-    expect(formatDataPeriod({ start: "2026-01-01", end: "2026-01-01" })).toBe("2026-01-01");
-    expect(formatDataPeriod({ start: "2026-01-01", end: "2026-02-01" })).toBe("2026-01-01 to 2026-02-01");
-    expect(formatDataPeriod(null)).toBe("Period not available");
+    expect(items).toHaveLength(3);
+    expect(new Set(items.map((item) => item.title)).size).toBe(3);
+    expect(formatMatchPeriod({ start: "2025-01-01", end: "2025-01-01" })).toBe("Matches Jan 2025");
+    expect(formatMatchPeriod({ start: "2025-01-01", end: "2025-08-31" })).toBe("Matches Jan 2025 – Aug 2025");
+    expect(formatMatchPeriod(null)).toBe("");
   });
 
-  it("formats event coverage and its group date range", () => {
+  it("formats event, series, round, and match-date coverage", () => {
     const coverage: EventCoverage = {
       events: ["VCT Americas Kickoff", "Masters Toronto"],
-      data_period: { start: "2025-01-16", end: "2025-08-31" },
+      series: 14,
+      rounds: 302,
+      first_match_date: "2025-01-16",
+      last_match_date: "2025-08-31",
     };
 
     expect(formatGroupCoverage("VCT", coverage)).toBe(
-      "VCT: VCT Americas Kickoff and Masters Toronto (2025-01-16 to 2025-08-31)",
+      "VCT: Events VCT Americas Kickoff and Masters Toronto · 14 series · 302 rounds · Match dates 2025-01-16 to 2025-08-31",
     );
-    expect(formatGroupCoverage("Game Changers", null)).toBe(
-      "Game Changers: Event coverage unavailable (Period not available)",
+  });
+
+  it("formats the held-out headline from measured deltas and gates team-specific copy", () => {
+    const headline = {
+      vct: { model_rate: 0.62, league_rate: 0.5, difference: 0.12, difference_interval: [0.03, 0.2] as [number, number], n: 74 },
+      gc: { model_rate: 0.7, league_rate: 0.55, difference: 0.15, difference_interval: [0.04, 0.23] as [number, number], n: 32 },
+    };
+    expect(formatHeadlineResult(headline)).toBe(
+      "Utility reads from earlier matches held in each team's latest match more often than a league baseline: +12.0 pp in VCT (95% CI +3.0 pp to +20.0 pp), +15.0 pp in Game Changers (95% CI +4.0 pp to +23.0 pp).",
     );
+    expect(formatTeamSpecificHeadline({ vct: true, gc: true })).toContain("They are specific to the team");
+    expect(formatTeamSpecificHeadline({ vct: true, gc: false })).toBe("");
   });
 });

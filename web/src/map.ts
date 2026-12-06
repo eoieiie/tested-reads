@@ -50,7 +50,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   const cellSizeX = width / grid;
   const cellSizeY = height / grid;
   for (const [x, y] of data.cells) {
-    context.fillStyle = "#e8ebec";
+    context.fillStyle = "rgba(211, 216, 218, 0.25)";
     context.fillRect(x * cellSizeX, y * cellSizeY, Math.max(1, cellSizeX), Math.max(1, cellSizeY));
   }
 
@@ -73,6 +73,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     }
     if (layerContext && layer.cells.length) {
       context.save();
+      context.globalAlpha = 0.72;
       context.filter = `blur(${Math.min(layerCellX, layerCellY) * 1.2}px)`;
       context.drawImage(layerCanvas, 0, 0, width, height);
       context.restore();
@@ -83,7 +84,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.beginPath();
       context.arc(spotX, spotY, 8, 0, Math.PI * 2);
       context.strokeStyle = "#7d251e";
-      context.lineWidth = 2;
+      context.lineWidth = 3;
       context.stroke();
       context.font = "600 10px system-ui, sans-serif";
       context.textAlign = "left";
@@ -95,6 +96,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
 
   const targetText = `${selected?.text ?? ""} ${selected?.zone ?? ""}`.toLowerCase();
   const selectedSiteLetters = new Set<string>();
+  if (selected?.layer?.site) selectedSiteLetters.add(selected.layer.site.toUpperCase());
   const siteMatch = targetText.match(/\bsite\s+([abc])\b/i);
   if (siteMatch) {
     selectedSiteLetters.add(siteMatch[1].toUpperCase());
@@ -133,8 +135,13 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.beginPath();
       context.arc(site.u * width, site.v * height, 14, 0, Math.PI * 2);
       context.strokeStyle = "#335d69";
-      context.lineWidth = 2;
+      context.lineWidth = 3;
       context.stroke();
+      context.font = "600 11px system-ui, sans-serif";
+      context.textAlign = "left";
+      context.textBaseline = "middle";
+      context.fillStyle = "#54211b";
+      context.fillText(`Site ${letter}`, Math.min(width - 42, site.u * width + 17), site.v * height);
     }
     context.fillStyle = "#ffffff";
     context.font = "600 11px system-ui, sans-serif";

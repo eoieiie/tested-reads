@@ -4,11 +4,21 @@ import { parseUrlState, serializeUrlState } from "./state";
 
 const index: IndexData = {
   generated_at: "2026-01-01T00:00:00Z",
+  coverage: {
+    vct: { events: [], series: 0, rounds: 0, first_match_date: null, last_match_date: null },
+    gc: { events: [], series: 0, rounds: 0, first_match_date: null, last_match_date: null },
+  },
+  headline: {
+    vct: { model_rate: null, league_rate: null, difference: null, difference_interval: [null, null], n: 0 },
+    gc: { model_rate: null, league_rate: null, difference: null, difference_interval: [null, null], n: 0 },
+  },
+  team_specific_headline: { vct: false, gc: false },
+  team_specific_other_history_mean_rate: { vct: null, gc: null },
+  method: "Synthetic method line.",
   groups: {
     vct: [{ team: "Alpha", slug: "alpha", maps: [{ map: "abyss", def_rounds: 20 }] }],
     gc: [{ team: "Bravo GC", slug: "bravo-gc", maps: [{ map: "haven", def_rounds: 12 }] }],
   },
-  validation: { vct: {}, gc: {} },
   default: { team: "bravo-gc", map: "haven" },
 };
 

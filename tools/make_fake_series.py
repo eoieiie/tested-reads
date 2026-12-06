@@ -19,6 +19,7 @@ def make_fake_series(
     rounds_per_game: int = 12,
     maps: tuple[str, ...] = ("fakemapa", "fakemapb"),
     rollback_game: bool = False,
+    player_card_bias: bool = False,
 ) -> None:
     """Write a deterministic fake event stream as zstd-compressed JSON Lines."""
     if games < 1 or rounds_per_game < 1:
@@ -230,6 +231,10 @@ def make_fake_series(
                 for player_index, player in enumerate(players):
                     side = side_by_team[str(player["team_id"])]
                     position = position_for(player_index, elapsed, side, site, spawns, offsets)
+                    if player_card_bias and side == "defender" and (
+                        player_index == 0 or (player_index == 5 and round_number % 5 == 0)
+                    ):
+                        position = {"x": site_centers[0][0], "y": site_centers[0][1]}
                     if planted and player_index == planter_index:
                         position = {
                             "x": site[0] + rng.randrange(-200, 201),

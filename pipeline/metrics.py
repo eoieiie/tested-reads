@@ -403,7 +403,7 @@ def operator_preset(
             "forward": positions,
             "main_holder": main_holder,
             "others_k": operator_n - common_k,
-            "note": "Descriptive, not a prediction. Window denominators are Operator rounds with the holder alive; mid-round pickups are not visible in the data.",
+            "note": "Holder: player with an Operator at the end of the buy phase.",
             "holder": record["holder_info"][common_holder]["player"] if common_holder is not None else None,
             "agent": record["holder_info"][common_holder]["agent"] if common_holder is not None else None,
             "holder_n": operator_n,

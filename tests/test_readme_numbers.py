@@ -11,60 +11,43 @@ from tools.readme_numbers import main, render_numbers
 
 
 def _index() -> dict[str, object]:
-    """Return a fake-only validation index."""
-    metric = {
-        "model_rate": 0.6,
-        "baseline_rate": 0.4,
-        "difference_interval": [0.05, 0.35],
-        "n": 4038,
-        "team_specific": True,
-        "team_specific_check": {
-            "other_team_edge": -0.02,
-            "difference": 0.22,
-            "difference_interval": [0.1, 0.3],
-            "placebo_rate": 0.3,
-            "league_rate": 0.4,
-        },
-    }
+    """Return a fake-only public index with measured headline values."""
     return {
-        "event_coverage": {
+        "headline": {
             "vct": {
-                "events": ["VCT Fake Kickoff", "Masters Fake"],
-                "data_period": {"start": "2025-01-01", "end": "2025-08-31"},
+                "model_rate": 0.6,
+                "league_rate": 0.4,
+                "difference": 0.2,
+                "difference_interval": [0.05, 0.35],
+                "n": 4038,
             },
             "gc": {
-                "events": ["Game Changers Fake"],
-                "data_period": {"start": "2025-02-01", "end": "2025-02-01"},
+                "model_rate": 0.65,
+                "league_rate": 0.5,
+                "difference": 0.15,
+                "difference_interval": [0.04, 0.23],
+                "n": 2175,
             },
         },
-        "validation": {
-            group: {
-                "passed": ["c"],
-                "features": {
-                    "a40": metric,
-                    "c": metric,
-                    "f": {**metric, "team_specific": False},
-                },
-            }
-            for group in ("vct", "gc")
-        }
+        "team_specific_headline": {"vct": True, "gc": True},
+        "method": "Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.",
     }
 
 
 def test_render_numbers_uses_index_values_and_group_labels() -> None:
     result = render_numbers(_index())
 
-    assert "VCT: VCT Fake Kickoff and Masters Fake (2025-01-01 to 2025-08-31)" in result
-    assert "Game Changers: Game Changers Fake (2025-02-01)" in result
-    assert "| VCT | Utility | +20.0 pp [+5.0, +35.0 pp] (60.0% vs 40.0%, n=4,038) | Passed |" in result
-    assert "| Game Changers | Weak spots |" in result
-    assert (
-        "With another team's history, utility predictions do worse than the league average "
-        "(30.0% vs 40.0%), so the gap to the placebo is larger than the edge over the league; "
-        "we report the edge over the league."
-    ) in result
-    assert "Team-specific check passed: Attack plan (0:40) (VCT, Game Changers); Utility (VCT, Game Changers)." in result
-    assert "Not passed: Weak spots (VCT, Game Changers)." in result
+    assert "+20.0 pp in VCT (95% CI +5.0 pp to +35.0 pp)" in result
+    assert "+15.0 pp in Game Changers (95% CI +4.0 pp to +23.0 pp)" in result
+    assert "They are specific to the team: with another team's history in place of theirs" in result
+    assert _index()["method"] in result
+    assert "placebo" not in result.casefold()
+    assert "Descriptive" not in result
+    assert "Also common" not in result
+    assert "Not passed" not in result and "Not built" not in result
+    without_team_specific = _index()
+    without_team_specific["team_specific_headline"] = {"vct": True, "gc": False}
+    assert "They are specific to the team" not in render_numbers(without_team_specific)
 
 
 def test_main_prints_markdown_from_supplied_fake_index(tmp_path: Path, capsys) -> None:
@@ -73,10 +56,10 @@ def test_main_prints_markdown_from_supplied_fake_index(tmp_path: Path, capsys) -
 
     assert main(["--index", str(index_path)]) == 0
     output = capsys.readouterr().out
-    assert (
-        "| Group | Signal | Held-out edge vs league (95% interval) | Placebo check |"
-        in output
-    )
+    assert output.strip() == render_numbers(_index())
+    assert "95% CI" in output
+    assert "Each utility read is built from earlier matches" in output
+    assert "placebo" not in output.casefold()
 
 
 def test_readme_does_not_name_unused_jetbrains_tools() -> None:

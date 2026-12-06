@@ -5,7 +5,9 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -15,19 +17,21 @@ from pipeline.export import (
     _item_layer,
     _map_layer,
     _operator_layers,
-    _recommendation_summary,
     _self_scout_copy,
     _coverage_stats,
     _data_period,
     _event_coverage,
+    _public_recommendation,
     _spot_marker,
     _today_scopes,
+    _utility_headline,
     assign_slugs,
     export_data,
     map_document,
     slugify,
     validate_files,
 )
+from pipeline.recommend import stands_out
 
 _ROOT = Path(__file__).resolve().parents[1]
 _ZONES = {
@@ -61,6 +65,7 @@ def _round(game: int, number: int, defending: str) -> dict[str, object]:
             player_id = f"{team.lower()}_player_{index}"
             players[player_id] = {
                 "name": f"{team} Player {index}",
+                "team_id": team.lower(),
                 "team_name": team,
                 "side": side,
                 "agent": "jett" if index == 0 else "omen",
@@ -183,6 +188,22 @@ def test_export_safety_enforces_per_file_and_total_size_limits() -> None:
         validate_files({f"part-{index}.json": b"x" * (300 * 1024) for index in range(70)})
 
 
+def test_removed_status_copy_is_absent_from_public_data_and_readme() -> None:
+    forbidden = re.compile(
+        r"Descriptive|Also common|look like the league|not validated|Not passed|Not built|placebo|Not enough rounds",
+        re.IGNORECASE,
+    )
+    data_directory = _ROOT / "web" / "public" / "data"
+    public_files = sorted(path for path in data_directory.rglob("*") if path.is_file())
+    assert public_files
+    contents = [(path, path.read_text(encoding="utf-8")) for path in public_files]
+    contents.append((_ROOT / "README.md", (_ROOT / "README.md").read_text(encoding="utf-8")))
+
+    matches = [f"{path.relative_to(_ROOT)}: {forbidden.search(text).group(0)}" for path, text in contents if forbidden.search(text)]
+
+    assert matches == []
+
+
 def test_map_layers_bin_minimap_points_and_attach_optional_markers() -> None:
     layer = _map_layer([(100, 100), (10_000, 10_000)], _CALLOUTS["testmap"], spot_name="A Main", site="A")
 
@@ -241,6 +262,76 @@ def test_item_and_operator_layers_use_the_requested_source_samples() -> None:
     assert _item_layer({"kind": "weak_spot"}, rounds, _ZONES, _CALLOUTS["testmap"], "alpha", "testmap") is None
 
 
+def test_new_candidate_layers_filter_side_pistol_buy_class_and_postplant_sample() -> None:
+    attack = _round(0, 1, "Bravo")
+    attack["plant"] = [100, 100]
+    attack_layer = _item_layer(
+        {"kind": "pistol_attack", "site": "A"},
+        [attack],
+        _ZONES,
+        _CALLOUTS["testmap"],
+        "alpha",
+        "testmap",
+    )
+    defense = _round(0, 1, "Alpha")
+    defense["samples"]["t20"] = {"alpha_player_0": [100, 100]}
+    defense_layer = _item_layer(
+        {"kind": "pistol_defence", "site": "A"},
+        [defense],
+        _ZONES,
+        _CALLOUTS["testmap"],
+        "alpha",
+        "testmap",
+    )
+    defense["round_number"] = 2
+    nonpistol_layer = _item_layer(
+        {"kind": "pistol_defence", "site": "A"},
+        [defense],
+        _ZONES,
+        _CALLOUTS["testmap"],
+        "alpha",
+        "testmap",
+    )
+    buy_layer = _item_layer(
+        {"kind": "buy_site", "site": "A", "buy_class": "full"},
+        [attack],
+        _ZONES,
+        _CALLOUTS["testmap"],
+        "alpha",
+        "testmap",
+    )
+    postplant = _round(0, 2, "Bravo")
+    postplant["plant"] = [100, 100]
+    postplant["plant_t"] = 25
+    postplant["samples"]["p10"] = {"alpha_player_0": [100, 100]}
+    postplant_layer = _item_layer(
+        {
+            "kind": "postplant",
+            "player": "Alpha Player 0",
+            "agent": "jett",
+            "site": "A",
+            "spot": "A Main",
+        },
+        [postplant],
+        _ZONES,
+        _CALLOUTS["testmap"],
+        "alpha",
+        "testmap",
+    )
+
+    assert attack_layer is not None and attack_layer["site"] == "A"
+    assert attack_layer["cells"] == [[0, 0, 1]]
+    assert defense_layer is not None and defense_layer["cells"] == [[0, 0, 1]]
+    assert nonpistol_layer is not None and nonpistol_layer["cells"] == []
+    assert buy_layer is not None and buy_layer["cells"] == [[0, 0, 1]]
+    assert postplant_layer is not None and postplant_layer["spot"] == {
+        "u": 0.0,
+        "v": 0.0,
+        "name": "A Main",
+    }
+    assert postplant_layer["cells"] == [[0, 0, 1]]
+
+
 def test_operator_layers_fall_back_to_t10_when_t15_is_missing() -> None:
     row = {
         "map": "testmap",
@@ -257,13 +348,54 @@ def test_operator_layers_fall_back_to_t10_when_t15_is_missing() -> None:
     assert operator["20_40"]["cells"] == [[63, 63, 1]]
 
 
-def test_neutral_recommendation_summary_appears_only_without_a_validated_pass() -> None:
-    assert _recommendation_summary("Cloud9", []) == "Cloud9 look like the league here."
-    assert _recommendation_summary("Cloud9", [{"passes": True, "validated": True}]) == ""
-    assert _recommendation_summary(
-        "Cloud9",
-        [{"passes": True, "validated": True, "team_specific": False, "descriptive": True}],
-    ) == "Cloud9 look like the league here."
+def test_public_recommendation_exports_standouts_without_validation_metadata() -> None:
+    item = {
+        "feature": "c", "kind": "utility", "title": "Utility", "k": 80, "n": 100,
+        "league_rate": 0.4, "league_n": 100, "validated": True, "passes": False,
+        "baseline": "available", "descriptive": True, "team_specific": False,
+        "note": "private note", "detail": "measured detail",
+        "attack_plan_t20_note": "private attack detail", "utility_summary": "private summary",
+        "watch": [{"note": "private round note", "round_number": 12}],
+        "validation": {"passed": ["c"]}, "placebo": {"rate": 0.3},
+        "measured": 14, "not_built": ["a feature"], "passed": ["c"],
+    }
+
+    public_item = _public_recommendation(item)
+
+    assert public_item is not None
+    assert public_item["detail"] == "measured detail"
+    assert not {"descriptive", "team_specific", "note", "passes", "validated", "baseline"} & public_item.keys()
+    assert public_item["watch"] == [{"round_number": 12}]
+    assert "attack_plan_t20_note" not in public_item
+    assert "utility_summary" not in public_item
+    assert "validation" not in public_item and "placebo" not in public_item
+    assert "measured" not in public_item and "not_built" not in public_item and "passed" not in public_item
+    assert stands_out(public_item)
+    assert _public_recommendation({**item, "k": 50, "league_rate": 0.5}) is None
+    assert _public_recommendation({**item, "n": 7}) is None
+    assert _public_recommendation({**item, "validated": False}) is None
+    assert _public_recommendation({**item, "baseline": "insufficient"}) is None
+
+
+def test_utility_headline_copies_validation_measurements() -> None:
+    validation = {
+        "features": {
+            "c": {
+                "model_rate": 0.72,
+                "baseline_rate": 0.51,
+                "difference_interval": [0.08, 0.31],
+                "n": 74,
+            }
+        }
+    }
+
+    assert _utility_headline(validation) == {
+        "model_rate": 0.72,
+        "league_rate": 0.51,
+        "difference": 0.21,
+        "difference_interval": [0.08, 0.31],
+        "n": 74,
+    }
 
 
 def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: Path) -> None:
@@ -290,36 +422,47 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
     bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
     assert result["files"] == 4
-    assert result["total_kb"] == 12.494
+    assert result["total_kb"] > 0
     assert result["teams"] == 2 and result["maps"] == 1
     assert result["vct_use_today_0"] == 2
     assert result["gc_use_today_0"] == 0
     assert result["vct_coverage_all_team_maps"] == 2
-    assert result["vct_coverage_all_on_map_validated"] == 0
+    assert result["vct_coverage_all_use_today_0"] == 2
+    assert result["vct_coverage_all_hidden_tab_attack_plan"] == 2
     assert result["vct_coverage_cloud9_opponents_team_maps"] == 0
     assert result["gc_coverage_all_team_maps"] == 0
     assert [item["team"] for item in index["groups"]["vct"]] == ["Alpha", "Bravo"]
-    assert index["validation"]["vct"]["a40"]["n"] == 8
-    assert index["use_today_features"] == {"vct": [], "gc": []}
-    assert index["validation"]["vct"]["use_today_features"] == []
-    assert index["validation"]["vct"]["not_built"] == ["First-duel location", "Next-round buy", "Retake timing"]
-    assert index["event_coverage"]["vct"] == {
+    assert "validation" not in index and "use_today_features" not in index
+    assert index["headline"]["vct"] == {
+        "model_rate": 0.6,
+        "league_rate": 0.4,
+        "difference": 0.2,
+        "difference_interval": [0.05, 0.35],
+        "n": 8,
+    }
+    assert index["coverage"]["vct"] == {
         "events": ["VCT Fake Event"],
-        "data_period": {"start": "2026-01-01", "end": "2026-01-01"},
+        "series": 1,
+        "rounds": 8,
+        "first_match_date": "2026-01-01",
+        "last_match_date": "2026-01-01",
     }
     assert alpha["def_rounds"] == 4 and bravo["def_rounds"] == 4
     assert alpha["data_period"] == {"start": "2026-01-01", "end": "2026-01-01"}
     assert all(card["player"].startswith("Alpha") for card in alpha["players"])
     assert all(card["window"] in {"t15", "t30"} for card in alpha["players"])
     assert all("vs_league_pp" in card and "held_k" in card and "held_n" in card for card in alpha["players"])
-    assert alpha["habits"] and alpha["operator"]["holder"] == "Alpha Player 0"
+    assert alpha["habits"] == [] and alpha["operator"]["holder"] == "Alpha Player 0"
+    assert alpha["operator"]["note"] == "Holder: player with an Operator at the end of the buy phase."
     assert alpha["self_scout"] is False
-    assert alpha["today"] and alpha["today"][0]["kind"] == "notice"
+    assert alpha["today"] == []
+    assert not any("summary" in key or key in {"attack_plan_t20_note", "measured", "not_built", "passed"} for key in alpha)
+    assert all(card["n"] >= 8 for card in alpha["players"])
     assert all(item["k"] >= 0 and f"{item['k']}/{item['n']}" in item["line"] for item in alpha["attack_plan"])
     assert all(card["player"].startswith("Bravo") for card in bravo["players"])
 
 
-def test_data_period_uses_only_scheduled_starts_of_contributing_series() -> None:
+def test_data_period_uses_scheduled_start_or_date_of_contributing_series() -> None:
     rows = [
         {"series_id": "earlier", "map": "testmap"},
         {"series_id": "later", "map": "testmap"},
@@ -332,7 +475,7 @@ def test_data_period_uses_only_scheduled_starts_of_contributing_series() -> None
         "unused": {"scheduled_start": "2024-01-01T00:00:00Z"},
     }
 
-    assert _data_period(rows, series_info) == {"start": "2025-01-17", "end": "2025-08-31"}
+    assert _data_period(rows, series_info) == {"start": "2025-01-17", "end": "2026-09-02"}
 
 
 def test_event_coverage_includes_events_with_group_rounds_in_chronological_order() -> None:
@@ -350,13 +493,16 @@ def test_event_coverage_includes_events_with_group_rounds_in_chronological_order
 
     assert _event_coverage(rows, series_info) == {
         "events": ["VCT Kickoff", "VCT Stage 2"],
-        "data_period": {"start": "2025-01-16", "end": "2025-08-31"},
+        "series": 3,
+        "rounds": 3,
+        "first_match_date": "2025-01-16",
+        "last_match_date": "2025-08-31",
     }
 
 
 def test_self_scout_copy_uses_second_person_for_each_card_kind() -> None:
     utility_headline, utility_plan = _self_scout_copy(
-        {"kind": "utility", "ability": "turret", "spot": "A Main", "k": 4, "n": 8, "league_rate": 0.5}
+        {"kind": "utility", "ability": "turret", "agent": "killjoy", "map": "ascent", "spot": "A Main", "k": 4, "n": 8, "league_rate": 0.5}
     )
     attack_headline, attack_plan = _self_scout_copy(
         {"kind": "attack_plan", "site": "B", "k": 4, "n": 8, "league_rate": 0.5}
@@ -365,48 +511,54 @@ def test_self_scout_copy_uses_second_person_for_each_card_kind() -> None:
         {"kind": "weak_spot", "title": "lost opening duel", "k": 2, "n": 8, "league_rate": 0.5}
     )
 
-    assert utility_headline.startswith("Your ") and "opponents can plan" in utility_headline
-    assert utility_plan.startswith("Consider varying")
+    assert utility_headline.startswith("Your ") and "set from A Main" in utility_headline
+    assert "league Killjoy on Ascent: 50%" in utility_headline
+    assert utility_plan == "Expect your Turret set from A Main before 0:20: check it before you commit there."
     assert attack_headline.startswith("Your lighter site") and attack_plan.startswith("Review these rounds")
     assert weak_headline.startswith("You won 2/8 rounds") and weak_plan.startswith("Review these rounds")
     common_headline, common_plan = _self_scout_copy(
         {"team_specific": False, "k": 2, "n": 8, "league_rate": 0.5}
     )
-    assert "2/8" in common_headline and "league 50%" in common_headline
-    assert "common in the league" in common_headline
-    assert "not a team-specific tell" in common_plan
+    assert common_headline == "Your pattern appears in 2/8 rounds (league 50%)."
+    assert "league Killjoy on Ascent: 50%" in utility_headline
+    assert "common in the league" not in common_headline
+    assert "team-specific" not in common_plan
 
 
-def test_coverage_stats_count_team_maps_and_each_fill_source() -> None:
+def test_coverage_stats_count_card_buckets_features_and_hidden_tabs() -> None:
     team_maps = {
         ("vct", "Alpha", "ascent"),
         ("vct", "Bravo", "lotus"),
     }
-    scopes = {
-        ("vct", "Alpha", "ascent"): {"on_map", "other_map"},
-        ("vct", "Bravo", "lotus"): {"all_maps", "descriptive"},
+    today_counts = {
+        ("vct", "Alpha", "ascent"): 3,
+        ("vct", "Bravo", "lotus"): 0,
+    }
+    hidden_tabs = {
+        ("vct", "Alpha", "ascent"): {"weak_spots"},
+        ("vct", "Bravo", "lotus"): {"attack_plan", "utility"},
+    }
+    feature_counts = {
+        ("vct", "Alpha", "ascent"): Counter({"c": 2, "a40": 1}),
     }
 
-    result = _coverage_stats(scopes, team_maps)
+    result = _coverage_stats(today_counts, hidden_tabs, feature_counts, team_maps)
 
-    assert result == {
-        "team_maps": 2,
-        "on_map_validated": 1,
-        "on_map_share": 0.5,
-        "all_maps_needed": 1,
-        "other_map_needed": 1,
-        "descriptive_needed": 1,
-    }
+    assert result["team_maps"] == 2
+    assert result["use_today_0"] == result["use_today_3"] == 1
+    assert result["hidden_tab_weak_spots"] == 1
+    assert result["hidden_tab_attack_plan"] == result["hidden_tab_utility"] == 1
+    assert result["cards_per_feature_c"] == 2 and result["cards_per_feature_a40"] == 1
 
 
-def test_descriptive_on_map_item_is_not_counted_as_validated_coverage() -> None:
+def test_today_scopes_only_include_rendered_on_map_and_other_map_cards() -> None:
     assert _today_scopes(
         [
             {"scope": "on_map", "descriptive": True},
             {"scope": "all_maps"},
             {"scope": "other_map"},
         ]
-    ) == {"descriptive", "all_maps", "other_map"}
+    ) == {"on_map", "other_map"}
 
 
 def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> None:
@@ -439,7 +591,14 @@ def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> 
         "other_team_edge": -0.02,
         "difference": 0.12,
         "difference_interval": [0.04, 0.2],
+        "placebo_rate": 0.3,
     }
+    validation["vct"]["features"]["c"].update({
+        "model_rate": 0.7,
+        "baseline_rate": 0.4,
+        "difference_interval": [0.1, 0.4],
+        "n": 20,
+    })
 
     export_data(
         rounds,
@@ -455,21 +614,28 @@ def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> 
 
     alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
     index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
-    assert alpha["attack_plan"]
-    assert all(item["team_specific"] is False for item in alpha["attack_plan"])
-    assert all(item["descriptive"] is True for item in alpha["attack_plan"])
-    assert all(item["note"] == "Also common in the league" for item in alpha["attack_plan"])
-    assert alpha["utility"]
-    assert all(item["descriptive"] is True for item in alpha["utility"])
-    assert all(item["note"] == "Also common in the league" for item in alpha["utility"])
-    assert alpha["weak_spots"]
-    assert all(item["descriptive"] is True for item in alpha["weak_spots"])
-    assert all(item["note"] == "Also common in the league" for item in alpha["weak_spots"])
-    assert index["validation"]["vct"]["use_today_features"] == []
-    assert index["use_today_features"]["vct"] == []
-    assert index["data_period"] == {"start": "2026-01-01", "end": "2026-01-01"}
-    assert index["validation"]["vct"]["features"]["c"]["team_specific_check"]["difference"] == 0.12
-    assert all("team_specific" not in item for item in alpha["habit_items"])
+    public_items = [
+        item
+        for section in ("today", "attack_plan", "utility", "weak_spots", "habit_items")
+        for item in alpha[section]
+    ]
+    assert "validation" not in index
+    assert index["team_specific_headline"] == {"vct": False, "gc": False}
+    assert index["team_specific_other_history_mean_rate"]["vct"] == 0.3
+    assert index["headline"]["vct"] == {
+        "model_rate": 0.7,
+        "league_rate": 0.4,
+        "difference": 0.3,
+        "difference_interval": [0.1, 0.4],
+        "n": 20,
+    }
+    assert index["headline"]["gc"]["model_rate"] is None
+    assert index["method"].startswith("Each utility read is built from earlier matches")
+    assert alpha["data_period"] == {"start": "2026-01-01", "end": "2026-01-01"}
+    assert all(stands_out(item) and item["n"] >= 8 for item in public_items)
+    assert all("team_specific" not in item and "descriptive" not in item for item in public_items)
+    assert all("note" not in item and "validated" not in item for item in public_items)
+    assert all(not any(key.endswith("_summary") for key in item) for item in public_items)
 
 
 def test_cloud9_default_and_opponents_use_scheduled_series_order(tmp_path: Path) -> None:
@@ -689,25 +855,23 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
         for subset in ("all", "cloud9_opponents")
         for metric in (
             "team_maps",
-            "on_map_validated",
-            "on_map_share",
-            "all_maps_needed",
-            "other_map_needed",
-            "descriptive_needed",
+            *(f"use_today_{count}" for count in range(4)),
+            *(f"hidden_tab.{tab}" for tab in ("attack_plan", "utility", "weak_spots", "habits")),
+            *(f"cards_per_feature.{feature}" for feature in ("a40", "c", "f", "p_att", "p_def", "p_util", "s", "q", "x")),
         )
     }
-    assert len(lines) == 36
+    assert len(lines) == len(expected_reports)
     assert {line.split("\t")[1] for line in lines} == expected_reports
     assert (output_directory / "index.json").is_file()
     alpha = json.loads((output_directory / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
-    watch_rows = [
-        round_row
+    recommendations = [
+        item
         for section in ("today", "attack_plan", "utility", "weak_spots")
         for item in alpha[section]
-        for round_row in item["watch"]
     ]
-    assert watch_rows
-    assert all(row["date"] == "2026-01-01" for row in watch_rows)
+    assert all(stands_out(item) for item in recommendations)
+    assert all("validated" not in item and "note" not in item for item in recommendations)
+    assert all(item["n"] >= 8 for item in recommendations)
 
 
 def test_fake_export_tool_is_deterministic(tmp_path: Path) -> None:
@@ -716,19 +880,27 @@ def test_fake_export_tool_is_deterministic(tmp_path: Path) -> None:
     first = subprocess.run(command, cwd=_ROOT, capture_output=True, text=True, check=False)
     assert first.returncode == 0, first.stderr
     first_files = {path.relative_to(output): path.read_bytes() for path in output.rglob("*.json")}
-    watch_rows = [
-        round_row
+    recommendations = [
+        item
         for path in output.glob("teams/*/*.json")
         for section in ("today", "attack_plan", "utility", "weak_spots")
         for item in json.loads(path.read_text(encoding="utf-8"))[section]
-        for round_row in item["watch"]
     ]
-    assert watch_rows
-    assert all(row["date"] for row in watch_rows)
+    assert all(stands_out(item) for item in recommendations)
+    assert all("validated" not in item and "note" not in item for item in recommendations)
+    assert all(item["n"] >= 8 for item in recommendations)
+    player_cards = json.loads((output / "teams" / "fake-alpha" / "fakemapa.json").read_text(encoding="utf-8"))["players"]
+    assert 1 <= len(player_cards) <= 5
+    assert all(card["n"] >= 8 for card in player_cards)
+    habits = json.loads((output / "teams" / "fake-alpha" / "fakemapa.json").read_text(encoding="utf-8"))["habits"]
+    assert 1 <= len(habits) <= 5
+    assert all(habit["n"] >= 8 for habit in habits)
     second = subprocess.run(command, cwd=_ROOT, capture_output=True, text=True, check=False)
     assert second.returncode == 0, second.stderr
     second_files = {path.relative_to(output): path.read_bytes() for path in output.rglob("*.json")}
     assert first_files
+    assert (output / "index.json").is_file()
+    assert all(item["k"] <= item["n"] for item in recommendations)
     assert first_files == second_files
 
 

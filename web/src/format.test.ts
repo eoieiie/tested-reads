@@ -8,19 +8,14 @@ import {
   formatKn,
   formatPercent,
   formatPp,
-  formatUtilityPlaceboSentence,
   formatRecommendationHeadline,
-  formatRecommendationRow,
   formatRecommendationStat,
-  formatTeamSpecificConclusion,
-  formatTeamSpecificTable,
-  formatTimedSummary,
   formatTime,
   hasTodayItems,
   isBelowRoundThreshold,
-  partitionRecommendations,
 } from "./format";
-import type { IndexData, RecommendationItem } from "./data";
+import { formatTeamSpecificHeadline } from "./brief";
+import type { RecommendationItem } from "./data";
 
 describe("display formatting", () => {
   const recommendation = {
@@ -43,44 +38,18 @@ describe("display formatting", () => {
     expect(formatCount(4038)).toBe("4,038");
   });
 
-  it("formats team-specific conclusions and tables from the validation index", () => {
-    const validation = {
-      vct: {
-        features: {
-          a40: { model_rate: 0.42, baseline_rate: 0.33, n: 20, difference_interval: [0.01, 0.1], team_specific: false,
-            team_specific_check: { real_edge: 0.09, other_team_edge: 0.1, difference: -0.01, difference_interval: [-0.03, 0.01] } },
-          c: { model_rate: 0.4, baseline_rate: 0.34, n: 20, difference_interval: [0.02, 0.1], team_specific: true,
-            team_specific_check: { real_edge: 0.06, other_team_edge: -0.03, difference: 0.09, difference_interval: [0.05, 0.12] } },
-        },
-      },
-      gc: {
-        features: {
-          c: { model_rate: 0.41, baseline_rate: 0.35, n: 20, difference_interval: [0.02, 0.1], team_specific: true,
-            team_specific_check: { real_edge: 0.06, other_team_edge: -0.02, difference: 0.08, difference_interval: [0.04, 0.11] } },
-        },
-      },
-    } as IndexData["validation"];
-
-    expect(formatTeamSpecificConclusion(validation)).toBe(
-      "Only these signals kept their edge when we swapped in another team's history: Utility (VCT, Game Changers).",
+  it("shows only the measured team-specific conclusion and no table", () => {
+    expect(formatTeamSpecificHeadline({ vct: true, gc: true })).toBe(
+      "They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.",
     );
-    const table = formatTeamSpecificTable(validation);
-    expect(table).toContain("Held-out edge vs league (95% interval)");
-    expect(table).toContain("+6.0 pp [+2.0 pp, +10.0 pp]");
-    expect(table).not.toContain("a40");
+    expect(formatTeamSpecificHeadline({ vct: true, gc: false })).toBe("");
+    expect(formatTeamSpecificHeadline({ vct: false, gc: false })).toBe("");
   });
 
-  it("explains the Utility placebo against the league and handles missing rates", () => {
-    expect(formatUtilityPlaceboSentence(0.312, 0.344)).toBe(
-      "With another team's history, utility predictions do worse than the league average "
-      + "(31.2% vs 34.4%), so the gap to the placebo is larger than the edge over the league; "
-      + "we report the edge over the league.",
-    );
-    expect(formatUtilityPlaceboSentence(0.35, 0.344)).toBe(
-      "With another team's history, utility predictions do not do worse than the league average "
-      + "(35.0% vs 34.4%); we report the edge over the league.",
-    );
-    expect(formatUtilityPlaceboSentence(null, 0.344)).toBeNull();
+  it("keeps the substitute-history result out of copy unless both checks pass", () => {
+    expect(formatTeamSpecificHeadline({ vct: true, gc: true })).toContain("hit rate falls below the league baseline");
+    expect(formatTeamSpecificHeadline({ vct: false, gc: true })).not.toContain("history");
+    expect(formatTeamSpecificHeadline({ vct: true, gc: false })).not.toContain("history");
   });
 
   it("formats recommendation headlines, stats, and match coverage", () => {
@@ -97,21 +66,20 @@ describe("display formatting", () => {
     expect(hasTodayItems([recommendation])).toBe(true);
   });
 
-  it("separates validated passing items from unvalidated recommendations", () => {
+  it("does not add validation-status labels to recommendation headlines", () => {
     const passing = { ...recommendation, passes: true, validated: true };
     const unvalidated = { ...recommendation, title: "Unvalidated", passes: false, validated: false };
     const notPassing = { ...recommendation, title: "Not passing", passes: false, validated: true };
     const insufficient = { ...recommendation, title: "Insufficient", passes: true, validated: true, baseline: "insufficient" as const };
 
-    expect(partitionRecommendations([passing, unvalidated, notPassing, insufficient] as RecommendationItem[])).toEqual({
-      passing: [passing],
-      descriptive: [],
-      unvalidated: [unvalidated],
-      insufficient: [insufficient],
-    });
+    const headlines = [passing, unvalidated, notPassing, insufficient].map(formatRecommendationHeadline);
+    expect(headlines).toHaveLength(4);
+    expect(headlines).toEqual(["Fallback headline", "Unvalidated", "Not passing", "Insufficient"]);
+    expect(headlines.join(" ")).not.toContain("Not passed");
+    expect(headlines.join(" ")).not.toContain("Not built");
   });
 
-  it("keeps descriptive items visible without classifying them as validated passes", () => {
+  it("omits descriptive and league-common labels from visible card text", () => {
     const descriptive = {
       ...recommendation,
       passes: true,
@@ -121,54 +89,45 @@ describe("display formatting", () => {
       note: "Also common in the league",
     };
 
-    expect(partitionRecommendations([descriptive] as RecommendationItem[])).toEqual({
-      passing: [],
-      descriptive: [descriptive],
-      unvalidated: [],
-      insufficient: [],
-    });
-    expect(formatRecommendationRow(descriptive, "a|league", false, false)).toContain(
-      "Also common in the league",
-    );
+    const headline = formatRecommendationHeadline(descriptive);
+    expect(headline).toBe("Fallback headline");
+    expect(headline).not.toContain("Descriptive");
+    expect(headline).not.toContain("Also common");
   });
 
-  it("labels recommendations with insufficient league samples", () => {
-    const row = formatRecommendationRow({
+  it("does not append insufficient-baseline copy to the card statistic", () => {
+    const stat = formatRecommendationStat({
       ...recommendation,
       baseline: "insufficient",
-    }, "a|baseline", false, false);
+    });
 
-    expect(row).toContain("Baseline insufficient");
+    expect(stat).toBe("3/5");
+    expect(stat).not.toContain("Baseline");
   });
 
-  it("formats selectable recommendation rows with escaping and validation styling", () => {
-    const row = formatRecommendationRow({
+  it("formats the new card content with escaping and without validation styling", () => {
+    const item: RecommendationItem = {
       ...recommendation,
-      headline: "Site A",
+      headline: "Site <A>",
       side: "their_attack",
       plan: "Fake suggestion",
-    }, "a|<>", true, true, "<aside>Watch details</aside>");
+    };
 
-    expect(row).toContain('class="recommendation-row unvalidated-item selected"');
-    expect(row).toContain('data-item="a|&lt;&gt;"');
-    expect(row).toContain("Site A");
-    expect(row).toContain("Their attack");
-    expect(row).toContain("Watch details");
+    expect(escapeHtml(formatRecommendationHeadline(item))).toBe("Site &lt;A&gt;");
+    expect(formatRecommendationStat(item)).toBe("3/5");
+    expect(escapeHtml(item.plan!)).toBe("Fake suggestion");
+    expect(formatRecommendationHeadline(item)).not.toContain("Not validated");
+    expect(formatRecommendationHeadline(item)).not.toContain("Descriptive");
   });
 
-  it("labels validated team patterns that are also common in the league", () => {
-    const row = formatRecommendationRow({
-      ...recommendation,
-      team_specific: false,
-    }, "a|league", false, false);
-
-    expect(row).toContain("Also common in the league");
-    const specific = formatRecommendationRow(recommendation, "a|specific", false, false);
-    expect(specific).not.toContain("Also common in the league");
+  it("does not label selected patterns as league-common", () => {
+    const headline = formatRecommendationHeadline({ ...recommendation, team_specific: false });
+    expect(headline).not.toContain("Also common in the league");
+    expect(headline).not.toContain("look like the league");
   });
 
   it("labels an unavailable held-out match as only one match", () => {
-    expect(formatHeldMatch(0, 0)).toBe("Only one match");
+    expect(formatHeldMatch(0, 0)).toBe("");
     expect(formatHeldMatch(2, 5)).toBe("Held in latest match 2/5");
   });
 
@@ -188,13 +147,11 @@ describe("display formatting", () => {
     expect(formatPp(undefined)).toBe("—");
   });
 
-  it("puts the time at the beginning of a summary sentence", () => {
-    expect(formatTimedSummary("NRG look like the league here.", "0:40")).toBe(
-      "At 0:40, NRG look like the league here.",
-    );
-    expect(formatTimedSummary("NRG clear A late.", "0:20")).toBe("At 0:20, NRG clear A late.");
-    expect(formatTimedSummary("NRG leave B exposed.", "0:40")).toBe("At 0:40, NRG leave B exposed.");
-    expect(formatTimedSummary("NRG look like the league here.", "")).toBe("NRG look like the league here.");
+  it("keeps observation timing in the measured headline without league-like summaries", () => {
+    expect(formatRecommendationHeadline({ ...recommendation, headline: "A Link · Recon Bolt by 0:20" })).toBe("A Link · Recon Bolt by 0:20");
+    expect(formatRecommendationHeadline(recommendation)).not.toContain("look like the league");
+    expect(formatRecommendationHeadline(recommendation)).not.toContain("At 0:40");
+    expect(formatRecommendationHeadline(recommendation)).not.toContain("Not validated");
   });
 
   it("formats seconds as m:ss", () => {

@@ -15,6 +15,7 @@ if __package__ in {None, ""}:
 
 from pipeline.callouts import load_callouts
 from pipeline.candidates import evaluate_all
+from pipeline.candidates2 import evaluate_candidates2
 from pipeline.export import export_data
 from pipeline.extract import extract_casts, extract_series
 from pipeline.habits import rank_habits_by_team_map
@@ -64,7 +65,14 @@ def build_fake_export(output_directory: str | Path, seed: int = 17) -> dict[str,
         series_path = temporary_directory / "fake-series.zst"
         supplement_path = temporary_directory / "fake-supplement.zst"
         callouts_path = temporary_directory / "fake-callouts.json"
-        make_fake_series(series_path, seed=seed, games=2, rounds_per_game=90, maps=("fakemapa",))
+        make_fake_series(
+            series_path,
+            seed=seed,
+            games=2,
+            rounds_per_game=90,
+            maps=("fakemapa",),
+            player_card_bias=True,
+        )
         make_fake_supplement(series_path, supplement_path, seed=seed + 1)
         rounds = extract_series(series_path)
         extract_casts(supplement_path, rounds)
@@ -101,8 +109,10 @@ def build_fake_export(output_directory: str | Path, seed: int = 17) -> dict[str,
             },
             "gc": {},
         }
+        candidate_results = evaluate_all(group_rounds, zones, callouts)
+        candidate_results.update(evaluate_candidates2(group_rounds, zones, callouts))
         candidates: dict[str, dict[str, Any]] = {
-            "vct": {"candidates": evaluate_all(group_rounds, zones, callouts)},
+            "vct": {"candidates": candidate_results},
             "gc": {"candidates": {}},
         }
         validation = {

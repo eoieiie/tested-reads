@@ -24,7 +24,7 @@ def test_candidate_validation_group_uses_feature_specific_pass_directions() -> N
             "model_n": 20,
             "base_n": 20,
         }
-        for feature in ("a20", "a40", "b", "bop", "c", "d", "f")
+        for feature in ("a20", "a40", "b", "bop", "c", "d", "f", "s")
     }
     results["a20"]["diff_lo"] = 0.1
     results["e"] = {
@@ -37,10 +37,14 @@ def test_candidate_validation_group_uses_feature_specific_pass_directions() -> N
     }
     results["f"]["diff_lo"] = -0.2
     results["f"]["diff_hi"] = -0.1
+    results["s"]["classes"] = {
+        "eco": {"diff_lo": 0.01, "diff_hi": 0.2, "model_rate": 0.7, "base_rate": 0.5, "model_n": 9, "base_n": 9}
+    }
 
     validation = _validation_group(results)
 
-    assert validation["passed"] == ["a20", "e", "f"]
+    assert validation["passed"] == ["a20", "e", "f", "s"]
+    assert validation["features"]["s"]["classes"]["eco"]["difference_interval"] == [0.01, 0.2]
     assert validation["features"]["e"]["model_rate"] == 5.0
     assert validation["features"]["f"]["difference_interval"] == [-0.2, -0.1]
     assert validation["not_built"] == ["First-duel location", "Next-round buy", "Retake timing"]
@@ -142,6 +146,7 @@ def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Pat
     lines = completed.stdout.splitlines()
     assert lines and all(line.startswith("SAFE\t") for line in lines)
     assert any(line.startswith("SAFE\tvct.cand.a20.model\t") for line in lines)
+    assert any(line.startswith("SAFE\tvct.cand.s.eco.model\t") for line in lines)
     assert any(line.startswith("SAFE\tgc.cand.e_model_mae\t") for line in lines)
     result_path = work_directory / "insights" / "candidates.json"
     validation_path = work_directory / "insights" / "validation.json"
@@ -149,7 +154,8 @@ def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Pat
     serialized = result_path.read_text(encoding="utf-8")
     assert "alpha_0" not in serialized
     assert "gamma_0" not in serialized
-    assert '"x"' not in serialized
+    assert '"plant"' not in serialized
+    assert "[950,0]" not in serialized
     result = json.loads(serialized)
     assert result["vct"]["candidates"]["a20"]["units"] > 0
     assert result["gc"]["candidates"]["a20"]["units"] > 0
@@ -157,8 +163,11 @@ def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Pat
     baseline_sizes = json.loads(
         (work_directory / "insights" / "baseline_sizes.json").read_text(encoding="utf-8")
     )
-    assert validation["vct"]["measured"] == 8
-    assert set(validation["vct"]["features"]) == {"a20", "a40", "b", "bop", "c", "d", "e", "f"}
+    assert validation["vct"]["measured"] == 14
+    assert set(validation["vct"]["features"]) == {
+        "a20", "a40", "b", "bop", "c", "d", "e", "f",
+        "p_att", "p_def", "p_util", "s", "q", "x",
+    }
     assert "passed" in validation["vct"]
     assert baseline_sizes["cut"] == "scheduled_start"
     assert baseline_sizes["groups"]["vct"]["c"]["unit"] == "casts"

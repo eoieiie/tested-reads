@@ -15,6 +15,7 @@ if __package__ in {None, ""}:
 
 from pipeline.callouts import load_callouts
 from pipeline.candidates import evaluate_all, opening_timing_stats, site_attack_stats
+from pipeline.candidates2 import evaluate_candidates2
 from pipeline.safe import report, report_error
 from pipeline.team_names import display_team_names, load_team_names
 
@@ -26,7 +27,10 @@ def _safe_value(value: Any) -> int | float:
 
 def _report_group(group: str, results: dict[str, dict[str, Any]]) -> None:
     """Print the approved pooled candidate values for one competition group."""
-    for candidate in ("a20", "a40", "b", "bop", "c", "d", "f"):
+    for candidate in (
+        "a20", "a40", "b", "bop", "c", "d", "f",
+        "p_att", "p_def", "p_util", "s", "q", "x",
+    ):
         result = results[candidate]
         prefix = f"{group}.cand.{candidate}"
         report(f"{prefix}.model", _safe_value(result.get("model_rate")))
@@ -37,6 +41,16 @@ def _report_group(group: str, results: dict[str, dict[str, Any]]) -> None:
         report(f"{prefix}.diff", _safe_value(result.get("diff")))
         report(f"{prefix}.diff_lo", _safe_value(result.get("diff_lo")))
         report(f"{prefix}.diff_hi", _safe_value(result.get("diff_hi")))
+        if candidate == "s":
+            for buy_class, class_result in result.get("classes", {}).items():
+                class_prefix = f"{prefix}.{buy_class}"
+                report(f"{class_prefix}.model", _safe_value(class_result.get("model_rate")))
+                report(f"{class_prefix}.base", _safe_value(class_result.get("base_rate")))
+                report(f"{class_prefix}.n", int(class_result.get("model_n", 0)))
+                report(f"{class_prefix}.base_n", int(class_result.get("base_n", 0)))
+                report(f"{class_prefix}.diff", _safe_value(class_result.get("diff")))
+                report(f"{class_prefix}.diff_lo", _safe_value(class_result.get("diff_lo")))
+                report(f"{class_prefix}.diff_hi", _safe_value(class_result.get("diff_hi")))
 
     retake = results["e"]
     report(f"{group}.cand.e_model_mae", _safe_value(retake.get("model_mae")))
@@ -53,7 +67,10 @@ def _validation_group(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Summarize all measured candidates and determine their directional passes."""
     features: dict[str, dict[str, Any]] = {}
     passed: list[str] = []
-    for feature in ("a20", "a40", "b", "bop", "c", "d", "e", "f"):
+    for feature in (
+        "a20", "a40", "b", "bop", "c", "d", "e", "f",
+        "p_att", "p_def", "p_util", "s", "q", "x",
+    ):
         value = results.get(feature, {})
         lower, upper = value.get("diff_lo"), value.get("diff_hi")
         measured = {
@@ -63,10 +80,32 @@ def _validation_group(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
             "n": int(value.get("model_n", value.get("n", 0))),
             "base_n": int(value.get("base_n", 0)),
         }
+        if feature == "s":
+            measured["classes"] = {
+                buy_class: {
+                    "model_rate": class_value.get("model_rate"),
+                    "baseline_rate": class_value.get("base_rate"),
+                    "difference_interval": [
+                        class_value.get("diff_lo"),
+                        class_value.get("diff_hi"),
+                    ],
+                    "n": int(class_value.get("model_n", 0)),
+                    "base_n": int(class_value.get("base_n", 0)),
+                }
+                for buy_class, class_value in value.get("classes", {}).items()
+            }
         features[feature] = measured
         if lower is None or upper is None:
             continue
-        if feature in {"e", "f"}:
+        if feature == "s":
+            passed_directionally = any(
+                isinstance(class_result.get("difference_interval"), list)
+                and len(class_result["difference_interval"]) == 2
+                and isinstance(class_result["difference_interval"][0], (int, float))
+                and class_result["difference_interval"][0] > 0
+                for class_result in measured["classes"].values()
+            )
+        elif feature in {"e", "f"}:
             passed_directionally = upper < 0
         else:
             passed_directionally = lower > 0
@@ -76,7 +115,7 @@ def _validation_group(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
         "features": features,
         "passed": passed,
         "use_today_features": [],
-        "measured": 8,
+        "measured": 14,
         "not_built": ["First-duel location", "Next-round buy", "Retake timing"],
     }
 
@@ -162,6 +201,7 @@ def main() -> int:
                 if series_group.get(str(row.get("series_id", ""))) == group
             ]
             results = evaluate_all(group_rounds, zones, callouts)
+            results.update(evaluate_candidates2(group_rounds, zones, callouts))
             baseline_audit = _baseline_audit(results)
             baseline_sizes["groups"][group] = baseline_audit
             validation_output[group] = _validation_group(results)

@@ -12,20 +12,22 @@ from pathlib import Path
 from typing import Any
 
 from pipeline.callouts import to_minimap
+from pipeline.candidates import _plant_site
+from pipeline.candidates2 import _buy_types
 from pipeline.holdout import evaluate
 from pipeline.metrics import _position_at, player_cards
 from pipeline.recommend import (
     _is_passing_item,
     attack_plan,
-    attack_plan_t20_note,
+    candidate_signal_items,
     habit_item,
+    stands_out,
     today_top3,
     utility_to_clear,
     weak_spots,
-    weak_spots_all_maps,
 )
 from pipeline.chronology import parse_scheduled_start
-from pipeline.names import ability_name, map_name as display_map
+from pipeline.names import ability_name, agent_name, map_name as display_map
 from pipeline.team_names import display_team_names, team_id as team_identity
 from pipeline.zones import spot_of, zone_of
 
@@ -274,6 +276,8 @@ def _player_cards(
                 "k": int(card["zones"].get(card["top_zone"], 0)),
                 "n": card["n"],
                 "share": round(card["share"], 6),
+                "league_rate": round(league_rate, 6),
+                "league_n": league_n,
                 "vs_league_pp": round((card["share"] - league_rate) * 100, 2),
                 "held_k": int(held.get("test_hits", 0)),
                 "held_n": int(held.get("test_n", 0)),
@@ -338,9 +342,10 @@ def _item_layer(
 ) -> dict[str, Any] | None:
     """Build a team-map item's aggregate position layer from its source rounds."""
     kind = item.get("kind")
-    if kind == "weak_spot":
+    if kind in {"weak_spot", "execution"}:
         return None
     map_name = map_name.lower()
+    buy_types = _buy_types(rounds) if kind == "buy_site" else {}
     points: list[tuple[int | float, int | float]] = []
     for row in rounds:
         if str(row.get("map", "")).lower() != map_name:
@@ -362,7 +367,7 @@ def _item_layer(
             light_site = min(counts, key=lambda value: (counts[value], value))
             if light_site == item.get("site"):
                 points.extend(position for _player, position in positions)
-        elif kind == "utility":
+        elif kind in {"utility", "pistol_utility"}:
             casts = row.get("casts", [])
             if not isinstance(casts, list):
                 continue
@@ -372,6 +377,7 @@ def _item_layer(
                     or cast.get("ability") != item.get("ability")
                     or not isinstance(cast.get("t"), (int, float))
                     or not 0 <= cast["t"] <= 20
+                    or (kind == "pistol_utility" and row.get("round_number") not in {1, 13})
                 ):
                     continue
                 player = players.get(str(cast.get("player", "")))
@@ -398,8 +404,62 @@ def _item_layer(
                 position = _position_at(row, str(player_id), "t15", 15)
                 if position is not None:
                     points.append(position)
-    spot = item.get("spot") if kind == "utility" else None
-    site = item.get("site") if kind == "attack_plan" else None
+        elif kind in {"pistol_attack", "pistol_defence", "buy_site"}:
+            site = str(item.get("site", ""))
+            if kind.startswith("pistol_") and row.get("round_number") not in {1, 13}:
+                continue
+            sides = {
+                team_identity(player): player.get("side")
+                for player in players.values()
+                if isinstance(player, dict)
+            }
+            if kind in {"pistol_attack", "buy_site"} and sides.get(team) != "attacker":
+                continue
+            if kind == "buy_site":
+                number = row.get("round_number")
+                game = (
+                    str(row.get("series_id", "")),
+                    str(row.get("game_id", row.get("game_index", ""))),
+                )
+                if buy_types.get(team, {}).get((*game, number)) != item.get("buy_class"):
+                    continue
+            if kind == "pistol_defence":
+                for player_id, player in players.items():
+                    if (
+                        not isinstance(player, dict)
+                        or team_identity(player) != team
+                        or player.get("side") != "defender"
+                    ):
+                        continue
+                    position = _position_at(row, str(player_id), "t20", 20)
+                    if position is not None and zone_of(position, zones[map_name]["sites"]) == site:
+                        points.append(position)
+            else:
+                if _plant_site(row.get("plant"), zones[map_name]["sites"]) == site:
+                    plant = row.get("plant")
+                    if isinstance(plant, (list, tuple)) and len(plant) >= 2:
+                        points.append((plant[0], plant[1]))
+        elif kind == "postplant":
+            plant_site = _plant_site(row.get("plant"), zones[map_name]["sites"])
+            if plant_site != item.get("site"):
+                continue
+            plant_t = row.get("plant_t", 0)
+            if not isinstance(plant_t, (int, float)):
+                continue
+            for player_id, player in players.items():
+                if (
+                    not isinstance(player, dict)
+                    or team_identity(player) != team
+                    or player.get("side") != "attacker"
+                    or str(player.get("name") or "Unknown player") != item.get("player")
+                    or str(player.get("agent") or "unknown").lower() != item.get("agent")
+                ):
+                    continue
+                position = _position_at(row, str(player_id), "p10", plant_t + 10)
+                if position is not None and spot_of(position, callout_data) == item.get("spot"):
+                    points.append(position)
+    spot = item.get("spot") if kind in {"utility", "pistol_utility", "postplant"} else None
+    site = item.get("site") if kind in {"attack_plan", "pistol_attack", "pistol_defence", "buy_site", "postplant"} else None
     if kind == "habit":
         layer_name = str(
             item.get("headline")
@@ -464,7 +524,10 @@ def _validation(
     result: dict[str, Any] = {}
     features: dict[str, dict[str, Any]] = {}
     passed: list[str] = []
-    for feature in ("a20", "a40", "b", "bop", "c", "d", "e", "f"):
+    for feature in (
+        "a20", "a40", "b", "bop", "c", "d", "e", "f",
+        "p_att", "p_def", "p_util", "s", "q", "x",
+    ):
         values = candidate_values.get(feature, {})
         measured = {
             "model_rate": values.get("model_mae") if feature == "e" else values.get("model_rate"),
@@ -490,22 +553,9 @@ def _validation(
     result["features"] = features
     result["passed"] = passed
     result["use_today_features"] = []
-    result["measured"] = 8
+    result["measured"] = 14
     result["not_built_features"] = result["not_built"]
     return result
-
-
-def _recommendation_summary(team: str, items: list[dict[str, Any]]) -> str:
-    """Return the neutral team-map summary when no validated item passes."""
-    if not any(
-        item.get("passes") is True
-        and item.get("validated") is True
-        and item.get("descriptive") is not True
-        and item.get("team_specific") is not False
-        for item in items
-    ):
-        return f"{team} look like the league here."
-    return ""
 
 
 def _self_scout_copy(item: dict[str, Any]) -> tuple[str, str]:
@@ -513,18 +563,26 @@ def _self_scout_copy(item: dict[str, Any]) -> tuple[str, str]:
     kind = item.get("kind")
     k, n = int(item.get("k", 0)), int(item.get("n", 0))
     league = round(100 * float(item.get("league_rate", 0.0)))
-    if item.get("team_specific") is False:
-        return (
-            f"This pattern appeared in {k}/{n} rounds (league {league}%); it is also common in the league.",
-            "Treat this as a league-wide observation, not a team-specific tell.",
-        )
     if kind == "utility":
-        ability = ability_name(str(item.get("ability", "utility")))
+        ability_key = str(item.get("ability", "utility"))
+        ability = ability_name(ability_key)
+        agent = agent_name(str(item.get("agent", "unknown")))
+        map_label = display_map(str(item.get("map", "unknown")))
         spot = str(item.get("spot", "the same spot"))
+        placed = ability_key.lower() in {
+            "trapwire", "alarmbot", "turret", "spycam", "nanoswarm", "razorvine",
+            "shear", "arc-rose", "sonic-sensor", "trademark", "cyber-cage",
+        }
+        if placed:
+            return (
+                f"Your {ability} set from {spot} before 0:20 appears in {k}/{n} defence rounds "
+                f"(league {agent} on {map_label}: {league}%).",
+                f"Expect your {ability} set from {spot} before 0:20: check it before you commit there.",
+            )
         return (
-            f"Your {ability} from {spot} by 0:20 shows up in {k}/{n} rounds "
-            f"(league {league}%): opponents can plan for it.",
-            "Consider varying this setup.",
+            f"Your {ability} from {spot} by 0:20 in {k}/{n} defence rounds "
+            f"(league {agent} on {map_label}: {league}%).",
+            f"Expect your {ability} from {spot} before 0:20: contest that spot early or play around the info.",
         )
     if kind == "attack_plan":
         site = str(item.get("site", "unknown"))
@@ -601,23 +659,27 @@ def _cloud9_series_opponents(
 
 
 def _coverage_stats(
-    scope_by_map: dict[tuple[str, str, str], set[str]],
+    today_counts_by_map: dict[tuple[str, str, str], int],
+    hidden_tabs_by_map: dict[tuple[str, str, str], set[str]],
+    feature_counts_by_map: dict[tuple[str, str, str], Counter[str]],
     team_maps: set[tuple[str, str, str]],
-) -> dict[str, int | float]:
-    """Count team-map coverage and filler stages for a selected subset."""
-    total = len(team_maps)
-    on_map = sum("on_map" in scope_by_map.get(key, set()) for key in team_maps)
-    all_maps = sum("all_maps" in scope_by_map.get(key, set()) for key in team_maps)
-    other_map = sum("other_map" in scope_by_map.get(key, set()) for key in team_maps)
-    descriptive = sum("descriptive" in scope_by_map.get(key, set()) for key in team_maps)
-    return {
-        "team_maps": total,
-        "on_map_validated": on_map,
-        "on_map_share": on_map / total if total else 0.0,
-        "all_maps_needed": all_maps,
-        "other_map_needed": other_map,
-        "descriptive_needed": descriptive,
-    }
+) -> dict[str, int]:
+    """Count Use today cards, visible tabs, and card features for a team-map subset."""
+    result = {f"use_today_{count}": 0 for count in range(4)}
+    result.update({f"hidden_tab_{tab}": 0 for tab in ("attack_plan", "utility", "weak_spots", "habits")})
+    result.update({
+        f"cards_per_feature_{feature}": 0
+        for feature in ("a40", "c", "f", "p_att", "p_def", "p_util", "s", "q", "x")
+    })
+    result["team_maps"] = len(team_maps)
+    for key in team_maps:
+        result[f"use_today_{min(3, max(0, today_counts_by_map.get(key, 0)))}"] += 1
+        for tab in hidden_tabs_by_map.get(key, set()):
+            result[f"hidden_tab_{tab}"] += 1
+        for feature, count in feature_counts_by_map.get(key, Counter()).items():
+            metric = f"cards_per_feature_{feature}"
+            result[metric] = result.get(metric, 0) + count
+    return result
 
 
 def _data_period(
@@ -627,7 +689,12 @@ def _data_period(
     starts = sorted(
         start
         for series_id in {str(row.get("series_id", "")) for row in rows}
-        if (start := parse_scheduled_start(series_info.get(series_id, {}).get("scheduled_start"))) is not None
+        if (
+            start := parse_scheduled_start(
+                series_info.get(series_id, {}).get("scheduled_start")
+                or series_info.get(series_id, {}).get("date")
+            )
+        ) is not None
     )
     if not starts:
         return None
@@ -637,29 +704,94 @@ def _data_period(
 def _event_coverage(
     rows: list[dict[str, Any]], series_info: dict[str, dict[str, Any]]
 ) -> dict[str, Any]:
-    """Return chronological distinct event names and scheduled dates for contributing rounds."""
+    """Return event names and aggregate series, round, and date coverage."""
+    series_ids = {str(row.get("series_id", "")) for row in rows if row.get("series_id")}
     contributing: list[tuple[float, str, str]] = []
-    for series_id in {str(row.get("series_id", "")) for row in rows}:
+    dates: list[datetime] = []
+    for series_id in series_ids:
         metadata = series_info.get(series_id, {})
         event = str(metadata.get("event", "")).strip()
-        if not event:
-            continue
-        start = parse_scheduled_start(metadata.get("scheduled_start"))
-        contributing.append((start.timestamp() if start is not None else float("inf"), series_id, event))
+        start = parse_scheduled_start(metadata.get("scheduled_start") or metadata.get("date"))
+        if start is not None:
+            dates.append(start)
+        if event:
+            contributing.append((start.timestamp() if start is not None else float("inf"), series_id, event))
     events: list[str] = []
     for _timestamp, _series_id, event in sorted(contributing):
         if event not in events:
             events.append(event)
-    return {"events": events, "data_period": _data_period(rows, series_info)}
+    return {
+        "events": events,
+        "series": len(series_ids),
+        "rounds": len(rows),
+        "first_match_date": min(dates).date().isoformat() if dates else None,
+        "last_match_date": max(dates).date().isoformat() if dates else None,
+    }
+
+
+def _public_recommendation(item: dict[str, Any]) -> dict[str, Any] | None:
+    """Return a sanitized public item only when it is a measured standout."""
+    if not stands_out(item):
+        return None
+
+    removed_keys = {
+        "descriptive",
+        "team_specific",
+        "note",
+        "passes",
+        "validated",
+        "baseline",
+        "wilson",
+        "attack_plan_t20_note",
+        "validation",
+        "placebo",
+        "team_specific_check",
+        "measured",
+        "not_built",
+        "passed",
+    }
+
+    def sanitize(value: Any) -> Any:
+        """Remove internal validation metadata recursively from public items."""
+        if isinstance(value, dict):
+            return {
+                key: sanitize(child)
+                for key, child in value.items()
+                if key.casefold() not in removed_keys
+                and key.casefold() not in {"summary", "summaries"}
+                and not key.casefold().endswith("_summary")
+            }
+        if isinstance(value, list):
+            return [sanitize(child) for child in value]
+        return value
+
+    return sanitize(deepcopy(item))
+
+
+def _utility_headline(validation: dict[str, Any]) -> dict[str, Any]:
+    """Copy the utility held-out rate, league rate, difference, interval, and n."""
+    utility = validation.get("features", {}).get("c", {})
+    model_rate = utility.get("model_rate")
+    league_rate = utility.get("baseline_rate")
+    difference = (
+        round(model_rate - league_rate, 6)
+        if isinstance(model_rate, (int, float)) and isinstance(league_rate, (int, float))
+        else None
+    )
+    return {
+        "model_rate": model_rate,
+        "league_rate": league_rate,
+        "difference": difference,
+        "difference_interval": utility.get("difference_interval", [None, None]),
+        "n": int(utility.get("n", 0) or 0),
+    }
 
 
 def _today_scopes(items: list[dict[str, Any]]) -> set[str]:
-    """Return validated filler stages, keeping descriptive cards out of on-map coverage."""
+    """Return the scopes represented by the selected Use today items."""
     scopes: set[str] = set()
     for item in items:
-        if item.get("descriptive") is True:
-            scopes.add("descriptive")
-        elif item.get("scope") in {"on_map", "all_maps", "other_map"}:
+        if item.get("scope") in {"on_map", "other_map"}:
             scopes.add(str(item["scope"]))
     return scopes
 
@@ -741,28 +873,12 @@ def export_data(
     documents: dict[str, Any] = {}
     use_today_counts: dict[str, Counter[int]] = {"vct": Counter(), "gc": Counter()}
     scope_by_map: dict[tuple[str, str, str], set[str]] = {}
+    today_counts_by_map: dict[tuple[str, str, str], int] = {}
+    hidden_tabs_by_map: dict[tuple[str, str, str], set[str]] = {}
+    feature_counts_by_map: dict[tuple[str, str, str], Counter[str]] = {}
     validation_for_index: dict[str, dict[str, Any]] = {}
     generated = generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    period_starts = sorted(
-        start
-        for series_id in {
-            str(row.get("series_id", ""))
-            for group_rounds in grouped_rounds.values()
-            for row in group_rounds
-        }
-        if (
-            start := parse_scheduled_start(
-                series_info.get(series_id, {}).get("scheduled_start")
-                or series_info.get(series_id, {}).get("date")
-            )
-        ) is not None
-    )
-    data_period = (
-        {"start": period_starts[0].date().isoformat(), "end": period_starts[-1].date().isoformat()}
-        if period_starts
-        else None
-    )
-    event_coverage = {
+    group_coverage = {
         group: _event_coverage(grouped_rounds[group], series_info)
         for group in ("vct", "gc")
     }
@@ -776,7 +892,7 @@ def export_data(
         )
         use_today_features = [
             feature
-            for feature in ("a40", "c", "f")
+            for feature in ("a40", "c", "f", "p_att", "p_def", "p_util", "s", "q", "x")
             if feature in group_validation.get("use_today_features", [])
         ]
         group_validation["use_today_features"] = use_today_features
@@ -792,9 +908,7 @@ def export_data(
             window: evaluate(group_rounds, zones, window=window)
             for window in ("t15", "t30")
         }
-        feature_validation = group_validation.get("features", {})
         recommendation_cache: dict[tuple[str, str], dict[str, list[dict[str, Any]]]] = {}
-        all_maps_cache: dict[str, list[dict[str, Any]]] = {}
         group_team_maps = sorted(
             ((team, map_name) for current_group, team, map_name in team_maps if current_group == group),
             key=lambda pair: (pair[0].casefold(), pair[1]),
@@ -829,46 +943,37 @@ def export_data(
                 validated="f" in passed_features,
                 team_display_name=display_names[group].get(team, team),
             )
+            signal_items = candidate_signal_items(
+                group_rounds,
+                zones,
+                callouts,
+                team,
+                map_name,
+                usable_features=set(use_today_features) & {"p_att", "p_def", "p_util", "s", "q", "x"},
+                usable_classes=set(
+                    (validation_data or {}).get(group, {})
+                    .get("features", {})
+                    .get("s", {})
+                    .get("use_today_classes", [])
+                ),
+                series_info=series_info,
+            )
+            attacks.extend(signal_items["attacks"])
+            utility.extend(signal_items["utility"])
+            attacks = [item for item in attacks if stands_out(item)]
+            utility = [item for item in utility if stands_out(item)]
+            weak = [item for item in weak if stands_out(item)]
             for item in attacks + utility + weak:
-                feature = item.get("feature")
-                if feature in passed_features and feature in {"a40", "c", "f"}:
-                    specificity = feature_validation.get(feature, {}).get("team_specific")
-                    if isinstance(specificity, bool):
-                        item["team_specific"] = specificity
-                        if specificity is False:
-                            item["descriptive"] = True
-                            item["note"] = "Also common in the league"
-                            item["plan"] = ""
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
                 if display_names[group].get(team, team) in {"Cloud9", "Cloud9 GC"}:
-                    item["self_headline"], item["self_plan"] = _self_scout_copy(item)
+                    item["self_headline"], item["self_plan"] = _self_scout_copy(
+                        {**item, "map": display_map(map_name)}
+                    )
             recommendation_cache[(team, map_name)] = {
                 "attacks": attacks,
                 "utility": utility,
                 "weak": weak,
             }
-        for team in sorted({team for team, _map in group_team_maps}):
-            maps = sorted({map_name for current_team, map_name in group_team_maps if current_team == team})
-            all_map_weak = weak_spots_all_maps(
-                group_rounds,
-                team,
-                maps,
-                series_info=series_info,
-                validated="f" in passed_features,
-                team_display_name=display_names[group].get(team, team),
-            )
-            for item in all_map_weak:
-                specificity = feature_validation.get("f", {}).get("team_specific")
-                if "f" in passed_features and isinstance(specificity, bool):
-                    item["team_specific"] = specificity
-                    if specificity is False:
-                        item["descriptive"] = True
-                        item["note"] = "Also common in the league"
-                        item["plan"] = ""
-                if display_names[group].get(team, team) in {"Cloud9", "Cloud9 GC"}:
-                    item["self_headline"], item["self_plan"] = _self_scout_copy(item)
-            all_maps_cache[team] = all_map_weak
-
         for team, map_name in sorted(
             group_team_maps,
             key=lambda pair: (pair[0].casefold(), pair[1]),
@@ -890,29 +995,46 @@ def export_data(
             metric_record = group_metrics
             cards = _player_cards(recommendation_rounds, zones, holdouts["t15"], "t15", team)
             cards.extend(_player_cards(recommendation_rounds, zones, holdouts["t30"], "t30", team))
-            habits = [
-                item
-                for item in metric_record.get("habits", [])
-                if item.get("team") in {team, team_display} and str(item.get("map", "")).lower() == map_name
+            cards = [
+                card for card in cards
+                if stands_out({**card, "kind": "habit"})
             ]
+            habits: list[dict[str, Any]] = []
+            for item in metric_record.get("habits", []):
+                if item.get("team") not in {team, team_display} or str(item.get("map", "")).lower() != map_name:
+                    continue
+                habit = {
+                    **item,
+                    "feature": "habit",
+                    "kind": "habit",
+                    "league_rate": (
+                        int(item.get("league_k", 0)) / int(item.get("league_n", 0))
+                        if int(item.get("league_n", 0)) > 0 else 0.0
+                    ),
+                }
+                public_habit = _public_recommendation(habit)
+                if public_habit is not None:
+                    habits.append(public_habit)
             habit_items = [
                 habit_item({**habit, "team": team}, recommendation_rounds, zones, validated=habits_strong_passed)
                 for habit in habits
             ]
+            habit_items = [item for item in habit_items if stands_out(item)]
             for item in habit_items:
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
                 if team_display in {"Cloud9", "Cloud9 GC"}:
                     item["self_headline"], item["self_plan"] = _self_scout_copy(item)
             recommendations.extend(habit_items)
-            operator = next(
+            operator = deepcopy(next(
                 (
                     item
                     for item in metric_record.get("operator_presets", [])
                     if item.get("team") in {team, team_display} and str(item.get("map", "")).lower() == map_name
                 ),
                 {},
-            )
+            ))
             if operator:
+                operator["note"] = "Holder: player with an Operator at the end of the buy phase."
                 operator["layers"] = _operator_layers(recommendation_rounds, team, map_name, callout_data)
             slug_name = slug
             map_slug = map_slugs[("map", map_name)]
@@ -932,40 +1054,46 @@ def export_data(
             other_map_items.sort(key=lambda item: (-float(item.get("score", 0.0)), -int(item.get("n", 0)), str(item.get("title", ""))))
             today_items = today_top3(
                 recommendations,
-                all_maps_items=deepcopy(all_maps_cache.get(team, [])),
-                other_map_items=other_map_items[:2],
+                other_map_items=other_map_items,
                 use_today_features=set(use_today_features),
             )
-            use_today_counts[group][len(today_items)] += 1
-            if def_rounds and not today_items:
-                today_items = [{
-                    "feature": "notice",
-                    "kind": "notice",
-                    "title": "No supported pattern yet",
-                    "headline": "No tendency met the current evidence thresholds",
-                    "line": "This map has rounds, but no tendency met the current evidence thresholds (0/0).",
-                    "detail": "This map has rounds, but no tendency met the current evidence thresholds.",
-                    "stat": "Evidence threshold not met",
-                    "passes": False,
-                    "validated": False,
-                    "use_today": True,
-                    "k": 0,
-                    "n": 0,
-                    "rate": 0.0,
-                    "league_k": 0,
-                    "league_n": 0,
-                    "league_rate": 0.0,
-                    "score": 0.0,
-                    "watch": [],
-                }]
-                if team_display in {"Cloud9", "Cloud9 GC"}:
-                    today_items[0]["self_headline"] = (
-                        "Your rounds on this map have not established a supported tendency."
-                    )
-                    today_items[0]["self_plan"] = (
-                        "Keep reviewing rounds as more evidence becomes available."
-                    )
-            scope_by_map[(group, team, map_name)] = _today_scopes(today_items)
+            public_today = [
+                public_item
+                for item in today_items
+                if (public_item := _public_recommendation(item)) is not None
+            ]
+            public_habit_items = [
+                public_item
+                for item in habit_items
+                if (public_item := _public_recommendation(item)) is not None
+            ]
+            public_attacks = [item for entry in attacks if (item := _public_recommendation(entry)) is not None]
+            public_utility = [item for entry in utility if (item := _public_recommendation(entry)) is not None]
+            public_weak = [item for entry in weak if (item := _public_recommendation(entry)) is not None]
+            operator_has_items = bool(
+                operator
+                and (
+                    int(operator.get("defence_rounds", {}).get("operator_k", 0)) > 0
+                    or operator.get("holders")
+                    or any(value.get("spots") for value in operator.get("position_windows", {}).values())
+                    or any(int(value.get("k", 0)) > 0 for value in operator.get("forward", {}).values())
+                )
+            )
+            key = (group, team, map_name)
+            today_counts_by_map[key] = len(public_today)
+            use_today_counts[group][len(public_today)] += 1
+            feature_counts_by_map[key] = Counter(str(item.get("feature", "")) for item in public_today)
+            scope_by_map[key] = _today_scopes(today_items)
+            hidden_tabs_by_map[key] = {
+                tab
+                for tab, has_items in (
+                    ("attack_plan", bool(public_attacks)),
+                    ("utility", bool(public_utility)),
+                    ("weak_spots", bool(public_weak)),
+                    ("habits", bool(habits or cards or operator_has_items)),
+                )
+                if not has_items
+            }
             documents[f"teams/{slug_name}/{map_slug}.json"] = {
                 "team": team_display,
                 "map": map_name,
@@ -973,16 +1101,12 @@ def export_data(
                 "def_rounds": def_rounds,
                 "data_period": team_map_period,
                 "self_scout": team_display in {"Cloud9", "Cloud9 GC"},
-                "today": today_items,
-                "attack_plan_summary": _recommendation_summary(team_display, attacks),
-                "attack_plan_t20_note": attack_plan_t20_note(recommendation_rounds, zones, team, map_name),
-                "utility_summary": _recommendation_summary(team_display, utility),
-                "weak_spots_summary": _recommendation_summary(team_display, weak),
-                "attack_plan": attacks,
-                "utility": utility,
-                "weak_spots": weak,
+                "today": public_today,
+                "attack_plan": public_attacks,
+                "utility": public_utility,
+                "weak_spots": public_weak,
                 "habits": habits,
-                "habit_items": habit_items,
+                "habit_items": public_habit_items,
                 "players": cards,
                 "operator": operator,
             }
@@ -1002,6 +1126,17 @@ def export_data(
         series_info,
         team_slugs,
     )
+    coverage: dict[str, dict[str, dict[str, int]]] = {}
+    for group in ("vct", "gc"):
+        opponents = cloud9_opponents_by_event.get("vct_americas" if group == "vct" else "gc_na", set())
+        all_team_maps = {key for key in team_maps if key[0] == group}
+        opponent_team_maps = {key for key in all_team_maps if key[1] in opponents}
+        coverage[group] = {
+            "all": _coverage_stats(today_counts_by_map, hidden_tabs_by_map, feature_counts_by_map, all_team_maps),
+            "cloud9_opponents": _coverage_stats(
+                today_counts_by_map, hidden_tabs_by_map, feature_counts_by_map, opponent_team_maps,
+            ),
+        }
     default_entry: dict[str, str] | None = None
     latest_vct_series = max(
         (record for records in cloud9_vct_series.values() for record in records),
@@ -1027,35 +1162,33 @@ def export_data(
                 "map": selected_map,
             }
 
-    coverage: dict[str, dict[str, dict[str, int | float]]] = {}
-    for group in ("vct", "gc"):
-        all_team_maps = {key for key in team_maps if key[0] == group}
-        opponents = cloud9_opponents_by_event.get("vct_americas" if group == "vct" else "gc_na", set())
-        opponent_team_maps = {key for key in all_team_maps if key[1] in opponents}
-        coverage[group] = {
-            "all": _coverage_stats(scope_by_map, all_team_maps),
-            "cloud9_opponents": _coverage_stats(scope_by_map, opponent_team_maps),
-        }
+    headline = {
+        group: _utility_headline(validation_for_index[group])
+        for group in ("vct", "gc")
+    }
+    team_specific_headline = {
+        group: (
+            "c" in set(validation_for_index[group].get("passed", []))
+            and validation_for_index[group].get("features", {}).get("c", {}).get("team_specific") is True
+        )
+        for group in ("vct", "gc")
+    }
+    team_specific_placebo_mean_rate = {
+        group: validation_for_index[group].get("features", {}).get("c", {})
+        .get("team_specific_check", {}).get("placebo_rate")
+        for group in ("vct", "gc")
+    }
 
     index = {
         "generated_at": generated,
-        "data_period": data_period,
-        "event_coverage": event_coverage,
         "groups": index_groups,
         "default": default_entry,
         "cloud9_opponents": cloud9_opponents,
-        "coverage": coverage,
-        "validation": validation_for_index,
-        "use_today_features": {
-            group: validation_for_index[group]["use_today_features"]
-            for group in ("vct", "gc")
-        },
-        "method": [
-            "Held-out latest match per team and map.",
-            "League baseline uses only earlier matches.",
-            "Intervals use a series-level cluster bootstrap.",
-            "A card passes when its Wilson interval excludes the league rate and the pattern appears in at least two matches.",
-        ],
+        "coverage": group_coverage,
+        "headline": headline,
+        "team_specific_headline": team_specific_headline,
+        "team_specific_other_history_mean_rate": team_specific_placebo_mean_rate,
+        "method": "Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.",
     }
     documents["index.json"] = index
 
