@@ -31,11 +31,21 @@ def main() -> int:
             if isinstance(content, list):
                 rounds.extend(item for item in content if isinstance(item, dict))
         zones = build_zones(rounds, callouts)
+        persisted_zones = {
+            map_name: {
+                key: value
+                for key, value in summary.items()
+                if key != "callouts"
+            }
+            if map_name != "_failed"
+            else summary
+            for map_name, summary in zones.items()
+        }
         output_path = work_directory / "zones.json"
         descriptor = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as output_file:
             os.fchmod(output_file.fileno(), 0o600)
-            json.dump(zones, output_file, separators=(",", ":"), ensure_ascii=False)
+            json.dump(persisted_zones, output_file, separators=(",", ":"), ensure_ascii=False)
 
         failed = zones.get("_failed", [])
         maps = {name: value for name, value in zones.items() if name != "_failed"}

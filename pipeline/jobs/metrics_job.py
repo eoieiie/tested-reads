@@ -1,0 +1,165 @@
+"""Compute coach-facing player metrics and save private aggregate summaries."""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+from pathlib import Path
+from statistics import median
+from typing import Any
+
+from pipeline.callouts import load_callouts
+from pipeline.habits import rank_habits
+from pipeline.holdout import evaluate
+from pipeline.metrics import operator_preset, player_cards
+from pipeline.safe import report, report_error
+from pipeline.watchlist import rounds_to_watch
+
+
+def main() -> int:
+    """Read private rounds and write aggregated VCT and Game Changers metrics."""
+    try:
+        work_value = os.environ.get("C9_WORK_DIR")
+        data_value = os.environ.get("STL_DATA_DIR")
+        if not work_value or not data_value:
+            raise ValueError("work and data directories are required")
+        work_directory = Path(work_value).expanduser().resolve()
+        data_directory = Path(data_value).expanduser().resolve()
+        rounds_directory = work_directory / "rounds"
+        zones_path = work_directory / "zones.json"
+        metadata_path = data_directory / "val" / "series.csv"
+        if not rounds_directory.is_dir() or not zones_path.is_file() or not metadata_path.is_file():
+            raise ValueError("rounds, zones, and series metadata are required")
+
+        zones = json.loads(zones_path.read_text(encoding="utf-8"))
+        callouts_path = work_directory / "callouts.json"
+        if callouts_path.is_file():
+            callouts = load_callouts(callouts_path)
+            for map_name, map_info in callouts.items():
+                if map_name in zones and isinstance(zones[map_name], dict):
+                    zones[map_name]["callouts"] = map_info["callouts"]
+        rounds: list[dict[str, Any]] = []
+        for rounds_path in sorted(rounds_directory.glob("*.json")):
+            content = json.loads(rounds_path.read_text(encoding="utf-8"))
+            if isinstance(content, list):
+                rounds.extend(item for item in content if isinstance(item, dict))
+
+        series_info: dict[str, dict[str, Any]] = {}
+        series_group: dict[str, str] = {}
+        with metadata_path.open(encoding="utf-8", newline="") as metadata_file:
+            for row in csv.DictReader(metadata_file):
+                series_id = str(row.get("series_id", ""))
+                event = str(row.get("event", ""))
+                group = None
+                if event.startswith(("VCT", "VALORANT")):
+                    group = "vct"
+                elif event.startswith("Game Changers"):
+                    group = "gc"
+                if not series_id or group is None:
+                    continue
+                series_group[series_id] = group
+                series_info[series_id] = {"event": event, "date": str(row.get("date", ""))}
+
+        grouped_rounds = {
+            group: [round_data for round_data in rounds if series_group.get(str(round_data.get("series_id", ""))) == group]
+            for group in ("vct", "gc")
+        }
+        output: dict[str, Any] = {}
+        for group, group_rounds in grouped_rounds.items():
+            cards = player_cards(group_rounds, zones)
+            situations = {
+                situation: player_cards(group_rounds, zones, situation=situation)
+                for situation in ("full", "eco_force", "won_opening", "lost_opening")
+            }
+            holdout = evaluate(group_rounds, zones)
+            habits = rank_habits(cards, holdout["by_card"])
+            presets = operator_preset(group_rounds, zones)
+
+            public_cards = [dict(value) for value in cards.values()]
+            public_situations = {
+                situation: [dict(value) for value in card_values.values()]
+                for situation, card_values in situations.items()
+            }
+            public_presets = [
+                {"team": key[0], "map": key[1], **value}
+                for key, value in presets.items()
+            ]
+            public_watchlist = []
+            for habit in habits:
+                matching_cards = [
+                    (key, card)
+                    for key, card in cards.items()
+                    if card["team"] == habit["team"]
+                    and card["map"] == habit["map"]
+                    and card["name"] == habit["player"]
+                    and card["agent"] == habit["agent"]
+                    and card["top_zone"] == habit["zone"]
+                ]
+                for key, _ in matching_cards:
+                    watch_rounds = rounds_to_watch(
+                        group_rounds,
+                        zones,
+                        habit["team"],
+                        habit["map"],
+                        key[2],
+                        habit["zone"],
+                        series_info=series_info,
+                    )
+                    public_watchlist.append(
+                        {
+                            "player": habit["player"],
+                            "team": habit["team"],
+                            "map": habit["map"],
+                            "agent": habit["agent"],
+                            "zone": habit["zone"],
+                            "rounds": watch_rounds,
+                        }
+                    )
+
+            output[group] = {
+                "cards": public_cards,
+                "situations": public_situations,
+                "operator_presets": public_presets,
+                "holdout": {
+                    key: value
+                    for key, value in holdout.items()
+                    if key != "by_card"
+                },
+                "habits": habits,
+                "watchlist": public_watchlist,
+            }
+            report(f"{group}.holdout.card", holdout["card"] or 0.0)
+            report(f"{group}.holdout.baseline_map", holdout["baseline_map"] or 0.0)
+            report(f"{group}.holdout.baseline_agent", holdout["baseline_agent"] or 0.0)
+            report(f"{group}.holdout.baseline_role", holdout["baseline_role"] or 0.0)
+            report(f"{group}.holdout.test_rounds", holdout["test_rounds"])
+            report(f"{group}.holdout.strong.card", holdout["strong"]["card"] or 0.0)
+            report(f"{group}.holdout.strong.agent", holdout["strong"]["agent"] or 0.0)
+            report(f"{group}.holdout.strong.diff_lo", holdout["strong"]["diff_lo"] or 0.0)
+            report(f"{group}.holdout.strong.diff_hi", holdout["strong"]["diff_hi"] or 0.0)
+            report(f"{group}.holdout.strong.card_lo", holdout["strong"]["card_lo"] or 0.0)
+            report(f"{group}.holdout.strong.card_hi", holdout["strong"]["card_hi"] or 0.0)
+            report(f"{group}.holdout.strong.rounds", holdout["strong"]["rounds"])
+            report(f"{group}.cards.share_median", median([card["share"] for card in public_cards]) if public_cards else 0.0)
+            report(f"{group}.cards.n_median", median([card["n"] for card in public_cards]) if public_cards else 0.0)
+            strong_team_maps = {
+                (habit["team"], habit["map"])
+                for habit in habits
+                if habit["label"] == "Strong"
+            }
+            report(f"{group}.habits.team_maps_with_strong", len(strong_team_maps))
+
+        output_path = work_directory / "metrics.json"
+        descriptor = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as output_file:
+            os.fchmod(output_file.fileno(), 0o600)
+            json.dump(output, output_file, separators=(",", ":"), ensure_ascii=False)
+        return 0
+    except Exception as exc:
+        report_error(exc)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

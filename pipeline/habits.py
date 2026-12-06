@@ -1,0 +1,64 @@
+"""Rank repeatable player tendencies for coach-facing summaries."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def rank_habits(
+    cards: dict[tuple[str, str, str, str], dict[str, Any]],
+    holdout_by_card: dict[tuple[str, str, str, str], dict[str, Any]],
+    top: int = 5,
+) -> list[dict[str, Any]]:
+    """Rank player-agent cards by tendency strength and latest-game hold rate."""
+    if top < 0:
+        raise ValueError("top must not be negative")
+    ranked: list[tuple[float, dict[str, Any]]] = []
+    for key, card in cards.items():
+        if card.get("n", 0) < 10:
+            continue
+        held = holdout_by_card.get(key, {})
+        test_n = int(held.get("test_n", 0))
+        test_hits = int(held.get("test_hits", 0))
+        share = float(card.get("share", 0.0))
+        held_rate = test_hits / test_n if test_n >= 5 else share - 0.05
+        score = share * held_rate
+        if share >= 0.70:
+            label = "Strong"
+        elif share >= 0.55:
+            label = "Lean"
+        else:
+            label = "Changes often"
+        zone = card.get("top_zone")
+        league_zones = held.get("league_zones", {})
+        league_n = sum(league_zones.values()) if isinstance(league_zones, dict) else 0
+        if league_n:
+            league_share = league_zones.get(zone, 0) / league_n
+        else:
+            league_share = float(held.get("league_share", 0.0))
+        item = {
+            "player": card.get("name", ""),
+            "team": card.get("team", key[0]),
+            "map": card.get("map", key[1]),
+            "agent": card.get("agent", key[3]),
+            "zone": zone,
+            "k": card.get("zones", {}).get(zone, 0),
+            "n": card["n"],
+            "share": share,
+            "label": label,
+            "held_k": test_hits,
+            "held_n": test_n,
+            "vs_league_pp": round(100 * (share - league_share), 1),
+        }
+        ranked.append((score, item))
+    ranked.sort(
+        key=lambda entry: (
+            -entry[0],
+            -entry[1]["share"],
+            str(entry[1]["team"]),
+            str(entry[1]["map"]),
+            str(entry[1]["player"]),
+            str(entry[1]["agent"]),
+        )
+    )
+    return [item for _, item in ranked[:top]]

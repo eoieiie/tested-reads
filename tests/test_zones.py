@@ -97,4 +97,5 @@ def test_build_zones_keeps_successes_and_lists_failed_maps() -> None:
     assert result["fakemapa"]["k"] == 2
     assert result["fakemapa"]["plants"] == 30
     assert [site["letter"] for site in result["fakemapa"]["sites"]] == ["A", "B"]
+    assert result["fakemapa"]["callouts"] == _site_info()["callouts"]
     assert result["_failed"] == ["fakemapb"]

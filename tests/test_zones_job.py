@@ -83,3 +83,4 @@ def test_zones_job_writes_private_aggregate_and_only_safe_metrics(tmp_path: Path
     assert zones["_failed"] == []
     assert zones["fakemapa"]["k"] == 2
     assert [site["letter"] for site in zones["fakemapa"]["sites"]] == ["A", "B"]
+    assert "callouts" not in zones["fakemapa"]

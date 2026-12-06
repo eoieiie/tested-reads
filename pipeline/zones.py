@@ -178,7 +178,21 @@ def build_zones(
             if info is None:
                 raise ZoneError("map has no callout information")
             sites = label_sites(plants, info, site_count(map_name))
-            result[map_name] = {"k": site_count(map_name), "sites": sites, "plants": len(plants)}
+            result[map_name] = {
+                "k": site_count(map_name),
+                "sites": sites,
+                "plants": len(plants),
+                "callouts": [
+                    {
+                        "x": callout["x"],
+                        "y": callout["y"],
+                        "super": callout["super"],
+                        "region": callout["region"],
+                    }
+                    for callout in info.get("callouts", [])
+                    if all(key in callout for key in ("x", "y", "super", "region"))
+                ],
+            }
         except ZoneError:
             failed.append(map_name)
     result["_failed"] = failed
