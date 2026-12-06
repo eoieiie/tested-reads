@@ -19,3 +19,6 @@ It turns official GRID match data into aggregated, coach-friendly tendencies (wh
 - Python 3.14, standard library only for the pipeline and tools (use `compression.zstd` for .zst files). No numpy or pandas.
 - Type hints, small functions, docstrings in English.
 - Do not run `git commit`, `git push` or change git configuration. The human reviewer commits.
+
+## Local servers
+- Do not start long-running servers. If you need a preview, use port 5611 only and stop it before you finish. Port 4173 belongs to another project on this machine; never use it.
