@@ -92,6 +92,12 @@ def test_metrics_job_writes_private_aggregates_and_reports_safe_numbers(tmp_path
     data_directory = tmp_path / "grid"
     metadata_directory = data_directory / "val"
     metadata_directory.mkdir(parents=True)
+    teams_directory = data_directory / "meta"
+    teams_directory.mkdir(parents=True)
+    (teams_directory / "teams.csv").write_text(
+        "title,team_id,name,other_names\nFake Alpha,Fake Alpha,Fake Alpha,\n",
+        encoding="utf-8",
+    )
     (metadata_directory / "series.csv").write_text(
         "series_id,event,date\nfake-vct,VCT Fake Event,2026-01-01\n"
         "fake-gc,Game Changers Fake Event,2026-01-02\n",

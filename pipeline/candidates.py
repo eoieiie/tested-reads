@@ -10,6 +10,7 @@ from statistics import median
 from typing import Any
 
 from pipeline.metrics import economy_class
+from pipeline.team_names import team_id as team_identity
 from pipeline.zones import spot_of, zone_of
 
 _UTILITY_ABILITIES = {
@@ -47,8 +48,8 @@ def _team_sides(round_data: dict[str, Any]) -> dict[str, str]:
     for player in players.values():
         if not isinstance(player, dict):
             continue
-        team, side = player.get("team_name"), player.get("side")
-        if isinstance(team, str) and team and side in {"attacker", "defender"}:
+        team, side = team_identity(player), player.get("side")
+        if team and side in {"attacker", "defender"}:
             result[team] = side
     return result
 
@@ -115,12 +116,19 @@ def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
         lambda: defaultdict(list)
     )
     latest_buy: dict[tuple[str, str, tuple[str, str]], float] = {}
+    series_starts: dict[str, str] = {}
     for round_data in rounds:
         map_name = str(round_data.get("map", "")).lower()
         if not map_name:
             continue
         rows_by_map[map_name].append(round_data)
         game_key = _game_key(round_data)
+        series_id = game_key[0]
+        scheduled_start = round_data.get("scheduled_start")
+        if isinstance(scheduled_start, str) and scheduled_start:
+            previous_start = series_starts.get(series_id)
+            if previous_start is None or scheduled_start < previous_start:
+                series_starts[series_id] = scheduled_start
         buy_end = round_data.get("buy_end")
         buy_time = float(buy_end) if isinstance(buy_end, (int, float)) else 0.0
         for team in _team_sides(round_data):
@@ -136,7 +144,11 @@ def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
             continue
         selected = max(
             games,
-            key=lambda game: (latest_buy.get((team, map_name, game), 0.0), game),
+            key=lambda game: (
+                series_starts.get(game[0], ""),
+                latest_buy.get((team, map_name, game), 0.0),
+                game,
+            ),
         )
         test_games[(team, map_name)] = selected
         excluded[map_name].add(selected)
@@ -144,11 +156,26 @@ def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
     units: list[_Unit] = []
     for (team, map_name), test_game in sorted(test_games.items()):
         games = team_games[(team, map_name)]
-        train = [row for key, game_rows in games.items() if key != test_game for row in game_rows]
+        test_start = series_starts.get(test_game[0])
+        train = [
+            row
+            for key, game_rows in games.items()
+            if key != test_game
+            and (
+                test_start is None
+                or series_starts.get(key[0], "") < test_start
+            )
+            for row in game_rows
+        ]
         test = list(games[test_game])
         league: list[tuple[dict[str, Any], str]] = []
         for row in rows_by_map[map_name]:
-            if _game_key(row) in excluded[map_name]:
+            row_game = _game_key(row)
+            row_start = series_starts.get(row_game[0])
+            if (
+                test_start is None and row_game in excluded[map_name]
+                or test_start is not None and (row_start is None or row_start >= test_start)
+            ):
                 continue
             league.extend((row, other_team) for other_team in _team_sides(row) if other_team != team)
         units.append(_Unit(team, map_name, test_game, train, test, league))
@@ -187,8 +214,16 @@ def _pooled_rate_summary(
     samples: list[float] = []
     if scores and difference is not None:
         rng = random.Random(7)
+        clusters: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
+        for index, item in enumerate(scores):
+            clusters[str(item.get("series_id", f"unit-{index}"))].append(item)
+        series_scores = list(clusters.values())
         for _ in range(1_000):
-            selected = [scores[rng.randrange(len(scores))] for _ in scores]
+            selected = [
+                item
+                for _ in series_scores
+                for item in series_scores[rng.randrange(len(series_scores))]
+            ]
             sampled_model_n = sum(int(item["model_n"]) for item in selected)
             sampled_base_n = sum(int(item["base_n"]) for item in selected)
             if not sampled_model_n or not sampled_base_n:
@@ -222,8 +257,16 @@ def _mae_summary(scores: list[dict[str, Any]]) -> dict[str, Any]:
     samples: list[float] = []
     if scores and difference is not None:
         rng = random.Random(7)
+        clusters: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
+        for index, item in enumerate(scores):
+            clusters[str(item.get("series_id", f"unit-{index}"))].append(item)
+        series_scores = list(clusters.values())
         for _ in range(1_000):
-            selected = [scores[rng.randrange(len(scores))] for _ in scores]
+            selected = [
+                item
+                for _ in series_scores
+                for item in series_scores[rng.randrange(len(series_scores))]
+            ]
             sampled_model_n = sum(int(item["model_n"]) for item in selected)
             sampled_base_n = sum(int(item["base_n"]) for item in selected)
             if not sampled_model_n or not sampled_base_n:
@@ -253,7 +296,16 @@ def _unit_counts(unit: _Unit, model_k: int, model_n: int, base_k: int, base_n: i
         "model_n": model_n,
         "base_k": base_k,
         "base_n": base_n,
+        "series_id": unit.test_game[0],
     }
+
+
+def _public_unit_scores(scores: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Remove internal cluster identifiers from aggregate unit results."""
+    return [
+        {key: value for key, value in score.items() if key != "series_id"}
+        for score in scores
+    ]
 
 
 def _alive(round_data: dict[str, Any], player_id: str, offset: int) -> bool:
@@ -300,7 +352,7 @@ def _site_counts(
         for player_id, player in players.items():
             if (
                 not isinstance(player, dict)
-                or player.get("team_name") != team
+                or team_identity(player) != team
                 or player.get("side") != "defender"
                 or not _alive(round_data, str(player_id), offset)
             ):
@@ -361,7 +413,7 @@ def thin_site(
                 model_n += 1
                 base_n += 1
         scores.append(_unit_counts(unit, model_k, model_n, base_k, base_n))
-    return {**_pooled_rate_summary(scores), "by_unit": scores}
+    return {**_pooled_rate_summary(scores), "by_unit": _public_unit_scores(scores)}
 
 
 def _plant_site(plant: Any, sites: list[dict[str, Any]]) -> str | None:
@@ -434,7 +486,7 @@ def _first_duel(
         killer, victim = players.get(killer_id), players.get(victim_id)
         if not isinstance(killer, dict) or not isinstance(victim, dict):
             continue
-        killer_team, victim_team = killer.get("team_name"), victim.get("team_name")
+        killer_team, victim_team = team_identity(killer), team_identity(victim)
         if killer_team == victim_team or team not in {killer_team, victim_team}:
             continue
         team_id = killer_id if killer_team == team else victim_id
@@ -510,7 +562,7 @@ def _spot_candidate(
         model_k = sum(spot in model_prediction for spot in common_spots)
         base_k = sum(spot in base_prediction for spot in common_spots)
         scores.append(_unit_counts(unit, model_k, len(common_spots), base_k, len(common_spots)))
-    return {**_pooled_rate_summary(scores), "by_unit": scores}
+    return {**_pooled_rate_summary(scores), "by_unit": _public_unit_scores(scores)}
 
 
 def first_duel_spot(
@@ -597,7 +649,7 @@ def _utility_spots(
             player = players.get(player_id)
             if (
                 not isinstance(player, dict)
-                or player.get("team_name") != team
+                or team_identity(player) != team
                 or player.get("side") != "defender"
             ):
                 continue
@@ -657,7 +709,7 @@ def utility_spot(
                 model_n += 1
                 base_n += 1
         scores.append(_unit_counts(unit, model_k, model_n, base_k, base_n))
-    return {**_pooled_rate_summary(scores), "by_unit": scores}
+    return {**_pooled_rate_summary(scores), "by_unit": _public_unit_scores(scores)}
 
 
 def _buy_class(round_data: dict[str, Any], team: str) -> str | None:
@@ -741,7 +793,7 @@ def next_buy(rounds: list[dict[str, Any]], *, _units: list[_Unit] | None = None)
             model_n += 1
             base_n += 1
         scores.append(_unit_counts(unit, model_k, model_n, base_k, base_n))
-    return {**_pooled_rate_summary(scores), "by_unit": scores}
+    return {**_pooled_rate_summary(scores), "by_unit": _public_unit_scores(scores)}
 
 
 def _retake_delay(round_data: dict[str, Any], team: str) -> float | None:
@@ -774,7 +826,7 @@ def _retake_delay(round_data: dict[str, Any], team: str) -> float | None:
             coordinates = kill.get(coordinate_key)
             if (
                 isinstance(player, dict)
-                and player.get("team_name") == team
+                and team_identity(player) == team
                 and player.get("side") == "defender"
                 and isinstance(coordinates, (list, tuple))
                 and len(coordinates) >= 2
@@ -805,7 +857,7 @@ def retake_timing(rounds: list[dict[str, Any]], *, _units: list[_Unit] | None = 
             and (delay := _retake_delay(row, team)) is not None
         ]
         if not league_delays:
-            scores.append({"team": unit.team, "map": unit.map_name, "model_sum": 0.0, "model_n": 0, "base_sum": 0.0, "base_n": 0})
+            scores.append({"team": unit.team, "map": unit.map_name, "model_sum": 0.0, "model_n": 0, "base_sum": 0.0, "base_n": 0, "series_id": unit.test_game[0]})
             continue
         base_prediction = float(median(league_delays))
         model_prediction = float(median(train_delays)) if len(train_delays) >= 5 else base_prediction
@@ -823,9 +875,10 @@ def retake_timing(rounds: list[dict[str, Any]], *, _units: list[_Unit] | None = 
                 "model_n": len(test_delays),
                 "base_sum": sum(abs(base_prediction - delay) for delay in test_delays),
                 "base_n": len(test_delays),
+                "series_id": unit.test_game[0],
             }
         )
-    return {**_mae_summary(scores), "by_unit": scores}
+    return {**_mae_summary(scores), "by_unit": _public_unit_scores(scores)}
 
 
 def _situation_records(round_data: dict[str, Any], team: str) -> dict[str, bool]:
@@ -902,7 +955,7 @@ def weak_situation(rounds: list[dict[str, Any]], *, _units: list[_Unit] | None =
     summary["negative_gap_k"] = negative_k
     summary["negative_gap_n"] = negative_n
     summary["negative_gap_share"] = negative_k / negative_n if negative_n else None
-    summary["by_unit"] = scores
+    summary["by_unit"] = _public_unit_scores(scores)
     return summary
 
 

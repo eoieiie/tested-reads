@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pipeline.holdout import evaluate
+from pipeline.holdout import _cluster_bootstrap_intervals, evaluate
 
 
 _ZONES = {
@@ -156,7 +156,7 @@ def test_evaluate_skips_dead_sample_and_games_without_training_history() -> None
     assert result["test_rounds"] == 15
 
 
-def test_evaluate_excludes_every_teams_latest_game_from_league_baselines() -> None:
+def test_evaluate_uses_per_team_league_baseline_and_excludes_heldout_games() -> None:
     rounds = _fixture()
     rounds.extend(
         _round("Bravo", "b3", "jett", (50, 0), "bravo-latest", 1, index, 300 + index)
@@ -165,9 +165,58 @@ def test_evaluate_excludes_every_teams_latest_game_from_league_baselines() -> No
 
     result = evaluate(rounds, _ZONES, boot=20)
 
-    assert result["baseline_map"] == 5 / 36
+    assert result["baseline_map"] == 26 / 36
     assert result["by_card"][("Alpha", "testmap", "p1", "jett")]["league_zones"] == {"B": 10}
     assert result["baseline_agent"] == 26 / 36
+
+
+def test_future_series_does_not_change_holdout_league_reference() -> None:
+    rounds = _fixture()
+    for row in rounds:
+        player = next(iter(row["players"].values()))
+        team = player["team_name"]
+        game = row["game_id"]
+        if team == "Alpha":
+            row["series_id"] = "alpha-early" if game == "early" else "alpha-test"
+            row["scheduled_start"] = "2026-01-01" if game == "early" else "2026-01-03"
+        else:
+            row["series_id"] = "bravo-old"
+            row["scheduled_start"] = "2026-01-02"
+    before = evaluate(rounds, _ZONES, boot=20)["by_card"][("Alpha", "testmap", "p1", "jett")]
+    for game, start, offset in (("future-early", 300, 0), ("future-latest", 400, 10)):
+        rounds.extend(
+            {
+                **_round("Bravo", "b3", "jett", (50, 0), game, 2, index + offset, start + index),
+                "series_id": "bravo-future",
+                "scheduled_start": "2026-01-04",
+            }
+            for index in range(1, 11)
+        )
+    after = evaluate(rounds, _ZONES, boot=20)["by_card"][("Alpha", "testmap", "p1", "jett")]
+
+    assert after["league_zones"] == before["league_zones"] == {"B": 10}
+    assert after["league_share"] == before["league_share"]
+
+
+def test_strong_holdout_cluster_bootstrap_is_reproducible_and_wider_than_unit_bootstrap() -> None:
+    clustered = {
+        "dominant": {"card_hits": 10, "card_n": 10, "agent_hits": 0, "agent_n": 10},
+        "small": {"card_hits": 0, "card_n": 1, "agent_hits": 1, "agent_n": 1},
+    }
+    unit_scores = {
+        str(index): {
+            "card_hits": int(index < 10),
+            "card_n": 1,
+            "agent_hits": int(index == 10),
+            "agent_n": 1,
+        }
+        for index in range(11)
+    }
+
+    clustered_interval = _cluster_bootstrap_intervals(clustered, boot=1_000, seed=7)
+    assert clustered_interval == _cluster_bootstrap_intervals(clustered, boot=1_000, seed=7)
+    unit_interval = _cluster_bootstrap_intervals(unit_scores, boot=1_000, seed=7)
+    assert clustered_interval["diff_hi"] - clustered_interval["diff_lo"] > unit_interval["diff_hi"] - unit_interval["diff_lo"]
 
 
 def test_evaluate_supports_t30_holdout_cards_and_rejects_other_windows() -> None:

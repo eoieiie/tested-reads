@@ -1,9 +1,11 @@
-import type { MapData } from "./data";
+import type { MapData, MapLayer } from "./data";
 
 export interface MapHighlight {
   feature?: string;
   text?: string;
   zone?: string;
+  site?: string;
+  layer?: MapLayer | null;
 }
 
 export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight): void {
@@ -32,12 +34,32 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     context.fillRect(x * cellSizeX, y * cellSizeY, Math.max(1, cellSizeX), Math.max(1, cellSizeY));
   }
 
+  if (selected?.layer) {
+    const layer = selected.layer;
+    const layerCellX = width / Math.max(1, layer.grid);
+    const layerCellY = height / Math.max(1, layer.grid);
+    const maxLayerCount = Math.max(1, ...layer.cells.map((cell) => cell[2]));
+    for (const [x, y, count] of layer.cells) {
+      const opacity = 0.18 + (count / maxLayerCount) * 0.48;
+      context.fillStyle = `rgba(196, 72, 81, ${opacity})`;
+      context.fillRect(x * layerCellX, y * layerCellY, Math.max(1, layerCellX), Math.max(1, layerCellY));
+    }
+    if (layer.spot) {
+      context.beginPath();
+      context.arc(layer.spot.u * width, layer.spot.v * height, 7, 0, Math.PI * 2);
+      context.strokeStyle = "#8d2730";
+      context.lineWidth = 2;
+      context.stroke();
+    }
+  }
+
   const targetText = `${selected?.text ?? ""} ${selected?.zone ?? ""}`.toLowerCase();
   const selectedSiteLetters = new Set<string>();
   const siteMatch = targetText.match(/\bsite\s+([abc])\b/i);
   if (siteMatch) {
     selectedSiteLetters.add(siteMatch[1].toUpperCase());
   }
+  if (selected?.site) selectedSiteLetters.add(selected.site.toUpperCase());
   for (const letter of ["A", "B", "C"]) {
     if (selected?.zone?.toUpperCase().includes(letter)) {
       selectedSiteLetters.add(letter);

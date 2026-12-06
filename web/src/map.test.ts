@@ -28,10 +28,20 @@ describe("map canvas", () => {
       callouts: [{ name: "A Main", u: 0.25, v: 0.35 }],
     };
 
-    drawMap(canvas, data, { feature: "a", text: "Thin site at 0:40: Site A" });
+    drawMap(canvas, data, {
+      feature: "a40",
+      text: "Thin site at 0:40: Site A",
+      site: "A",
+      layer: {
+        grid: 64,
+        cells: [[1, 2, 2]],
+        spot: { u: 0.25, v: 0.35, name: "A Main" },
+        site: "A",
+      },
+    });
 
-    expect(context.fillRect).toHaveBeenCalledTimes(2);
+    expect(context.fillRect).toHaveBeenCalledTimes(3);
     expect(context.fillText).toHaveBeenCalledWith("A", 64, 60);
-    expect(context.stroke).toHaveBeenCalledOnce();
+    expect(context.stroke).toHaveBeenCalledTimes(2);
   });
 });

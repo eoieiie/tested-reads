@@ -231,3 +231,38 @@ def test_operator_preset_counts_zones_and_first_engagement() -> None:
     assert preset["t15"]["zones"] == {"A": 1}
     assert preset["t30"]["zones"] == {"A": 1}
     assert preset["engagements"] == {"spots": {"B Site": 1}, "median_time": 12.0}
+
+
+def test_operator_preset_reports_holder_shares_windows_forward_and_changes() -> None:
+    rounds = []
+    for number, holder_id in ((1, "p1"), (2, "p1"), (3, "p2")):
+        players = {
+            "p1": {"name": "Player One", "team_id": "Alpha", "side": "defender", "agent": "jett", "has_operator": holder_id == "p1", "spawn": [0, 0]},
+            "p2": {"name": "Player Two", "team_id": "Alpha", "side": "defender", "agent": "omen", "has_operator": holder_id == "p2", "spawn": [0, 0]},
+            "enemy": {"name": "Opponent", "team_id": "Bravo", "side": "attacker", "agent": "jett", "has_operator": False, "spawn": [10_000, 0]},
+        }
+        row = _round(
+            players=players,
+            number=number,
+            positions={"p1": (2_500, 0), "p2": (2_500, 0)},
+        )
+        row["samples"]["t10"] = {"p1": [2_500, 0], "p2": [2_500, 0]}
+        row["series_id"] = "series-one"
+        row["game_id"] = "game-one"
+        rounds.append(row)
+
+    preset = operator_preset(rounds, _ZONES)[("Alpha", "testmap")]
+
+    assert preset["defence_rounds"] == {"operator_k": 3, "operator_n": 3}
+    assert preset["holders"] == [
+        {"player": "Player One", "agent": "jett", "rounds": 2, "share": 2 / 3},
+        {"player": "Player Two", "agent": "omen", "rounds": 1, "share": 1 / 3},
+    ]
+    assert preset["position_windows"]["t10"]["top_spots"] == [{"name": "B Site", "k": 3, "n": 3}]
+    assert preset["forward"]["0_20"] == {"k": 6, "n": 6}
+    assert preset["forward"]["20_40"] == {"k": 3, "n": 3}
+    assert preset["holder_changes"] == {
+        "common": {"k": 1, "n": 3},
+        "previous_operator": {"k": 1, "n": 2},
+    }
+    assert preset["note"].startswith("Descriptive, not a prediction.")

@@ -17,6 +17,11 @@ export interface ValidationMetric {
   baseline_rate: number | null;
   difference_interval: [number | null, number | null];
   n: number;
+  passed?: boolean;
+}
+
+export interface ValidationFeature extends ValidationMetric {
+  base_n?: number;
 }
 
 export interface ValidationGroup {
@@ -24,6 +29,9 @@ export interface ValidationGroup {
   c?: ValidationMetric;
   f?: ValidationMetric;
   habits_strong?: ValidationMetric;
+  features?: Record<string, ValidationFeature>;
+  passed?: string[];
+  measured?: number;
   not_built?: string[];
 }
 
@@ -31,6 +39,7 @@ export interface IndexData {
   generated_at: string;
   groups: Record<GroupName, TeamEntry[]>;
   validation: Record<GroupName, ValidationGroup>;
+  method?: string[];
 }
 
 export interface WatchRound {
@@ -44,10 +53,19 @@ export interface WatchRound {
 
 export interface RecommendationItem {
   feature: string;
+  kind?: "attack_plan" | "utility" | "weak_spot" | "habit" | string;
   title: string;
   line: string;
+  detail?: string;
+  side?: "their_defence" | "their_attack";
+  headline?: string;
+  stat?: string;
+  plan?: string;
+  passes?: boolean;
   validated?: boolean;
   use_today: boolean;
+  matches_seen?: number;
+  matches_total?: number;
   k: number;
   n: number;
   rate: number;
@@ -56,6 +74,8 @@ export interface RecommendationItem {
   league_rate: number;
   score: number;
   watch: WatchRound[];
+  layer?: MapLayer | null;
+  site?: string;
   site_attack_stats?: {
     team_k: number;
     team_n: number;
@@ -64,6 +84,13 @@ export interface RecommendationItem {
     league_n: number;
     league_rate: number;
   };
+}
+
+export interface MapLayer {
+  grid: number;
+  cells: DensityCell[];
+  spot: { u: number; v: number; name: string } | null;
+  site: string | null;
 }
 
 export interface Habit {
@@ -77,6 +104,10 @@ export interface Habit {
   held_k: number;
   held_n: number;
   vs_league_pp: number;
+  map?: string;
+  team?: string;
+  league_k?: number;
+  league_n?: number;
 }
 
 export interface PlayerCard {
@@ -98,11 +129,27 @@ export interface TeamMapData {
   group: GroupName;
   def_rounds: number;
   today: RecommendationItem[];
+  attack_plan_summary?: string;
+  attack_plan_t20_note?: string;
+  utility_summary?: string;
+  weak_spots_summary?: string;
   attack_plan: RecommendationItem[];
   utility: RecommendationItem[];
   weak_spots: RecommendationItem[];
   habits: Habit[];
+  habit_items?: RecommendationItem[];
   players: PlayerCard[];
+  operator?: OperatorSummary;
+}
+
+export interface OperatorSummary {
+  defence_rounds: { operator_k: number; operator_n: number };
+  holders: { player: string; agent: string; rounds: number; share: number }[];
+  position_windows: Record<string, { n: number; top_spots: { name: string; k: number; n: number }[] }>;
+  forward: Record<string, { k: number; n: number }>;
+  holder_changes: Record<string, { k: number; n: number }>;
+  note: string;
+  layers?: Record<string, MapLayer>;
 }
 
 export type DensityCell = [number, number, number];

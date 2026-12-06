@@ -6,6 +6,7 @@ import json
 
 from pipeline.recommend import (
     _item,
+    _match_support,
     _rate,
     _recent_key,
     _score,
@@ -13,9 +14,12 @@ from pipeline.recommend import (
     _utility_casts,
     _watch_rows,
     attack_plan,
+    attack_plan_t20_note,
+    habit_item,
     today_top3,
     utility_to_clear,
     weak_spots,
+    wilson,
 )
 from pipeline.names import ability_name, agent_name, map_name, possessive_name
 
@@ -144,7 +148,7 @@ def test_watch_rows_are_recent_id_free_round_references() -> None:
     assert "coordinates" not in serialized.lower()
 
 
-def test_attack_plan_reports_both_windows_attack_stats_and_k_n_lines() -> None:
+def test_attack_plan_builds_validated_items_at_040_only() -> None:
     rounds = [
         _round(number=index + 1, defender="Alpha", attacker="Bravo", winner="attacker")
         for index in range(10)
@@ -160,24 +164,19 @@ def test_attack_plan_reports_both_windows_attack_stats_and_k_n_lines() -> None:
 
     items = attack_plan(rounds, _ZONES, "Alpha", "testmap")
 
-    assert {item["feature"] for item in items} == {"a"}
-    assert {item["title"] for item in items} == {
-        "Thin site at 0:20: B",
-        "Thin site at 0:40: B",
-    }
+    assert {item["feature"] for item in items} == {"a40"}
+    assert {item["title"] for item in items} == {"Thin site at 0:40: B"}
     assert all(item["k"] == 10 and item["n"] == 10 for item in items)
     assert all(item["score"] > 0 for item in items)
     assert all(f"{item['k']}/{item['n']}" in item["line"] for item in items)
-    assert {item["validated"] for item in items} == {False, True}
+    assert {item["validated"] for item in items} == {True}
     assert next(item for item in items if "0:40" in item["title"])["line"] == (
         "On Testmap defence, site B had the fewest defenders at 0:40 in 10/10 rounds "
         "(league 90%). Attackers who planted B against them won 10/10 (league 0%)."
     )
-    assert next(item for item in items if "0:20" in item["title"])["line"] == (
-        "On Testmap defence, site B had the fewest defenders at 0:20 in 10/10 rounds "
-        "(league 90%). Attackers who planted B against them won 10/10 (league 0%)."
-    )
-    assert next(item for item in items if "0:20" in item["title"])["validated"] is False
+    assert items[0]["headline"] == "Site B light at 0:40"
+    assert items[0]["plan"] == "On a late hit, site B has been their lighter site at 0:40."
+    assert "0:20" in attack_plan_t20_note(rounds, _ZONES, "Alpha", "testmap")
     assert all(item["site_attack_stats"]["team_n"] == 10 for item in items)
     assert all(item["watch"] and len(item["watch"]) <= 12 for item in items)
 
@@ -337,10 +336,10 @@ def test_weak_spot_situations_use_the_eight_supported_descriptions() -> None:
     ]
 
 
-def test_today_top3_attack_plan_requires_the_qualifying_most_frequent_site() -> None:
+def test_today_top3_requires_pass_and_feature_validation() -> None:
     items = [
-        {"feature": "a", "title": "Thin site at 0:40: B", "score": 5, "k": 9, "n": 10, "rate": 0.9, "league_rate": 0.7, "site_attack_stats": {"team_rate": 0.55, "league_rate": 0.5}, "validated": True},
-        {"feature": "a", "title": "Thin site at 0:40: A", "score": 4, "k": 8, "n": 10, "rate": 0.8, "league_rate": 0.5, "site_attack_stats": {"team_rate": 0.9, "league_rate": 0.5}, "validated": True},
+        {"kind": "attack_plan", "title": "Thin site at 0:40: B", "score": 5, "passes": True, "validated": True},
+        {"kind": "attack_plan", "title": "Thin site at 0:40: A", "score": 4, "passes": True, "validated": False},
     ]
 
     selected = today_top3(items)
@@ -349,57 +348,76 @@ def test_today_top3_attack_plan_requires_the_qualifying_most_frequent_site() -> 
     assert [item["use_today"] for item in items] == [True, False]
 
 
-def test_today_top3_attack_plan_requires_half_share_and_attack_win_edge() -> None:
+def test_today_top3_selects_a_passed_attack_plan() -> None:
     qualifying = {
-        "feature": "a",
+        "feature": "a40",
+        "kind": "attack_plan",
         "title": "Thin site at 0:40: A",
         "score": 5,
-        "k": 9,
-        "n": 10,
-        "rate": 0.9,
-        "site_attack_stats": {"team_rate": 0.55, "league_rate": 0.5},
+        "passes": True,
         "validated": True,
     }
     assert today_top3([qualifying]) == [qualifying]
 
     below_share = {
         **qualifying,
-        "k": 4,
-        "n": 9,
-        "rate": 4 / 9,
+        "passes": False,
     }
     assert today_top3([below_share]) == []
     assert below_share["use_today"] is False
 
-    no_attack_win_edge = {
+    invalid_feature = {
         **qualifying,
-        "site_attack_stats": {"team_rate": 0.49, "league_rate": 0.5},
+        "validated": False,
     }
-    assert today_top3([no_attack_win_edge]) == []
-    assert no_attack_win_edge["use_today"] is False
+    assert today_top3([invalid_feature]) == []
+    assert invalid_feature["use_today"] is False
 
 
-def test_today_top3_utility_requires_share_edge_and_five_hits() -> None:
+def test_today_top3_caps_two_of_a_kind_and_fills_with_passing_habits() -> None:
     items = [
-        {"feature": "c", "title": "Eligible utility", "score": 3, "k": 5, "n": 8, "rate": 0.625, "league_rate": 0.5, "validated": True},
-        {"feature": "c", "title": "Too few hits", "score": 4, "k": 4, "n": 8, "rate": 0.5, "league_rate": 0.4, "validated": True},
-        {"feature": "c", "title": "No share edge", "score": 5, "k": 6, "n": 8, "rate": 0.75, "league_rate": 0.75, "validated": True},
+        {"kind": "utility", "title": "Utility 1", "score": 8, "passes": True, "validated": True},
+        {"kind": "utility", "title": "Utility 2", "score": 7, "passes": True, "validated": True},
+        {"kind": "utility", "title": "Utility 3", "score": 6, "passes": True, "validated": True},
+        {"kind": "utility", "title": "Failed utility", "score": 9, "passes": False, "validated": True},
+        {"kind": "habit", "title": "Habit 1", "score": 5, "passes": True, "validated": False},
+        {"kind": "habit", "title": "Habit 2", "score": 4, "passes": True, "validated": False},
     ]
 
     selected = today_top3(items)
 
-    assert [item["title"] for item in selected] == ["Eligible utility"]
-    assert [item["use_today"] for item in items] == [True, False, False]
+    assert [item["title"] for item in selected] == ["Utility 1", "Utility 2", "Habit 1"]
+    assert [item["use_today"] for item in items] == [True, True, False, False, True, False]
 
 
-def test_today_top3_weak_spots_require_rate_edge_and_eight_rounds() -> None:
-    items = [
-        {"feature": "f", "title": "Eligible weak spot", "score": 3, "k": 3, "n": 8, "rate": 0.375, "league_rate": 0.5, "validated": True},
-        {"feature": "f", "title": "Too few rounds", "score": 4, "k": 1, "n": 7, "rate": 0.143, "league_rate": 0.5, "validated": True},
-        {"feature": "f", "title": "No rate edge", "score": 5, "k": 4, "n": 8, "rate": 0.5, "league_rate": 0.5, "validated": True},
-    ]
-
-    selected = today_top3(items)
-
-    assert [item["title"] for item in selected] == ["Eligible weak spot"]
-    assert [item["use_today"] for item in items] == [True, False, False]
+def test_wilson_match_support_and_habit_item_apply_card_evidence_rules() -> None:
+    lower, upper = wilson(0, 8)
+    assert lower == 0.0 and 0.30 < upper < 0.35
+    assert _match_support({"one": (3, 3), "two": (0, 3), "short": (1, 2)}, 0.5) == (1, 2)
+    rounds = []
+    for series_id in ("one", "two"):
+        for index in range(10):
+            row = _round(number=index + 1, defender="Alpha", attacker="Bravo")
+            row["series_id"] = series_id
+            row["samples"]["t15"] = row["samples"]["t20"]
+            rounds.append(row)
+    habit = habit_item(
+        {
+            "team": "Alpha",
+            "map": "testmap",
+            "player": "Alpha Player 0",
+            "agent": "killjoy",
+            "zone": "A",
+            "k": 18,
+            "n": 20,
+            "league_k": 0,
+            "league_n": 20,
+        },
+        rounds,
+        _ZONES,
+        validated=False,
+    )
+    assert habit["kind"] == "habit" and habit["passes"] is True
+    assert habit["validated"] is False
+    assert habit["matches_seen"] == habit["matches_total"] == 2
+    assert habit["plan"] == "Check A first for Alpha Player 0 around 0:15."

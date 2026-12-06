@@ -19,6 +19,7 @@ from pipeline.export import export_data
 from pipeline.extract import extract_casts, extract_series
 from pipeline.habits import rank_habits_by_team_map
 from pipeline.holdout import evaluate
+from pipeline.jobs.candidates_job import _validation_group
 from pipeline.metrics import operator_preset, player_cards
 from pipeline.zones import build_zones
 from tools.make_fake_series import make_fake_series, make_fake_supplement
@@ -100,6 +101,24 @@ def build_fake_export(output_directory: str | Path, seed: int = 17) -> dict[str,
             "vct": {"candidates": evaluate_all(group_rounds, zones, callouts)},
             "gc": {"candidates": {}},
         }
+        validation = {
+            group: _validation_group(candidates[group]["candidates"])
+            for group in ("vct", "gc")
+        }
+        validation["vct"]["habits_strong"] = {
+            "model_rate": holdout["strong"].get("card"),
+            "baseline_rate": holdout["strong"].get("agent"),
+            "difference_interval": [holdout["strong"].get("diff_lo"), holdout["strong"].get("diff_hi")],
+            "n": int(holdout["strong"].get("rounds", 0)),
+            "passed": holdout["strong"].get("diff_lo") is not None and holdout["strong"]["diff_lo"] > 0,
+        }
+        validation["gc"]["habits_strong"] = {
+            "model_rate": None,
+            "baseline_rate": None,
+            "difference_interval": [None, None],
+            "n": 0,
+            "passed": False,
+        }
         return export_data(
             rounds,
             zones,
@@ -110,6 +129,7 @@ def build_fake_export(output_directory: str | Path, seed: int = 17) -> dict[str,
             series_info,
             destination,
             generated_at="2026-01-01T00:00:00Z",
+            validation_data=validation,
         )
 
 

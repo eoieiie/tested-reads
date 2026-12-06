@@ -45,8 +45,10 @@ def rank_habits(
         league_n = sum(league_zones.values()) if isinstance(league_zones, dict) else 0
         if league_n:
             league_share = league_zones.get(zone, 0) / league_n
+            league_k = int(league_zones.get(zone, 0))
         else:
             league_share = float(held.get("league_share", 0.0))
+            league_k = 0
         item = {
             "player": card.get("name", ""),
             "team": card.get("team", key[0]),
@@ -60,6 +62,8 @@ def rank_habits(
             "held_k": test_hits,
             "held_n": test_n,
             "vs_league_pp": round(100 * (share - league_share), 1),
+            "league_k": league_k,
+            "league_n": league_n,
         }
         ranked.append((score, item))
     ranked.sort(

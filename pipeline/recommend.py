@@ -15,12 +15,44 @@ from pipeline.candidates import (
     site_attack_stats,
 )
 from pipeline.names import ability_name, agent_name, map_name as display_map, possessive_name
-from pipeline.zones import spot_of
+from pipeline.team_names import team_id as team_identity
+from pipeline.zones import spot_of, zone_of
 
 
 def _rate(k: int, n: int) -> float:
     """Return a rate or zero when no observations are available."""
     return k / n if n else 0.0
+
+
+def wilson(k: int, n: int) -> tuple[float, float]:
+    """Return the 95% Wilson score interval for a binomial proportion."""
+    if n <= 0:
+        return (0.0, 1.0)
+    z = 1.96
+    rate = k / n
+    denominator = 1 + z * z / n
+    centre = (rate + z * z / (2 * n)) / denominator
+    margin = z * math.sqrt(rate * (1 - rate) / n + z * z / (4 * n * n)) / denominator
+    return centre - margin, centre + margin
+
+
+def _match_support(
+    match_counts: dict[str, tuple[int, int]],
+    league_rate: float,
+    reverse: bool = False,
+    relevant_rounds: dict[str, int] | None = None,
+) -> tuple[int, int]:
+    """Count directional matches among those with at least three observations."""
+    relevant = [
+        (series_id, k, n)
+        for series_id, (k, n) in match_counts.items()
+        if (relevant_rounds or {}).get(series_id, n) >= 3
+    ]
+    seen = sum(
+        (_rate(k, n) < league_rate if reverse else _rate(k, n) > league_rate)
+        for _series_id, k, n in relevant
+    )
+    return seen, len(relevant)
 
 
 def _score(team_rate: float, league_rate: float, n: int, reverse: bool = False) -> float:
@@ -75,15 +107,34 @@ def _item(
     watch: list[dict[str, Any]],
     reverse: bool = False,
     validated: bool = True,
+    kind: str = "",
+    side: str = "their_defence",
+    headline: str | None = None,
+    plan: str = "",
+    matches_seen: int = 0,
+    matches_total: int = 0,
 ) -> dict[str, Any]:
     """Create the shared recommendation schema with its comparable z-score."""
     rate = _rate(k, n)
     league_rate = _rate(league_k, league_n)
+    interval = wilson(k, n)
+    direction = league_rate > interval[1] if reverse else league_rate < interval[0]
+    passes = n >= 8 and direction and matches_seen >= 2 and 3 * matches_seen >= 2 * matches_total
     return {
         "feature": feature,
+        "kind": kind,
         "title": title,
         "line": line,
+        "detail": line,
+        "headline": headline or title,
+        "side": side,
+        "stat": f"{k}/{n} · league {100 * league_rate:.0f}%",
+        "plan": plan,
         "validated": validated,
+        "passes": passes,
+        "matches_seen": matches_seen,
+        "matches_total": matches_total,
+        "wilson": [round(interval[0], 6), round(interval[1], 6)],
         "k": k,
         "n": n,
         "rate": round(rate, 6),
@@ -102,8 +153,9 @@ def attack_plan(
     M: str,
     *,
     series_info: dict[str, dict[str, Any]] | None = None,
+    validated: bool = True,
 ) -> list[dict[str, Any]]:
-    """Compare a team's thinnest defensive site at 0:40 and 0:20 to league."""
+    """Compare a team's thinnest defensive site at the validated 0:40 sample."""
     map_name = M.lower()
     zone_data = zones.get(map_name, {})
     sites = sorted(
@@ -123,16 +175,19 @@ def attack_plan(
 
     plant_stats = site_attack_stats(rounds, zones, T, M)
     recommendations: list[dict[str, Any]] = []
-    for label, seconds in (("t40", 40), ("t20", 20)):
+    for label, seconds in (("t40", 40),):
         team_counts: Counter[str] = Counter()
         league_counts: Counter[str] = Counter()
         team_rows: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
+        team_match_counts: defaultdict[str, Counter[str]] = defaultdict(Counter)
         for row, defender in observations["team"]:
             counts, valid_n = _site_counts([(row, defender)], zones, label)
             if valid_n and counts:
                 thinnest = min(counts, key=lambda site: (counts[site], site))
                 team_counts[thinnest] += 1
                 team_rows[thinnest].append(row)
+                team_match_counts[str(row.get("series_id", ""))][thinnest] += 1
+                team_match_counts[str(row.get("series_id", ""))]["n"] += 1
         for row, defender in observations["league"]:
             counts, valid_n = _site_counts([(row, defender)], zones, label)
             if valid_n and counts:
@@ -143,6 +198,13 @@ def attack_plan(
             if not k or not team_n:
                 continue
             league_k = league_counts[site]
+            match_counts = {
+                series_id: (counts_by_match[site], counts_by_match["n"])
+                for series_id, counts_by_match in team_match_counts.items()
+            }
+            matches_seen, matches_total = _match_support(
+                match_counts, _rate(league_k, league_n)
+            )
             stats = plant_stats.get(site, {})
             attack_k, attack_n = int(stats.get("team_k", 0)), int(stats.get("team_n", 0))
             league_attack_k = int(stats.get("league_k", 0))
@@ -154,7 +216,8 @@ def attack_plan(
                 f"(league {100 * _rate(league_attack_k, league_attack_n):.0f}%)."
             )
             item = _item(
-                feature="a",
+                feature="a40",
+                kind="attack_plan",
                 title=f"Thin site at 0:{seconds:02d}: {site}",
                 line=line,
                 k=k,
@@ -168,7 +231,11 @@ def attack_plan(
                     ],
                     series_info,
                 ),
-                validated=seconds == 40,
+                validated=validated,
+                headline=f"Site {site} light at 0:40",
+                plan=f"On a late hit, site {site} has been their lighter site at 0:40.",
+                matches_seen=matches_seen,
+                matches_total=matches_total,
             )
             item["site_attack_stats"] = {
                 "team_k": attack_k,
@@ -178,8 +245,34 @@ def attack_plan(
                 "league_n": league_attack_n,
                 "league_rate": round(_rate(league_attack_k, league_attack_n), 6),
             }
+            item["site"] = site
             recommendations.append(item)
     return recommendations
+
+
+def attack_plan_t20_note(
+    rounds: list[dict[str, Any]], zones: dict[str, dict[str, Any]], T: str, M: str
+) -> str:
+    """Return one descriptive 0:20 light-site line without making it an item."""
+    map_name = M.lower()
+    team_counts: Counter[str] = Counter()
+    league_counts: Counter[str] = Counter()
+    for row in rounds:
+        if str(row.get("map", "")).lower() != map_name:
+            continue
+        for defender in (team for team, side in _team_sides(row).items() if side == "defender"):
+            counts, valid_n = _site_counts([(row, defender)], zones, "t20")
+            if valid_n and counts:
+                target = team_counts if defender == T else league_counts
+                target[min(counts, key=lambda site: (counts[site], site))] += 1
+    team_n, league_n = sum(team_counts.values()), sum(league_counts.values())
+    if not team_n:
+        return ""
+    site = min(team_counts, key=lambda item: (-team_counts[item], item))
+    return (
+        f"Site {site} was their light site at 0:20 in {team_counts[site]}/{team_n} rounds; "
+        f"league {100 * _rate(league_counts[site], league_n):.0f}%."
+    )
 
 
 def _utility_casts(
@@ -221,7 +314,7 @@ def _utility_casts(
             result.append(
                 (
                     row,
-                    str(player.get("team_name", "")),
+                    team_identity(player) or "",
                     player_id,
                     str(player.get("name") or "Unknown player"),
                     str(player.get("agent") or "unknown").lower(),
@@ -240,6 +333,7 @@ def utility_to_clear(
     M: str,
     *,
     series_info: dict[str, dict[str, Any]] | None = None,
+    validated: bool = True,
 ) -> list[dict[str, Any]]:
     """Find each opponent defender's most common early A3 utility cast spot."""
     del zones
@@ -249,11 +343,21 @@ def utility_to_clear(
     team_counts: defaultdict[tuple[str, str, str, str, str], Counter[str]] = defaultdict(Counter)
     league_counts: defaultdict[tuple[str, str], Counter[str]] = defaultdict(Counter)
     team_cast_rows: defaultdict[tuple[str, str, str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    team_match_casts: defaultdict[tuple[str, str, str, str, str], defaultdict[str, Counter[str]]] = defaultdict(
+        lambda: defaultdict(Counter)
+    )
+    relevant_rounds: Counter[str] = Counter()
+    for row in map_rows:
+        if T in _team_sides(row):
+            relevant_rounds[str(row.get("series_id", ""))] += 1
     for row, team, player_id, name, agent, ability, spot in casts:
         if team == T:
             key = (player_id, name, agent, ability, team)
             team_counts[key][spot] += 1
             team_cast_rows[(*key, spot)].append(row)
+            series_id = str(row.get("series_id", ""))
+            team_match_casts[key][series_id]["n"] += 1
+            team_match_casts[key][series_id][spot] += 1
         else:
             league_counts[(agent, ability)][spot] += 1
 
@@ -262,10 +366,19 @@ def utility_to_clear(
         player_id, name, agent, ability, _team = key
         spot = min(counts, key=lambda item: (-counts[item], item))
         k, n = counts[spot], sum(counts.values())
-        if n < 6:
-            continue
         league = league_counts[(agent, ability)]
         league_n, league_k = sum(league.values()), league[spot]
+        match_counts = {
+            series_id: (counts_by_match[spot], counts_by_match["n"])
+            for series_id, counts_by_match in team_match_casts[key].items()
+        }
+        for series_id in relevant_rounds:
+            match_counts.setdefault(series_id, (0, 0))
+        matches_seen, matches_total = _match_support(
+            match_counts,
+            _rate(league_k, league_n),
+            relevant_rounds=dict(relevant_rounds),
+        )
         display_agent = agent_name(agent)
         display_ability = ability_name(ability)
         line = (
@@ -273,9 +386,9 @@ def utility_to_clear(
             f"in {k}/{n} defence rounds (league {display_agent} on {display_map(M)}: "
             f"{100 * _rate(league_k, league_n):.0f}%)."
         )
-        recommendations.append(
-            _item(
+        item = _item(
                 feature="c",
+                kind="utility",
                 title=f"Clear {possessive_name(name)} {display_ability} at {spot}",
                 line=line,
                 k=k,
@@ -289,8 +402,14 @@ def utility_to_clear(
                     ],
                     series_info,
                 ),
+                validated=validated,
+                headline=f"{spot} · {display_ability} by 0:20",
+                plan=f"Expect {display_ability} from {spot} before 0:20: clear it or avoid that fight early.",
+                matches_seen=matches_seen,
+                matches_total=matches_total,
             )
-        )
+        item.update({"player": name, "agent": agent, "ability": ability, "spot": spot})
+        recommendations.append(item)
     recommendations.sort(key=lambda item: (-item["score"], -item["n"], item["title"].casefold()))
     return recommendations
 
@@ -314,6 +433,7 @@ def weak_spots(
     M: str,
     *,
     series_info: dict[str, dict[str, Any]] | None = None,
+    validated: bool = True,
 ) -> list[dict[str, Any]]:
     """Find A3 opening and buy situations where the opponent trails league."""
     map_name = M.lower()
@@ -323,6 +443,9 @@ def weak_spots(
     team_counts: defaultdict[str, Counter[str]] = defaultdict(Counter)
     league_counts: defaultdict[str, Counter[str]] = defaultdict(Counter)
     team_rows: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
+    team_match_counts: defaultdict[str, defaultdict[str, Counter[str]]] = defaultdict(
+        lambda: defaultdict(Counter)
+    )
     for row in map_rounds:
         sides = _team_sides(row)
         if T in sides:
@@ -330,6 +453,9 @@ def weak_spots(
                 team_counts[situation]["n"] += 1
                 team_counts[situation]["k"] += int(won)
                 team_rows[situation].append(row)
+                series_id = str(row.get("series_id", ""))
+                team_match_counts[situation][series_id]["n"] += 1
+                team_match_counts[situation][series_id]["k"] += int(won)
         for team in sides:
             if team == T:
                 continue
@@ -343,9 +469,32 @@ def weak_spots(
         league = league_counts[situation]
         n, league_n = counts["n"], league["n"]
         k, league_k = counts["k"], league["k"]
-        if n < 8 or not league_n or _rate(k, n) >= _rate(league_k, league_n):
+        if not n or not league_n or _rate(k, n) >= _rate(league_k, league_n):
             continue
         title = _situation_title(situation).capitalize()
+        reverse = True
+        match_counts = {
+            series_id: (match["k"], match["n"])
+            for series_id, match in team_match_counts[situation].items()
+        }
+        matches_seen, matches_total = _match_support(
+            match_counts, _rate(league_k, league_n), reverse=reverse
+        )
+        side_name, condition, outcome = situation.split(":")
+        side = "their_attack" if side_name == "attacker" else "their_defence"
+        if condition == "opening":
+            if side_name == "attacker":
+                headline = "Attack after losing the first duel" if outcome == "lost" else "Attack after winning the first duel"
+                verb = "losing" if outcome == "lost" else "winning"
+                plan = f"Fight for the first duel on defence: they won {k}/{n} attack rounds after {verb} it."
+            else:
+                headline = "Defence after losing the first duel" if outcome == "lost" else "Defence after winning the first duel"
+                verb = "losing" if outcome == "lost" else "winning"
+                plan = f"Take the opening duel on attack: they won {k}/{n} defence rounds after {verb} it."
+        else:
+            own, opponent = outcome.split("_vs_")
+            headline = f"{side_name.capitalize()} in {own.replace('_', '/')} vs {opponent.replace('_', '/')} buys"
+            plan = f"Pressure their {side_name} in {own.replace('_', '/')} vs {opponent.replace('_', '/')} buys: they won {k}/{n} rounds."
         line = (
             f"{T} won {k}/{n} rounds {_situation_title(situation)} on {display_map(M)} "
             f"(league {100 * _rate(league_k, league_n):.0f}%)."
@@ -353,6 +502,7 @@ def weak_spots(
         recommendations.append(
             _item(
                 feature="f",
+                kind="weak_spot",
                 title=title,
                 line=line,
                 k=k,
@@ -364,72 +514,121 @@ def weak_spots(
                     series_info,
                 ),
                 reverse=True,
+                validated=validated,
+                side=side,
+                headline=headline,
+                plan=plan,
+                matches_seen=matches_seen,
+                matches_total=matches_total,
             )
         )
     recommendations.sort(key=lambda item: (-item["score"], -item["n"], item["title"].casefold()))
     return recommendations
 
 
+def habit_item(
+    habit: dict[str, Any],
+    rounds: list[dict[str, Any]],
+    zones: dict[str, dict[str, Any]],
+    *,
+    validated: bool = True,
+) -> dict[str, Any]:
+    """Build a Wilson-gated position habit card from aggregate card counts."""
+    player_name = str(habit.get("player", "Unknown player"))
+    zone = str(habit.get("zone", "Unknown zone"))
+    map_name = str(habit.get("map", "")).lower()
+    team = str(habit.get("team", ""))
+    agent = str(habit.get("agent", "unknown")).lower()
+    zone_data = zones.get(map_name, {})
+    match_counts: defaultdict[str, Counter[str]] = defaultdict(Counter)
+    for row in rounds:
+        if str(row.get("map", "")).lower() != map_name:
+            continue
+        series_id = str(row.get("series_id", ""))
+        players = row.get("players", {})
+        if not isinstance(players, dict):
+            continue
+        for player_id, player in players.items():
+            if (
+                not isinstance(player, dict)
+                or team_identity(player) != team
+                or str(player.get("name", "")) != player_name
+                or str(player.get("agent") or "unknown").lower() != agent
+            ):
+                continue
+            position = row.get("samples", {}).get("t15", {}).get(str(player_id))
+            if not isinstance(position, (list, tuple)) or len(position) < 2 or not zone_data.get("sites"):
+                continue
+            # The stored card's aggregate k/n is used for Wilson gating; match support
+            # is counted from this player's sampled positions in each series.
+            match_counts[series_id]["n"] += 1
+            if zone_of(position, zone_data["sites"]) == zone:
+                match_counts[series_id]["k"] += 1
+    support = {
+        series_id: (counts["k"], counts["n"])
+        for series_id, counts in match_counts.items()
+    }
+    league_k = int(habit.get("league_k", 0))
+    league_n = int(habit.get("league_n", 0))
+    matches_seen, matches_total = _match_support(support, _rate(league_k, league_n))
+    k, n = int(habit.get("k", 0)), int(habit.get("n", 0))
+    line = (
+        f"{player_name} ({agent_name(agent)}) held {zone} at 0:15 in {k}/{n} rounds "
+        f"(league {100 * _rate(league_k, league_n):.0f}%)."
+    )
+    item = _item(
+        feature="habit",
+        kind="habit",
+        title=f"{player_name} holds {zone} at 0:15",
+        line=line,
+        k=k,
+        n=n,
+        league_k=league_k,
+        league_n=league_n,
+        watch=[],
+        validated=validated,
+        side="their_defence",
+        headline=f"Holds {zone} at 0:15",
+        plan=f"Check {zone} first for {player_name} around 0:15.",
+        matches_seen=matches_seen,
+        matches_total=matches_total,
+    )
+    item.update({"player": player_name, "agent": agent, "zone": zone, "map": map_name})
+    return item
+
+
 def today_top3(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Select up to three items that offer a usable edge, with feature diversity."""
+    """Select passing validated items, then use habits to fill remaining slots."""
     for item in items:
         item["use_today"] = False
 
-    attack_leaders: dict[str, dict[str, Any]] = {}
-    for item in items:
-        if item.get("feature") != "a":
-            continue
-        title = str(item.get("title", ""))
-        window = title.rpartition(":")[0]
-        leader = attack_leaders.get(window)
-        if leader is None or (-int(item.get("k", 0)), title) < (
-            -int(leader.get("k", 0)),
-            str(leader.get("title", "")),
-        ):
-            attack_leaders[window] = item
-
-    eligible: list[dict[str, Any]] = []
-    for item in items:
-        feature = item.get("feature")
-        rate = float(item.get("rate", 0.0))
-        league_rate = float(item.get("league_rate", 0.0))
-        if item.get("validated") is not True:
-            continue
-        if feature == "a":
-            leader = attack_leaders.get(str(item.get("title", "")).rpartition(":")[0])
-            attack_stats = item.get("site_attack_stats")
-            attack_rate = float(attack_stats.get("team_rate", 0.0)) if isinstance(attack_stats, dict) else 0.0
-            league_attack_rate = float(attack_stats.get("league_rate", 0.0)) if isinstance(attack_stats, dict) else 0.0
-            if (
-                leader is not item
-                or int(item.get("n", 0)) < 8
-                or rate < 0.5
-                or attack_rate <= league_attack_rate
-            ):
-                continue
-        elif feature == "c":
-            if int(item.get("k", 0)) < 5 or rate <= league_rate:
-                continue
-        elif feature == "f":
-            if int(item.get("n", 0)) < 8 or rate >= league_rate:
-                continue
-        else:
-            continue
-        eligible.append(item)
-
-    ordered = sorted(
-        eligible,
-        key=lambda item: (-float(item.get("score", 0.0)), -int(item.get("n", 0)), str(item.get("title", ""))),
-    )
     result: list[dict[str, Any]] = []
-    feature_count: Counter[str] = Counter()
-    for item in ordered:
-        feature = str(item.get("feature", ""))
-        if feature_count[feature] >= 1:
-            continue
-        result.append(item)
-        item["use_today"] = True
-        feature_count[feature] += 1
-        if len(result) == 3:
-            break
+    kind_count: Counter[str] = Counter()
+    for kind_group in ("validated", "habit"):
+        candidates = [
+            item
+            for item in items
+            if (item.get("kind") == "habit") == (kind_group == "habit")
+        ]
+        ordered = sorted(
+            candidates,
+            key=lambda item: (
+                -float(item.get("score", 0.0)),
+                -int(item.get("n", 0)),
+                str(item.get("headline", item.get("title", ""))),
+            ),
+        )
+        for item in ordered:
+            kind = str(item.get("kind", ""))
+            if item.get("passes") is not True:
+                continue
+            if kind_group == "validated" and item.get("validated") is not True:
+                continue
+            if kind_count[kind] >= 2:
+                continue
+            result.append(item)
+            item["use_today"] = True
+            kind_count[kind] += 1
+            if len(result) == 3:
+                return result
     return result

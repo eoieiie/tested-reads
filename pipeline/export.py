@@ -12,8 +12,16 @@ from typing import Any
 from pipeline.callouts import to_minimap
 from pipeline.holdout import evaluate
 from pipeline.metrics import _position_at, player_cards
-from pipeline.recommend import attack_plan, today_top3, utility_to_clear, weak_spots
-from pipeline.zones import zone_of
+from pipeline.recommend import (
+    attack_plan,
+    attack_plan_t20_note,
+    habit_item,
+    today_top3,
+    utility_to_clear,
+    weak_spots,
+)
+from pipeline.team_names import display_team_names, team_id as team_identity
+from pipeline.zones import spot_of, zone_of
 
 _UUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
 _LONG_NUMBER = re.compile(r"(?<!\d)\d{6,}(?!\d)")
@@ -196,8 +204,8 @@ def _player_cards(
         for player_id, player in players.items():
             if not isinstance(player, dict) or player.get("side") != "defender":
                 continue
-            team, agent = player.get("team_name"), str(player.get("agent") or "unknown").lower()
-            if not isinstance(team, str) or not team:
+            team, agent = team_identity(player), str(player.get("agent") or "unknown").lower()
+            if team is None:
                 continue
             position = _position_at(row, str(player_id), window, int(window[1:]))
             if position is None:
@@ -233,30 +241,204 @@ def _player_cards(
     return results
 
 
+def _spot_marker(callout_data: dict[str, Any], spot_name: str | None) -> dict[str, Any] | None:
+    """Return the normalized center of one named callout spot."""
+    if not spot_name:
+        return None
+    callouts = callout_data.get("callouts", [])
+    if not isinstance(callouts, list):
+        return None
+    for callout in callouts:
+        if not isinstance(callout, dict):
+            continue
+        x, y = callout.get("x"), callout.get("y")
+        if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+            continue
+        if spot_of((x, y), callout_data) != spot_name:
+            continue
+        u, v = to_minimap(callout_data, x, y)
+        if 0 <= u <= 1 and 0 <= v <= 1:
+            return {"u": round(u, 6), "v": round(v, 6), "name": spot_name}
+    return None
+
+
+def _map_layer(
+    points: list[tuple[int | float, int | float]],
+    callout_data: dict[str, Any],
+    *,
+    spot_name: str | None = None,
+    site: str | None = None,
+) -> dict[str, Any]:
+    """Aggregate coordinates into the public 64-cell minimap layer schema."""
+    grid = 64
+    counts: Counter[tuple[int, int]] = Counter()
+    for x, y in points:
+        u, v = to_minimap(callout_data, x, y)
+        if not 0 <= u <= 1 or not 0 <= v <= 1:
+            continue
+        counts[(min(grid - 1, int(u * grid)), min(grid - 1, int(v * grid)))] += 1
+    return {
+        "grid": grid,
+        "cells": [[i, j, count] for (i, j), count in sorted(counts.items())],
+        "spot": _spot_marker(callout_data, spot_name),
+        "site": site if site in {"A", "B", "C"} else None,
+    }
+
+
+def _item_layer(
+    item: dict[str, Any],
+    rounds: list[dict[str, Any]],
+    zones: dict[str, dict[str, Any]],
+    callout_data: dict[str, Any],
+    team: str,
+    map_name: str,
+) -> dict[str, Any] | None:
+    """Build a team-map item's aggregate position layer from its source rounds."""
+    kind = item.get("kind")
+    if kind == "weak_spot":
+        return None
+    map_name = map_name.lower()
+    points: list[tuple[int | float, int | float]] = []
+    for row in rounds:
+        if str(row.get("map", "")).lower() != map_name:
+            continue
+        players = row.get("players", {})
+        if not isinstance(players, dict):
+            continue
+        if kind == "attack_plan":
+            positions: list[tuple[str, tuple[int | float, int | float]]] = []
+            for player_id, player in players.items():
+                if not isinstance(player, dict) or team_identity(player) != team or player.get("side") != "defender":
+                    continue
+                position = _position_at(row, str(player_id), "t40", 40)
+                if position is not None:
+                    positions.append((str(player_id), position))
+            if not positions:
+                continue
+            counts = Counter(zone_of(position, zones[map_name]["sites"]) for _player, position in positions)
+            light_site = min(counts, key=lambda value: (counts[value], value))
+            if light_site == item.get("site"):
+                points.extend(position for _player, position in positions)
+        elif kind == "utility":
+            casts = row.get("casts", [])
+            if not isinstance(casts, list):
+                continue
+            for cast in casts:
+                if (
+                    not isinstance(cast, dict)
+                    or cast.get("ability") != item.get("ability")
+                    or not isinstance(cast.get("t"), (int, float))
+                    or not 0 <= cast["t"] <= 20
+                ):
+                    continue
+                player = players.get(str(cast.get("player", "")))
+                x, y = cast.get("x"), cast.get("y")
+                if (
+                    isinstance(player, dict)
+                    and team_identity(player) == team
+                    and player.get("side") == "defender"
+                    and str(player.get("name") or "Unknown player") == item.get("player")
+                    and str(player.get("agent") or "unknown").lower() == item.get("agent")
+                    and isinstance(x, (int, float))
+                    and isinstance(y, (int, float))
+                ):
+                    points.append((x, y))
+        elif kind == "habit":
+            for player_id, player in players.items():
+                if (
+                    not isinstance(player, dict)
+                    or team_identity(player) != team
+                    or str(player.get("name") or "Unknown player") != item.get("player")
+                    or str(player.get("agent") or "unknown").lower() != item.get("agent")
+                ):
+                    continue
+                position = _position_at(row, str(player_id), "t15", 15)
+                if position is not None:
+                    points.append(position)
+    spot = item.get("spot") if kind == "utility" else None
+    site = item.get("site") if kind == "attack_plan" else None
+    return _map_layer(points, callout_data, spot_name=spot, site=site)
+
+
+def _operator_layers(
+    rounds: list[dict[str, Any]], team: str, map_name: str, callout_data: dict[str, Any]
+) -> dict[str, dict[str, Any]]:
+    """Aggregate Operator holder positions into early and late map layers."""
+    early: list[tuple[int | float, int | float]] = []
+    late: list[tuple[int | float, int | float]] = []
+    for row in rounds:
+        if str(row.get("map", "")).lower() != map_name.lower():
+            continue
+        players = row.get("players", {})
+        if not isinstance(players, dict):
+            continue
+        holders = sorted(
+            (
+                str(player_id)
+                for player_id, player in players.items()
+                if isinstance(player, dict)
+                and player.get("side") == "defender"
+                and player.get("has_operator")
+                and team_identity(player) == team
+            )
+        )
+        if not holders:
+            continue
+        player_id = holders[0]
+        for label, offset, target in (("t10", 10, early), ("t15", 15, early), ("t30", 30, late)):
+            position = _position_at(row, player_id, label, offset)
+            if position is not None:
+                target.append(position)
+    return {
+        "0_20": _map_layer(early, callout_data),
+        "20_40": _map_layer(late, callout_data),
+    }
+
+
 def _validation(
     metrics: dict[str, Any],
     candidates: dict[str, Any],
-) -> dict[str, dict[str, Any]]:
+) -> dict[str, Any]:
     """Collect only the validated features and the explicitly unbuilt baselines."""
     candidate_values = candidates.get("candidates", candidates)
-    result: dict[str, dict[str, Any]] = {}
-    for feature in ("a40", "c", "f"):
+    result: dict[str, Any] = {}
+    features: dict[str, dict[str, Any]] = {}
+    passed: list[str] = []
+    for feature in ("a20", "a40", "b", "bop", "c", "d", "e", "f"):
         values = candidate_values.get(feature, {})
-        result[feature] = {
-            "model_rate": values.get("model_rate"),
-            "baseline_rate": values.get("base_rate"),
+        measured = {
+            "model_rate": values.get("model_mae") if feature == "e" else values.get("model_rate"),
+            "baseline_rate": values.get("base_mae") if feature == "e" else values.get("base_rate"),
             "difference_interval": [values.get("diff_lo"), values.get("diff_hi")],
-            "n": int(values.get("model_n", 0)),
+            "n": int(values.get("n", 0) if feature == "e" else values.get("model_n", 0)),
         }
+        features[feature] = measured
+        lower, upper = measured["difference_interval"]
+        if lower is not None and upper is not None and (upper < 0 if feature in {"e", "f"} else lower > 0):
+            passed.append(feature)
+        if feature in {"a40", "c", "f"}:
+            result[feature] = measured
     strong = metrics.get("holdout", {}).get("strong", {})
     result["habits_strong"] = {
         "model_rate": strong.get("card"),
         "baseline_rate": strong.get("agent"),
         "difference_interval": [strong.get("diff_lo"), strong.get("diff_hi")],
         "n": int(strong.get("rounds", 0)),
+        "passed": strong.get("diff_lo") is not None and strong.get("diff_lo", 0) > 0,
     }
     result["not_built"] = ["first_duel_spot", "next_buy", "retake_timing"]
+    result["features"] = features
+    result["passed"] = passed
+    result["measured"] = 8
+    result["not_built_features"] = result["not_built"]
     return result
+
+
+def _recommendation_summary(team: str, items: list[dict[str, Any]]) -> str:
+    """Return the neutral team-map summary when no validated item passes."""
+    if not any(item.get("passes") is True and item.get("validated") is True for item in items):
+        return f"{team} look like the league here."
+    return ""
 
 
 def export_data(
@@ -269,6 +451,8 @@ def export_data(
     series_info: dict[str, dict[str, Any]],
     output_directory: str | Path,
     generated_at: str | None = None,
+    team_metadata_names: dict[str, str] | None = None,
+    validation_data: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, int | float]:
     """Build and validate all static web JSON exports from aggregate inputs."""
     grouped_rounds = {
@@ -283,18 +467,34 @@ def export_data(
                 if side == "defender":
                     team_maps[(group, team, map_name)].append(row)
 
-    team_names = sorted({(group, team) for group, team, _map in team_maps})
-    team_slugs = assign_slugs(team_names)
+    display_names = {
+        group: display_team_names(group_rounds, team_metadata_names or {})
+        for group, group_rounds in grouped_rounds.items()
+    }
+    slug_entries = [
+        (f"{group}:{team}", display_names[group].get(team, team))
+        for group, team, _map in team_maps
+    ]
+    team_slugs = assign_slugs(slug_entries)
     map_names = sorted({map_name for _group, _team, map_name in team_maps})
     map_slugs = assign_slugs([("map", name) for name in map_names])
     index_groups: dict[str, list[dict[str, Any]]] = {"vct": [], "gc": []}
     documents: dict[str, Any] = {}
+    use_today_counts: dict[str, Counter[int]] = {"vct": Counter(), "gc": Counter()}
     generated = generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
     for group in ("vct", "gc"):
         group_metrics = metrics.get(group, {})
         group_candidates = candidates.get(group, {})
         group_rounds = grouped_rounds[group]
+        group_validation = (validation_data or {}).get(group) or _validation(group_metrics, group_candidates)
+        passed_features = set(group_validation.get("passed", ()))
+        habits_strong_passed = bool(
+            group_validation.get("habits_strong", {}).get(
+                "passed", group_metrics.get("holdout", {}).get("strong", {}).get("diff_lo") is not None
+                and group_metrics.get("holdout", {}).get("strong", {}).get("diff_lo", 0) > 0
+            )
+        )
         holdouts = {
             window: evaluate(group_rounds, zones, window=window)
             for window in ("t15", "t30")
@@ -304,10 +504,21 @@ def export_data(
             key=lambda pair: (pair[0].casefold(), pair[1]),
         ):
             rows = team_maps[(group, team, map_name)]
-            slug = team_slugs[(group, team)]
+            team_display = display_names[group].get(team, team)
+            slug = team_slugs[(f"{group}:{team}", team_display)]
             def_rounds = len(rows)
             recommendation_rounds = [row for row in group_rounds if str(row.get("map", "")).lower() == map_name]
-            attacks = attack_plan(recommendation_rounds, zones, team, map_name, series_info=series_info)
+            callout_data = callouts.get(map_name)
+            if callout_data is None:
+                raise ExportError(f"missing callouts for map: {map_name}")
+            attacks = attack_plan(
+                recommendation_rounds,
+                zones,
+                team,
+                map_name,
+                series_info=series_info,
+                validated="a40" in passed_features,
+            )
             utility = utility_to_clear(
                 recommendation_rounds,
                 zones,
@@ -315,8 +526,17 @@ def export_data(
                 team,
                 map_name,
                 series_info=series_info,
+                validated="c" in passed_features,
             )
-            weak = weak_spots(recommendation_rounds, team, map_name, series_info=series_info)
+            weak = weak_spots(
+                recommendation_rounds,
+                team,
+                map_name,
+                series_info=series_info,
+                validated="f" in passed_features,
+            )
+            for item in attacks + utility + weak:
+                item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
             recommendations = attacks + utility + weak
             metric_record = group_metrics
             cards = _player_cards(recommendation_rounds, zones, holdouts["t15"], "t15", team)
@@ -324,34 +544,50 @@ def export_data(
             habits = [
                 item
                 for item in metric_record.get("habits", [])
-                if item.get("team") == team and str(item.get("map", "")).lower() == map_name
+                if item.get("team") in {team, team_display} and str(item.get("map", "")).lower() == map_name
             ]
+            habit_items = [
+                habit_item({**habit, "team": team}, recommendation_rounds, zones, validated=habits_strong_passed)
+                for habit in habits
+            ]
+            for item in habit_items:
+                item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
+            recommendations.extend(habit_items)
             operator = next(
                 (
                     item
                     for item in metric_record.get("operator_presets", [])
-                    if item.get("team") == team and str(item.get("map", "")).lower() == map_name
+                    if item.get("team") in {team, team_display} and str(item.get("map", "")).lower() == map_name
                 ),
                 {},
             )
-            slug_name = team_slugs[(group, team)]
+            if operator:
+                operator["layers"] = _operator_layers(recommendation_rounds, team, map_name, callout_data)
+            slug_name = slug
             map_slug = map_slugs[("map", map_name)]
+            today_items = today_top3(recommendations)
+            use_today_counts[group][len(today_items)] += 1
             documents[f"teams/{slug_name}/{map_slug}.json"] = {
-                "team": team,
+                "team": team_display,
                 "map": map_name,
                 "group": group,
                 "def_rounds": def_rounds,
-                "today": today_top3(recommendations),
+                "today": today_items,
+                "attack_plan_summary": _recommendation_summary(team_display, attacks),
+                "attack_plan_t20_note": attack_plan_t20_note(recommendation_rounds, zones, team, map_name),
+                "utility_summary": _recommendation_summary(team_display, utility),
+                "weak_spots_summary": _recommendation_summary(team_display, weak),
                 "attack_plan": attacks,
                 "utility": utility,
                 "weak_spots": weak,
                 "habits": habits,
+                "habit_items": habit_items,
                 "players": cards,
                 "operator": operator,
             }
-            team_entry = next((entry for entry in index_groups[group] if entry["team"] == team), None)
+            team_entry = next((entry for entry in index_groups[group] if entry["slug"] == slug), None)
             if team_entry is None:
-                team_entry = {"team": team, "slug": slug, "maps": []}
+                team_entry = {"team": team_display, "slug": slug, "maps": []}
                 index_groups[group].append(team_entry)
             team_entry["maps"].append({"map": map_name, "def_rounds": def_rounds})
 
@@ -362,10 +598,13 @@ def export_data(
     index = {
         "generated_at": generated,
         "groups": index_groups,
-        "validation": {
-            group: _validation(metrics.get(group, {}), candidates.get(group, {}))
-            for group in ("vct", "gc")
-        },
+        "validation": {group: (validation_data or {}).get(group) or _validation(metrics.get(group, {}), candidates.get(group, {})) for group in ("vct", "gc")},
+        "method": [
+            "Held-out latest match per team and map.",
+            "League baseline uses only earlier matches.",
+            "Intervals use a series-level cluster bootstrap.",
+            "A card passes when its Wilson interval excludes the league rate and the pattern appears in at least two matches.",
+        ],
     }
     documents["index.json"] = index
 
@@ -399,6 +638,11 @@ def export_data(
         "total_kb": round(total_size / 1024, 3),
         "teams": team_files,
         "maps": map_files,
+        **{
+            f"{group}_use_today_{count}": use_today_counts[group][count]
+            for group in ("vct", "gc")
+            for count in range(4)
+        },
     }
 
 
@@ -408,6 +652,8 @@ def _defending_teams(round_data: dict[str, Any]) -> dict[str, str]:
     result: dict[str, str] = {}
     if isinstance(players, dict):
         for player in players.values():
-            if isinstance(player, dict) and isinstance(player.get("team_name"), str):
-                result[player["team_name"]] = str(player.get("side", ""))
+            if isinstance(player, dict):
+                identifier = team_identity(player)
+                if identifier is not None:
+                    result[identifier] = str(player.get("side", ""))
     return result

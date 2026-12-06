@@ -6,6 +6,7 @@ import {
   type Habit,
   type IndexData,
   type MapData,
+  type OperatorSummary,
   type RecommendationItem,
   type TeamEntry,
   type TeamMapData,
@@ -38,6 +39,7 @@ if (mount) {
   let selectedHabit: Habit | null = null;
   let watchPanelOpen = false;
   let watchPanelLocation: "today" | "list" | "" = "";
+  let operatorLayerActive = false;
   let requestNumber = 0;
   let resizeObserver: ResizeObserver | null = null;
 
@@ -67,24 +69,33 @@ if (mount) {
 
   const validationTable = (group: ValidationGroup): string => {
     const labels: Record<string, string> = {
+      a20: "Attack plan (0:20, descriptive)",
       a40: "Attack plan (0:40)",
+      b: "First duel location",
+      bop: "Operator first spot",
       c: "Utility",
+      d: "Other candidate",
+      e: "Retake delay MAE",
       f: "Weak spots",
       habits_strong: "Opponent habits (Strong)",
     };
-    return `<table class="validation-table"><thead><tr><th>Group</th><th>Model</th><th>League</th><th>95% difference interval</th><th>n</th></tr></thead><tbody>${Object.entries(labels).map(([key, label]) => {
-      const metric = group[key as keyof ValidationGroup];
-      if (!metric || Array.isArray(metric)) return "";
+    const features = group.features ?? {};
+    return `<table class="validation-table"><thead><tr><th>Measurement</th><th>Model</th><th>League</th><th>95% difference interval</th><th>n</th><th>Status</th></tr></thead><tbody>${Object.entries(labels).map(([key, label]) => {
+      const metric = key === "habits_strong" ? group.habits_strong : features[key] ?? group[key as keyof ValidationGroup];
+      if (!metric || Array.isArray(metric) || typeof metric !== "object" || !("difference_interval" in metric)) return "";
       const interval = metric.difference_interval ?? [null, null];
-      return `<tr><td>${label}</td><td>${formatPercent(metric.model_rate, 1)}</td><td>${formatPercent(metric.baseline_rate, 1)}</td><td>[${formatPercent(interval[0], 1)}, ${formatPercent(interval[1], 1)}]</td><td>${metric.n}</td></tr>`;
+      const formatValue = (value: number | null): string => key === "e" && value !== null ? value.toFixed(2) : formatPercent(value, 1);
+      const passed = key === "habits_strong" ? group.habits_strong?.passed === true : (group.passed ?? []).includes(key);
+      return `<tr><td>${label}</td><td>${formatValue(metric.model_rate)}</td><td>${formatValue(metric.baseline_rate)}</td><td>[${formatValue(interval[0])}, ${formatValue(interval[1])}]</td><td>${metric.n}</td><td>${passed ? "Passed" : "Not passed"}</td></tr>`;
     }).join("")}</tbody></table>`;
   };
 
   const aboutDialog = (): string => `<dialog id="about-dialog" aria-labelledby="about-title">
     <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
-    <p class="dialog-intro">Held-out validation compares each model with the league baseline. Intervals show the 95% range for the difference; rates are shown as percentages.</p>
+    <p class="dialog-intro">Held-out validation compares each model with the league baseline. Rates are shown as percentages; retake delay is measured as mean absolute error.</p>
     ${index ? `<section><h3>VCT</h3>${validationTable(index.validation.vct)}</section><section><h3>Game Changers</h3>${validationTable(index.validation.gc)}</section>` : ""}
-    <p class="not-built">Not built because they did not beat the league baseline: first-duel spot, next buy, retake timing.</p>
+    ${index?.method?.length ? `<section><h3>Method</h3><ul>${index.method.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul></section>` : ""}
+    <p class="not-built">Not built: ${escapeHtml((index?.validation.vct.not_built ?? []).join(", ") || "none listed")}.</p>
     <p>Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. Raw data is not included in this repository or the app; it can be loaded from the GRID starter repository through STL_DATA_DIR.</p>
     <p>Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games.</p>
     <p>The MIT License in LICENSE covers this code only, not GRID data.</p>
@@ -97,27 +108,56 @@ if (mount) {
     return `<div class="rate-track" aria-label="${formatPercent(rate)} compared with league ${formatPercent(leagueRate)}"><span class="rate-fill" style="width:${width}%"></span><i class="league-marker" style="left:${league}%"></i></div>`;
   };
 
+  const operatorSection = (operator?: OperatorSummary): string => {
+    if (!operator) return "";
+    const defence = operator.defence_rounds;
+    const holders = operator.holders.map((holder) => `<li>${escapeHtml(holder.player)} (${escapeHtml(featureLabel(holder.agent))}) · ${holder.rounds} rounds · ${Math.round(holder.share * 100)}% of Operator rounds</li>`).join("");
+    const spots = ["t10", "t15", "t30"].map((window) => {
+      const entries = operator.position_windows[window]?.top_spots ?? [];
+      return `<li>${window}: ${entries.map((spot) => `${escapeHtml(spot.name)} ${spot.k}/${spot.n}`).join(", ") || "no samples"}</li>`;
+    }).join("");
+    const forward = Object.entries(operator.forward).map(([window, value]) => `<li>${window.replace("_", "–")} forward ${value.k}/${value.n}</li>`).join("");
+    const changes = Object.entries(operator.holder_changes).map(([kind, value]) => `<li>${kind.replaceAll("_", " ")} ${value.k}/${value.n}</li>`).join("");
+    const layerKey = state?.t === "0-20" ? "0_20" : "20_40";
+    return `<section class="operator-summary" aria-label="Operator setup summary">
+      <h3>Operator setups</h3>
+      <p>Operator holder in ${defence.operator_k}/${defence.operator_n} defence rounds.</p>
+      <ul>${holders || "<li>No Operator holders observed.</li>"}</ul>
+      <p>Holder positions</p><ul>${spots}</ul>
+      <p>Forward vs back</p><ul>${forward}</ul>
+      <p>Holder changes</p><ul>${changes}</ul>
+      <button class="text-button" data-action="operator-layer">${operatorLayerActive ? "Hide" : "Show"} ${layerKey.replace("_", "–")} Operator map layer</button>
+      <p class="method-note">${escapeHtml(operator.note)}</p>
+    </section>`;
+  };
+
   const todayCard = (item: RecommendationItem): string => {
     const itemKey = keyForItem(item);
     const selected = state?.item === itemKey ? " selected" : "";
     return `<article class="today-card${selected}">
       <span class="feature-tag">${escapeHtml(featureLabel(item.feature))}</span>
-      <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(item.line)}</button>
-      <div class="today-metric"><strong>${formatKn(item.k, item.n)}</strong><span>League ${formatPercent(item.league_rate)}</span></div>
+      <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(item.headline ?? item.title)}</button>
+      <div class="today-metric"><strong>${escapeHtml(item.stat ?? formatKn(item.k, item.n))}</strong><span>${escapeHtml(item.side === "their_attack" ? "Their attack" : "Their defence")}</span></div>
+      ${item.plan ? `<p class="recommendation-plan">${escapeHtml(item.plan)}</p>` : ""}
+      ${item.detail ? `<p class="recommendation-detail">${escapeHtml(item.detail)}</p>` : ""}
       ${rateBar(item.rate, item.league_rate)}
       <button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>
     </article>`;
   };
 
-  const recommendationList = (items: RecommendationItem[]): string => {
-    if (!items.length) return `<p class="empty-state">No validated observations for this selection.</p>`;
+  const recommendationList = (items: RecommendationItem[], summary = "", note = ""): string => {
+    if (!items.length) {
+      return `${note ? `<p class="conclusion descriptive-note">${escapeHtml(note)}</p>` : ""}${summary ? `<p class="conclusion">${escapeHtml(summary)}</p>` : ""}`;
+    }
     const first = items[0];
-    return `<p class="conclusion">${escapeHtml(first.line)}</p><div class="recommendation-list">${items.map((item) => {
+    return `${note ? `<p class="conclusion descriptive-note">${escapeHtml(note)}</p>` : ""}${summary ? `<p class="conclusion">${escapeHtml(summary)}</p>` : `<p class="conclusion">${escapeHtml(first.detail ?? first.line)}</p>`}<div class="recommendation-list">${items.map((item) => {
       const itemKey = keyForItem(item);
       const selected = state?.item === itemKey ? " selected" : "";
       return `<article class="recommendation-row${selected}">
-        <button class="line-button item-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(item.line)}</button>
-        <div class="row-stats"><strong>${formatKn(item.k, item.n)}</strong><span>League ${formatPercent(item.league_rate)}</span>${item.validated === false ? "<span class=\"secondary-label\">Secondary · not validated</span>" : ""}</div>
+        <button class="line-button item-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(item.headline ?? item.title)}</button>
+        <div class="row-stats"><strong>${escapeHtml(item.stat ?? formatKn(item.k, item.n))}</strong><span>${escapeHtml(item.side === "their_attack" ? "Their attack" : "Their defence")}</span>${item.validated === false ? "<span class=\"secondary-label\">Secondary · not validated</span>" : ""}</div>
+        ${item.plan ? `<p class="recommendation-plan">${escapeHtml(item.plan)}</p>` : ""}
+        <p class="recommendation-detail">${escapeHtml(item.detail ?? item.line)}</p>
         ${rateBar(item.rate, item.league_rate)}
         <button class="text-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>
         ${watchPanel(item, "list")}
@@ -184,9 +224,12 @@ if (mount) {
     if (!canvas || !mapData) return;
     let highlight: MapHighlight | undefined;
     if (selectedRecommendation) {
-      highlight = { feature: selectedRecommendation.feature, text: `${selectedRecommendation.title} ${selectedRecommendation.line}` };
+      highlight = { feature: selectedRecommendation.feature, text: `${selectedRecommendation.headline ?? selectedRecommendation.title} ${selectedRecommendation.line}`, site: selectedRecommendation.site, layer: selectedRecommendation.layer };
     } else if (selectedHabit) {
       highlight = { feature: "habit", zone: selectedHabit.zone, text: `${selectedHabit.player} ${selectedHabit.zone}` };
+    } else if (operatorLayerActive && teamData?.operator?.layers) {
+      const layerKey = state?.t === "0-20" ? "0_20" : "20_40";
+      highlight = { feature: "operator", text: "Operator holder positions", layer: teamData.operator.layers[layerKey] };
     }
     drawMap(canvas, mapData, highlight);
     resizeObserver = new ResizeObserver(() => drawMap(canvas, mapData!, highlight));
@@ -197,7 +240,7 @@ if (mount) {
     if (!mount || !index || !teamData || !mapData || !state) return;
     const team = visibleTeam();
     const maps = team?.maps ?? [];
-    const attackItems = teamData.attack_plan.filter((item) => item.title.includes(state?.t === "0-20" ? "0:20" : "0:40"));
+    const attackItems = state.t === "0-20" ? [] : teamData.attack_plan;
     const lists: Record<TabId, RecommendationItem[]> = {
       attack_plan: attackItems,
       utility: teamData.utility,
@@ -221,6 +264,7 @@ if (mount) {
       ...teamData.attack_plan,
       ...teamData.utility,
       ...teamData.weak_spots,
+      ...(teamData.habit_items ?? []),
     ].find((item) => keyForItem(item) === currentItemKey) ?? null;
     selectedHabit = teamData.habits.find((habit) => keyForHabit(habit) === currentItemKey) ?? null;
 
@@ -243,22 +287,25 @@ if (mount) {
     </header>
     ${state.notice ? `<p class="notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
     <main>
-      <section class="today-section" aria-labelledby="today-title">
+      ${today.length ? `<section class="today-section" aria-labelledby="today-title">
         <div class="section-heading"><div><p class="eyebrow">${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p><h1 id="today-title">Use today</h1></div><span class="sample-count">${teamData.def_rounds} defence rounds</span></div>
-        ${today.length
-    ? `<div class="today-grid">${today.map((item) => todayCard(item)).join("")}</div>`
-    : `<p class="empty-state today-empty-state">No edge with enough evidence on this map yet. See the tabs below.</p>`}
+        <div class="today-grid">${today.map((item) => todayCard(item)).join("")}</div>
         ${todayPanelItem ? watchPanel(todayPanelItem, "today") : ""}
-      </section>
+      </section>` : ""}
       <section class="workspace" aria-label="Opponent analysis">
         <div class="map-panel panel">
           <div class="panel-heading"><h2>${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h2><span>Defence tendencies</span></div>
           <canvas id="map-canvas" aria-label="Map density with sites and zones" role="img"></canvas>
-          <p class="map-caption">Aggregated player density · ${mapData.cells.length.toLocaleString("en-US")} occupied cells</p>
+          <p class="map-caption">${operatorLayerActive ? "Operator holder positions" : "Aggregated player density"} · ${mapData.cells.length.toLocaleString("en-US")} occupied cells</p>
+          ${operatorSection(teamData.operator)}
         </div>
         <section class="detail-panel panel" aria-label="Recommendation details">
           <nav class="tabs" aria-label="Analysis tabs">${tabs.map(([id, label]) => `<button class="tab-button${id === state?.tab ? " active" : ""}" data-action="tab" data-tab="${id}" aria-current="${id === state?.tab ? "page" : "false"}">${label}</button>`).join("")}</nav>
-          <div class="tab-content"><h2 class="visually-hidden">${activeTab}</h2>${isHabits ? habitSection(teamData) : recommendationList(mainList)}</div>
+          <div class="tab-content"><h2 class="visually-hidden">${activeTab}</h2>${isHabits ? habitSection(teamData) : recommendationList(
+            mainList,
+            state.tab === "attack_plan" ? teamData.attack_plan_summary ?? "" : state.tab === "utility" ? teamData.utility_summary ?? "" : teamData.weak_spots_summary ?? "",
+            state.tab === "attack_plan" && state.t === "0-20" ? teamData.attack_plan_t20_note ?? "" : "",
+          )}</div>
         </section>
       </section>
     </main>
@@ -283,7 +330,7 @@ if (mount) {
       teamData = nextTeam;
       mapData = nextMap;
       if (state.item) {
-        const allItems = [...nextTeam.today, ...nextTeam.attack_plan, ...nextTeam.utility, ...nextTeam.weak_spots];
+        const allItems = [...nextTeam.today, ...nextTeam.attack_plan, ...nextTeam.utility, ...nextTeam.weak_spots, ...(nextTeam.habit_items ?? [])];
         const validItem = allItems.some((item) => keyForItem(item) === state?.item)
           || nextTeam.habits.some((habit) => keyForHabit(habit) === state?.item);
         if (!validItem) {
@@ -390,6 +437,10 @@ if (mount) {
     } else if (action === "close-watch") {
       watchPanelOpen = false;
       watchPanelLocation = "";
+      render();
+    } else if (action === "operator-layer") {
+      operatorLayerActive = !operatorLayerActive;
+      state.item = "";
       render();
     }
   });

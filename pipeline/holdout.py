@@ -8,7 +8,45 @@ from collections import Counter, defaultdict
 from typing import Any
 
 from pipeline.metrics import ROLE, _position_at, _top_zone
+from pipeline.team_names import team_id as team_identity
 from pipeline.zones import zone_of
+
+
+def _cluster_bootstrap_intervals(
+    series_scores: dict[str, dict[str, int]], boot: int = 1_000, seed: int = 7
+) -> dict[str, float | None]:
+    """Return pooled card, agent, and difference percentile intervals by series."""
+    rng = random.Random(seed)
+    samples: dict[str, list[float]] = {"card": [], "agent": [], "diff": []}
+    clusters = list(series_scores.values())
+    for _ in range(boot):
+        selected = [clusters[rng.randrange(len(clusters))] for _ in clusters] if clusters else []
+        card_n = sum(item["card_n"] for item in selected)
+        agent_n = sum(item["agent_n"] for item in selected)
+        card = sum(item["card_hits"] for item in selected) / card_n if card_n else None
+        agent = sum(item["agent_hits"] for item in selected) / agent_n if agent_n else None
+        if card is not None:
+            samples["card"].append(card)
+        if agent is not None:
+            samples["agent"].append(agent)
+        if card is not None and agent is not None:
+            samples["diff"].append(card - agent)
+
+    def percentile(values: list[float], probability: float) -> float | None:
+        """Interpolate one percentile using the (n - 1) convention."""
+        if not values:
+            return None
+        ordered = sorted(values)
+        position = (len(ordered) - 1) * probability
+        lower = math.floor(position)
+        upper = min(lower + 1, len(ordered) - 1)
+        return ordered[lower] + (ordered[upper] - ordered[lower]) * (position - lower)
+
+    return {
+        f"{name}_{bound}": percentile(values, probability)
+        for name, values in samples.items()
+        for bound, probability in (("lo", 0.025), ("hi", 0.975))
+    }
 
 
 def evaluate(
@@ -18,7 +56,7 @@ def evaluate(
     boot: int = 1_000,
     window: str = "t15",
 ) -> dict[str, Any]:
-    """Evaluate latest-game predictions using player-resampled bootstrap intervals."""
+    """Evaluate latest-game predictions using series-cluster bootstrap intervals."""
     if boot < 1:
         raise ValueError("boot must be positive")
     if window not in {"t15", "t30"}:
@@ -27,24 +65,29 @@ def evaluate(
     team_games: defaultdict[tuple[str, str], dict[tuple[str, str], float]] = defaultdict(dict)
     team_rounds: defaultdict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     game_tokens: dict[int, tuple[str, str]] = {}
+    series_starts: dict[str, str] = {}
     for round_index, round_data in enumerate(rounds):
         game_key = (
             str(round_data.get("series_id", "")),
             str(round_data.get("game_id", round_data.get("game_index", ""))),
         )
         game_tokens[round_index] = game_key
+        scheduled_start = round_data.get("scheduled_start")
+        if isinstance(scheduled_start, str) and scheduled_start:
+            previous_start = series_starts.get(game_key[0])
+            if previous_start is None or scheduled_start < previous_start:
+                series_starts[game_key[0]] = scheduled_start
         map_name = str(round_data.get("map", "")).lower()
         players = round_data.get("players", {})
         if not isinstance(players, dict):
             continue
         for team_name in sorted(
             {
-                str(player.get("team_name"))
+                team_identity(player)
                 for player in players.values()
                 if isinstance(player, dict)
                 and player.get("side") == "defender"
-                and isinstance(player.get("team_name"), str)
-                and player.get("team_name")
+                and team_identity(player)
             }
         ):
             group_key = (team_name, map_name)
@@ -58,7 +101,10 @@ def evaluate(
     for group_key, games in team_games.items():
         if len(games) < 2:
             continue
-        test_game = max(games, key=lambda game: (games[game], game))
+        test_game = max(
+            games,
+            key=lambda game: (series_starts.get(game[0], ""), games[game], game),
+        )
         test_games[group_key] = test_game
         excluded_test_games.add((group_key[1], test_game))
 
@@ -72,6 +118,9 @@ def evaluate(
             )
             if own_test_game is not None and game_key == own_test_game:
                 continue
+            test_start = series_starts.get(own_test_game[0]) if own_test_game else None
+            if test_start is not None and series_starts.get(game_key[0], "") >= test_start:
+                continue
             map_name = str(round_data.get("map", "")).lower()
             zone_data = zones.get(map_name)
             if not isinstance(zone_data, dict) or not zone_data.get("sites"):
@@ -83,7 +132,7 @@ def evaluate(
                 if (
                     not isinstance(player, dict)
                     or player.get("side") != "defender"
-                    or player.get("team_name") != group_key[0]
+                    or team_identity(player) != group_key[0]
                 ):
                     continue
                 position = _position_at(round_data, str(player_id), window, offset)
@@ -93,34 +142,6 @@ def evaluate(
                 counts_train[(group_key[0], map_name, str(player_id), agent)][
                     zone_of(position, zone_data["sites"])
                 ] += 1
-
-    league_zones: defaultdict[tuple[str, str, str], Counter[str]] = defaultdict(Counter)
-    map_zones: defaultdict[str, Counter[str]] = defaultdict(Counter)
-    role_team_zones: defaultdict[tuple[str, str, str, str], Counter[str]] = defaultdict(Counter)
-    for round_index, round_data in enumerate(rounds):
-        map_name = str(round_data.get("map", "")).lower()
-        game_key = game_tokens[round_index]
-        if (map_name, game_key) in excluded_test_games:
-            continue
-        zone_data = zones.get(map_name)
-        players = round_data.get("players", {})
-        if not isinstance(zone_data, dict) or not zone_data.get("sites") or not isinstance(players, dict):
-            continue
-        for player_id, player in players.items():
-            if not isinstance(player, dict) or player.get("side") != "defender":
-                continue
-            team_name = player.get("team_name")
-            if not isinstance(team_name, str) or not team_name:
-                continue
-            position = _position_at(round_data, str(player_id), window, offset)
-            if position is None:
-                continue
-            zone = zone_of(position, zone_data["sites"])
-            agent = str(player.get("agent") or "unknown").lower()
-            role = ROLE.get(agent, "unknown")
-            map_zones[map_name][zone] += 1
-            role_team_zones[(map_name, role, team_name, "role")][zone] += 1
-            league_zones[(map_name, agent, team_name)][zone] += 1
 
     player_data: defaultdict[tuple[str, str, str, str], dict[str, Any]] = defaultdict(
         lambda: {
@@ -135,10 +156,66 @@ def evaluate(
             "role_hits": 0,
             "role_n": 0,
             "test_rounds": set(),
+            "series_scores": defaultdict(
+                lambda: {
+                    "card_hits": 0,
+                    "card_n": 0,
+                    "agent_hits": 0,
+                    "agent_n": 0,
+                    "map_hits": 0,
+                    "map_n": 0,
+                    "role_hits": 0,
+                    "role_n": 0,
+                }
+            ),
         }
     )
     test_round_ids: set[tuple[str, tuple[str, str], str]] = set()
     player_ids: set[tuple[str, str, str]] = set()
+    league_zones: dict[tuple[str, str], defaultdict[tuple[str, str, str], Counter[str]]] = {}
+    map_zones: dict[tuple[str, str], Counter[str]] = {}
+    role_team_zones: dict[tuple[str, str], defaultdict[tuple[str, str, str, str], Counter[str]]] = {}
+    for group_key, test_game in test_games.items():
+        target_start = series_starts.get(test_game[0])
+        group_league: defaultdict[tuple[str, str, str], Counter[str]] = defaultdict(Counter)
+        group_role: defaultdict[tuple[str, str, str, str], Counter[str]] = defaultdict(Counter)
+        group_map: Counter[str] = Counter()
+        for round_index, row in enumerate(rounds):
+            if str(row.get("map", "")).lower() != group_key[1]:
+                continue
+            row_game = game_tokens[round_index]
+            if target_start is not None:
+                if series_starts.get(row_game[0], "") >= target_start:
+                    continue
+            elif (group_key[1], row_game) in excluded_test_games:
+                continue
+            players = row.get("players", {})
+            zone_data = zones.get(group_key[1])
+            if not isinstance(zone_data, dict) or not zone_data.get("sites") or not isinstance(players, dict):
+                continue
+            for player_id, player in players.items():
+                if (
+                    not isinstance(player, dict)
+                    or player.get("side") != "defender"
+                    or team_identity(player) == group_key[0]
+                ):
+                    continue
+                position = _position_at(row, str(player_id), window, offset)
+                if position is None:
+                    continue
+                zone = zone_of(position, zone_data["sites"])
+                agent = str(player.get("agent") or "unknown").lower()
+                role = ROLE.get(agent, "unknown")
+                group_map[zone] += 1
+                player_team = team_identity(player)
+                if player_team is None:
+                    continue
+                group_role[(group_key[1], role, player_team, "role")][zone] += 1
+                group_league[(group_key[1], agent, player_team)][zone] += 1
+        league_zones[group_key] = group_league
+        role_team_zones[group_key] = group_role
+        map_zones[group_key] = group_map
+
     for group_key, test_game in test_games.items():
         team_name, map_name = group_key
         zone_data = zones.get(map_name)
@@ -153,6 +230,7 @@ def evaluate(
                 continue
             round_number = str(round_data.get("round_number", ""))
             test_round_ids.add((map_name, game_key, round_number))
+            series_id = game_key[0]
             players = round_data.get("players", {})
             if not isinstance(players, dict):
                 continue
@@ -160,7 +238,7 @@ def evaluate(
                 if (
                     not isinstance(player, dict)
                     or player.get("side") != "defender"
-                    or player.get("team_name") != team_name
+                    or team_identity(player) != team_name
                 ):
                     continue
                 position = _position_at(round_data, str(player_id), window, offset)
@@ -179,11 +257,11 @@ def evaluate(
                 train_share = train_counts[train_top] / train_n if train_top and train_n else 0.0
                 outsider_agent_counts: Counter[str] = Counter()
                 outsider_role_counts: Counter[str] = Counter()
-                for (base_map, base_agent, base_team), base_counts in league_zones.items():
+                for (base_map, base_agent, base_team), base_counts in league_zones[group_key].items():
                     if base_map == map_name and base_agent == agent and base_team != team_name:
                         outsider_agent_counts.update(base_counts)
                 current_role = ROLE.get(agent, "unknown")
-                for (base_map, base_role, base_team, _), base_counts in role_team_zones.items():
+                for (base_map, base_role, base_team, _), base_counts in role_team_zones[group_key].items():
                     if base_map == map_name and base_role == current_role and base_team != team_name:
                         outsider_role_counts.update(base_counts)
                 league_zone = _top_zone(dict(outsider_agent_counts))
@@ -193,21 +271,33 @@ def evaluate(
                     if actual_zone == card_zone:
                         card_data["card_hits"] += 1
                         card_data["test_hits"] += 1
+                    series_score = card_data["series_scores"][series_id]
+                    series_score["card_n"] += 1
+                    series_score["card_hits"] += actual_zone == card_zone
                 agent_zone = _top_zone(dict(outsider_agent_counts))
                 if agent_zone is not None:
                     card_data["agent_n"] += 1
                     if actual_zone == agent_zone:
                         card_data["agent_hits"] += 1
-                map_zone = _top_zone(dict(map_zones[map_name]))
+                    series_score = card_data["series_scores"][series_id]
+                    series_score["agent_n"] += 1
+                    series_score["agent_hits"] += actual_zone == agent_zone
+                map_zone = _top_zone(dict(map_zones[group_key]))
                 if map_zone is not None:
                     card_data["map_n"] += 1
                     if actual_zone == map_zone:
                         card_data["map_hits"] += 1
+                    series_score = card_data["series_scores"][series_id]
+                    series_score["map_n"] += 1
+                    series_score["map_hits"] += actual_zone == map_zone
                 role_zone = _top_zone(dict(outsider_role_counts))
                 if role_zone is not None:
                     card_data["role_n"] += 1
                     if actual_zone == role_zone:
                         card_data["role_hits"] += 1
+                    series_score = card_data["series_scores"][series_id]
+                    series_score["role_n"] += 1
+                    series_score["role_hits"] += actual_zone == role_zone
 
     by_card: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     for key, observations in player_data.items():
@@ -217,7 +307,7 @@ def evaluate(
         train_share = train_counts[train_top] / train_n if train_top is not None and train_n else 0.0
         team_name, map_name, _, agent = key
         outsider_zones: Counter[str] = Counter()
-        for (base_map, base_agent, base_team), base_counts in league_zones.items():
+        for (base_map, base_agent, base_team), base_counts in league_zones[(team_name, map_name)].items():
             if base_map == map_name and base_agent == agent and base_team != team_name:
                 outsider_zones.update(base_counts)
         league_n = sum(outsider_zones.values())
@@ -240,7 +330,7 @@ def evaluate(
     ]
 
     def summary(keys: list[tuple[str, str, str, str]]) -> dict[str, Any]:
-        """Pool scores and bootstrap player observations with replacement."""
+        """Pool scores and bootstrap all test observations by series."""
         player_units: defaultdict[tuple[str, str, str], dict[str, Any]] = defaultdict(
             lambda: {
                 "test_n": 0,
@@ -288,55 +378,29 @@ def evaluate(
             "baseline_role": role_hits / role_n if role_n else None,
         }
         rates["diff"] = rates["card"] - rates["agent"] if rates["card"] is not None and rates["agent"] is not None else None
-        rate_samples: dict[str, list[float]] = {"card": [], "agent": [], "diff": []}
-        if stats:
-            rng = random.Random(seed)
-            for _ in range(boot):
-                sampled = [stats[rng.randrange(len(stats))] for _ in stats]
-                sampled_card_n = sum(item["card_n"] for item in sampled)
-                sampled_agent_n = sum(item["agent_n"] for item in sampled)
-                sampled_card = (
-                    sum(item["card_hits"] for item in sampled) / sampled_card_n
-                    if sampled_card_n
-                    else None
-                )
-                sampled_agent = (
-                    sum(item["agent_hits"] for item in sampled) / sampled_agent_n
-                    if sampled_agent_n
-                    else None
-                )
-                if sampled_card is not None:
-                    rate_samples["card"].append(sampled_card)
-                if sampled_agent is not None:
-                    rate_samples["agent"].append(sampled_agent)
-                if sampled_card is not None and sampled_agent is not None:
-                    rate_samples["diff"].append(sampled_card - sampled_agent)
-
-        def interval(metric: str) -> tuple[float | None, float | None]:
-            values = sorted(rate_samples[metric])
-            point = rates[metric]
-            if not values or point is None:
-                return None, None
-            lower_index = (len(values) - 1) * 0.025
-            upper_index = (len(values) - 1) * 0.975
-            lower_floor, upper_floor = math.floor(lower_index), math.floor(upper_index)
-            lower = values[lower_floor] + (values[min(lower_floor + 1, len(values) - 1)] - values[lower_floor]) * (lower_index - lower_floor)
-            upper = values[upper_floor] + (values[min(upper_floor + 1, len(values) - 1)] - values[upper_floor]) * (upper_index - upper_floor)
-            return min(lower, point), max(upper, point)
-
-        card_interval = interval("card")
-        agent_interval = interval("agent")
-        diff_interval = interval("diff")
+        by_series: defaultdict[str, dict[str, int]] = defaultdict(
+            lambda: {
+                "card_hits": 0,
+                "card_n": 0,
+                "agent_hits": 0,
+                "agent_n": 0,
+            }
+        )
+        for key in keys:
+            for series_id, series_score in player_data[key]["series_scores"].items():
+                for field in ("card_hits", "card_n", "agent_hits", "agent_n"):
+                    by_series[series_id][field] += series_score[field]
+        intervals = _cluster_bootstrap_intervals(dict(by_series), boot, seed)
         return {
             "card": rates["card"],
             "agent": rates["agent"],
             "diff": rates["diff"],
-            "card_lo": card_interval[0],
-            "card_hi": card_interval[1],
-            "agent_lo": agent_interval[0],
-            "agent_hi": agent_interval[1],
-            "diff_lo": diff_interval[0],
-            "diff_hi": diff_interval[1],
+            "card_lo": intervals["card_lo"],
+            "card_hi": intervals["card_hi"],
+            "agent_lo": intervals["agent_lo"],
+            "agent_hi": intervals["agent_hi"],
+            "diff_lo": intervals["diff_lo"],
+            "diff_hi": intervals["diff_hi"],
             "rounds": len(set().union(*(item["test_rounds"] for item in stats))) if stats else 0,
             "players": len(stats),
             "baseline_map": rates["baseline_map"],

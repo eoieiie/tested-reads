@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from pipeline.metrics import _position_at
+from pipeline.team_names import team_id as team_identity
 from pipeline.zones import spot_of, zone_of
 
 
@@ -36,7 +37,7 @@ def rounds_to_watch(
         player = players.get(player_id) if isinstance(players, dict) else None
         if (
             not isinstance(player, dict)
-            or player.get("team_name") != team
+            or team_identity(player) != team
             or player.get("side") != "defender"
         ):
             continue

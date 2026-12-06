@@ -9,7 +9,19 @@ from pathlib import Path
 
 import pytest
 
-from pipeline.export import ExportError, assign_slugs, export_data, map_document, slugify, validate_files
+from pipeline.export import (
+    ExportError,
+    _item_layer,
+    _map_layer,
+    _operator_layers,
+    _recommendation_summary,
+    _spot_marker,
+    assign_slugs,
+    export_data,
+    map_document,
+    slugify,
+    validate_files,
+)
 
 _ROOT = Path(__file__).resolve().parents[1]
 _ZONES = {
@@ -148,6 +160,65 @@ def test_export_safety_enforces_per_file_and_total_size_limits() -> None:
         validate_files({f"part-{index}.json": b"x" * (300 * 1024) for index in range(70)})
 
 
+def test_map_layers_bin_minimap_points_and_attach_optional_markers() -> None:
+    layer = _map_layer([(100, 100), (10_000, 10_000)], _CALLOUTS["testmap"], spot_name="A Main", site="A")
+
+    assert layer == {
+        "grid": 64,
+        "cells": [[0, 0, 1], [63, 63, 1]],
+        "spot": {"u": 0.0, "v": 0.0, "name": "A Main"},
+        "site": "A",
+    }
+    assert _spot_marker(_CALLOUTS["testmap"], "missing") is None
+
+
+def test_item_and_operator_layers_use_the_requested_source_samples() -> None:
+    player = {"name": "Alpha Player", "team_id": "alpha", "team_name": "Old Alpha", "side": "defender", "agent": "jett", "has_operator": True}
+    row = {
+        "map": "testmap",
+        "players": {"p1": player},
+        "samples": {"t10": {"p1": [100, 100]}, "t15": {"p1": [100, 100]}, "t30": {"p1": [10_000, 10_000]}, "t40": {"p1": [100, 100]}},
+        "casts": [
+            {"player": "p1", "ability": "turret", "t": 20, "x": 100, "y": 100},
+            {"player": "p1", "ability": "turret", "t": 21, "x": 10_000, "y": 10_000},
+        ],
+        "deaths": {},
+    }
+    rounds = [row]
+    utility = _item_layer(
+        {"kind": "utility", "player": "Alpha Player", "agent": "jett", "ability": "turret", "spot": "A Main"},
+        rounds,
+        _ZONES,
+        _CALLOUTS["testmap"],
+        "alpha",
+        "testmap",
+    )
+    attack = _item_layer(
+        {"kind": "attack_plan", "site": "A"}, rounds, _ZONES, _CALLOUTS["testmap"], "alpha", "testmap"
+    )
+    habit = _item_layer(
+        {"kind": "habit", "player": "Alpha Player", "agent": "jett", "zone": "A"},
+        rounds,
+        _ZONES,
+        _CALLOUTS["testmap"],
+        "alpha",
+        "testmap",
+    )
+    operator = _operator_layers(rounds, "alpha", "testmap", _CALLOUTS["testmap"])
+
+    assert utility is not None and utility["cells"] == [[0, 0, 1]]
+    assert attack is not None and attack["site"] == "A" and attack["cells"] == [[0, 0, 1]]
+    assert habit is not None and habit["cells"] == [[0, 0, 1]]
+    assert operator["0_20"]["cells"] == [[0, 0, 2]]
+    assert operator["20_40"]["cells"] == [[63, 63, 1]]
+    assert _item_layer({"kind": "weak_spot"}, rounds, _ZONES, _CALLOUTS["testmap"], "alpha", "testmap") is None
+
+
+def test_neutral_recommendation_summary_appears_only_without_a_validated_pass() -> None:
+    assert _recommendation_summary("Cloud9", []) == "Cloud9 look like the league here."
+    assert _recommendation_summary("Cloud9", [{"passes": True, "validated": True}]) == ""
+
+
 def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: Path) -> None:
     rounds, zones, callouts, metrics, candidates = _export_inputs()
     result = export_data(
@@ -165,7 +236,20 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
     alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
     bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
-    assert result == {"files": 4, "total_kb": result["total_kb"], "teams": 2, "maps": 1}
+    assert result == {
+        "files": 4,
+        "total_kb": 10.272,
+        "teams": 2,
+        "maps": 1,
+        "vct_use_today_0": 2,
+        "vct_use_today_1": 0,
+        "vct_use_today_2": 0,
+        "vct_use_today_3": 0,
+        "gc_use_today_0": 0,
+        "gc_use_today_1": 0,
+        "gc_use_today_2": 0,
+        "gc_use_today_3": 0,
+    }
     assert [item["team"] for item in index["groups"]["vct"]] == ["Alpha", "Bravo"]
     assert index["validation"]["vct"]["a40"]["n"] == 8
     assert index["validation"]["vct"]["not_built"] == ["first_duel_spot", "next_buy", "retake_timing"]
@@ -211,6 +295,33 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
         "series_id,event,scheduled_start\nfake-series,VCT Fake Event,2026-01-01\n",
         encoding="utf-8",
     )
+    (insights_directory / "validation.json").write_text(
+        json.dumps(
+            {
+                "vct": {
+                    "features": {},
+                    "passed": ["a40", "c", "f"],
+                    "measured": 8,
+                    "not_built": ["first_duel_spot", "next_buy", "retake_timing"],
+                    "habits_strong": {"passed": True},
+                },
+                "gc": {
+                    "features": {},
+                    "passed": [],
+                    "measured": 8,
+                    "not_built": ["first_duel_spot", "next_buy", "retake_timing"],
+                    "habits_strong": {"passed": False},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    teams_directory = data_directory / "meta"
+    teams_directory.mkdir(parents=True)
+    (teams_directory / "teams.csv").write_text(
+        "title,team_id,name,other_names\nAlpha,Alpha,Alpha,\nBravo,Bravo,Bravo,\n",
+        encoding="utf-8",
+    )
     output_directory = tmp_path / "public-data"
     log_directory = tmp_path / "safe-logs"
     environment = os.environ.copy()
@@ -234,12 +345,20 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
 
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
-    assert len(lines) == 4
+    assert len(lines) == 12
     assert {line.split("\t")[1] for line in lines} == {
         "all.export.files",
         "all.export.total_kb",
         "all.export.teams",
         "all.export.maps",
+        "all.vct.use_today_0",
+        "all.vct.use_today_1",
+        "all.vct.use_today_2",
+        "all.vct.use_today_3",
+        "all.gc.use_today_0",
+        "all.gc.use_today_1",
+        "all.gc.use_today_2",
+        "all.gc.use_today_3",
     }
     assert (output_directory / "index.json").is_file()
     alpha = json.loads((output_directory / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))

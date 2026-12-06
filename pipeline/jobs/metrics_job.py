@@ -14,6 +14,7 @@ from pipeline.habits import rank_habits_by_team_map
 from pipeline.holdout import evaluate
 from pipeline.metrics import operator_preset, player_cards
 from pipeline.safe import report, report_error
+from pipeline.team_names import display_team_names, load_team_names
 from pipeline.watchlist import rounds_to_watch
 
 
@@ -29,8 +30,9 @@ def main() -> int:
         rounds_directory = work_directory / "rounds"
         zones_path = work_directory / "zones.json"
         metadata_path = data_directory / "val" / "series.csv"
-        if not rounds_directory.is_dir() or not zones_path.is_file() or not metadata_path.is_file():
-            raise ValueError("rounds, zones, and series metadata are required")
+        teams_path = data_directory / "meta" / "teams.csv"
+        if not rounds_directory.is_dir() or not zones_path.is_file() or not metadata_path.is_file() or not teams_path.is_file():
+            raise ValueError("rounds, zones, series, and team metadata are required")
 
         zones = json.loads(zones_path.read_text(encoding="utf-8"))
         callouts_path = work_directory / "callouts.json"
@@ -47,6 +49,7 @@ def main() -> int:
 
         series_info: dict[str, dict[str, Any]] = {}
         series_group: dict[str, str] = {}
+        series_starts: dict[str, str] = {}
         with metadata_path.open(encoding="utf-8", newline="") as metadata_file:
             for row in csv.DictReader(metadata_file):
                 series_id = str(row.get("series_id", ""))
@@ -60,13 +63,29 @@ def main() -> int:
                     continue
                 series_group[series_id] = group
                 series_info[series_id] = {"event": event, "date": str(row.get("date", ""))}
+                scheduled_start = str(row.get("scheduled_start", ""))
+                if scheduled_start:
+                    series_starts[series_id] = scheduled_start
+
+        for row in rounds:
+            scheduled_start = series_starts.get(str(row.get("series_id", "")))
+            if scheduled_start:
+                row["scheduled_start"] = scheduled_start
+        metadata_names = load_team_names(teams_path)
 
         grouped_rounds = {
             group: [round_data for round_data in rounds if series_group.get(str(round_data.get("series_id", ""))) == group]
             for group in ("vct", "gc")
         }
         output: dict[str, Any] = {}
+        validation_path = work_directory / "insights" / "validation.json"
+        validation_output = (
+            json.loads(validation_path.read_text(encoding="utf-8"))
+            if validation_path.is_file()
+            else {}
+        )
         for group, group_rounds in grouped_rounds.items():
+            display_names = display_team_names(group_rounds, metadata_names)
             cards = player_cards(group_rounds, zones)
             situations = {
                 situation: player_cards(group_rounds, zones, situation=situation)
@@ -76,13 +95,19 @@ def main() -> int:
             habits, strong_team_maps = rank_habits_by_team_map(cards, holdout["by_card"])
             presets = operator_preset(group_rounds, zones)
 
-            public_cards = [dict(value) for value in cards.values()]
+            public_cards = [
+                {**value, "team": display_names.get(str(value.get("team", "")), value.get("team"))}
+                for value in cards.values()
+            ]
             public_situations = {
-                situation: [dict(value) for value in card_values.values()]
+                situation: [
+                    {**value, "team": display_names.get(str(value.get("team", "")), value.get("team"))}
+                    for value in card_values.values()
+                ]
                 for situation, card_values in situations.items()
             }
             public_presets = [
-                {"team": key[0], "map": key[1], **value}
+                {"team": display_names.get(key[0], key[0]), "map": key[1], **value}
                 for key, value in presets.items()
             ]
             public_watchlist = []
@@ -109,7 +134,7 @@ def main() -> int:
                     public_watchlist.append(
                         {
                             "player": habit["player"],
-                            "team": habit["team"],
+                            "team": display_names.get(str(habit["team"]), habit["team"]),
                             "map": habit["map"],
                             "agent": habit["agent"],
                             "zone": habit["zone"],
@@ -126,8 +151,20 @@ def main() -> int:
                     for key, value in holdout.items()
                     if key != "by_card"
                 },
-                "habits": habits,
+                "habits": [
+                    {**habit, "team": display_names.get(str(habit["team"]), habit["team"])}
+                    for habit in habits
+                ],
                 "watchlist": public_watchlist,
+            }
+            strong = holdout["strong"]
+            validation_group = validation_output.setdefault(group, {})
+            validation_group["habits_strong"] = {
+                "model_rate": strong.get("card"),
+                "baseline_rate": strong.get("agent"),
+                "difference_interval": [strong.get("diff_lo"), strong.get("diff_hi")],
+                "n": int(strong.get("rounds", 0)),
+                "passed": strong.get("diff_lo") is not None and strong["diff_lo"] > 0,
             }
             report(f"{group}.holdout.card", holdout["card"] or 0.0)
             report(f"{group}.holdout.baseline_map", holdout["baseline_map"] or 0.0)
@@ -145,6 +182,11 @@ def main() -> int:
             report(f"{group}.cards.n_median", median([card["n"] for card in public_cards]) if public_cards else 0.0)
             report(f"{group}.habits.team_maps_with_strong", strong_team_maps)
 
+        if validation_path.is_file():
+            descriptor = os.open(validation_path, os.O_WRONLY | os.O_TRUNC, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as validation_file:
+                os.fchmod(validation_file.fileno(), 0o600)
+                json.dump(validation_output, validation_file, separators=(",", ":"), ensure_ascii=False)
         output_path = work_directory / "metrics.json"
         descriptor = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as output_file:

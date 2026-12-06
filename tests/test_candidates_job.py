@@ -9,8 +9,40 @@ import subprocess
 from pathlib import Path
 
 from tests.test_candidates import _CALLOUTS, _ZONES, _fixture
+from pipeline.jobs.candidates_job import _validation_group
 
 _ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_candidate_validation_group_uses_feature_specific_pass_directions() -> None:
+    results = {
+        feature: {
+            "model_rate": 0.7,
+            "base_rate": 0.5,
+            "diff_lo": -0.1,
+            "diff_hi": 0.1,
+            "model_n": 20,
+            "base_n": 20,
+        }
+        for feature in ("a20", "a40", "b", "bop", "c", "d", "f")
+    }
+    results["a20"]["diff_lo"] = 0.1
+    results["e"] = {
+        "model_mae": 5.0,
+        "base_mae": 7.0,
+        "diff_lo": -3.0,
+        "diff_hi": -1.0,
+        "n": 20,
+        "base_n": 20,
+    }
+    results["f"]["diff_lo"] = -0.2
+    results["f"]["diff_hi"] = -0.1
+
+    validation = _validation_group(results)
+
+    assert validation["passed"] == ["a20", "e", "f"]
+    assert validation["features"]["e"]["model_rate"] == 5.0
+    assert validation["features"]["f"]["difference_interval"] == [-0.2, -0.1]
 
 
 def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Path) -> None:
@@ -50,6 +82,12 @@ def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Pat
     data_directory = tmp_path / "grid"
     metadata_directory = data_directory / "val"
     metadata_directory.mkdir(parents=True)
+    teams_directory = data_directory / "meta"
+    teams_directory.mkdir(parents=True)
+    (teams_directory / "teams.csv").write_text(
+        "title,team_id,name,other_names\nAlpha,Alpha,Alpha,\nGamma,Gamma,Gamma,\n",
+        encoding="utf-8",
+    )
     (metadata_directory / "series.csv").write_text(
         "series_id,event,date\n"
         "alpha-series,VCT Fake Event,2026-01-01\n"
@@ -79,6 +117,7 @@ def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Pat
     assert any(line.startswith("SAFE\tvct.cand.a20.model\t") for line in lines)
     assert any(line.startswith("SAFE\tgc.cand.e_model_mae\t") for line in lines)
     result_path = work_directory / "insights" / "candidates.json"
+    validation_path = work_directory / "insights" / "validation.json"
     assert stat.S_IMODE(result_path.stat().st_mode) == 0o600
     serialized = result_path.read_text(encoding="utf-8")
     assert "alpha_0" not in serialized
@@ -87,3 +126,7 @@ def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Pat
     result = json.loads(serialized)
     assert result["vct"]["candidates"]["a20"]["units"] > 0
     assert result["gc"]["candidates"]["a20"]["units"] > 0
+    validation = json.loads(validation_path.read_text(encoding="utf-8"))
+    assert validation["vct"]["measured"] == 8
+    assert set(validation["vct"]["features"]) == {"a20", "a40", "b", "bop", "c", "d", "e", "f"}
+    assert "passed" in validation["vct"]

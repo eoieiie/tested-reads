@@ -18,6 +18,7 @@ from pipeline.candidates import (
     _percentile,
     _plant_site,
     _pooled_rate_summary,
+    _public_unit_scores,
     _retake_delay,
     _resolve_winners,
     _round_number,
@@ -395,3 +396,74 @@ def test_percentiles_pooled_rates_and_candidate_collection() -> None:
     result = evaluate_all(_fixture(), _ZONES, _CALLOUTS)
     assert set(result) == {"a20", "a40", "b", "bop", "c", "d", "e", "f"}
     assert all("units" in candidate for candidate in result.values())
+
+
+def test_league_reference_ignores_series_after_the_test_series() -> None:
+    rounds = _fixture()
+    for row in rounds:
+        row["scheduled_start"] = "2026-01-01" if row["series_id"] == "alpha-series" else "2025-12-01"
+    rounds.extend(
+        _round(
+            series="future-series",
+            game="future1",
+            number=index,
+            buy_end=500 + index,
+            defender="Future",
+            attacker="Other",
+            team_x=950,
+        )
+        for index in range(1, 11)
+    )
+    for row in rounds:
+        if row["series_id"] == "future-series":
+            row["scheduled_start"] = "2026-02-01"
+
+    alpha = next(unit for unit in _make_units(rounds) if unit.team == "Alpha")
+
+    assert alpha.test_game == ("alpha-series", "new2")
+    assert {row["series_id"] for row, _team in alpha.league} == {"gamma-series"}
+
+
+def test_holdout_groups_team_name_changes_by_grid_id() -> None:
+    rounds = _fixture()
+    for row in rounds:
+        if row["series_id"] != "alpha-series":
+            continue
+        for player in row["players"].values():
+            if player["team_name"] == "Alpha":
+                player["team_id"] = "stable-alpha"
+                player["team_name"] = "Old Alpha" if row["game_id"] == "old1" else "New Alpha"
+
+    alpha = next(unit for unit in _make_units(rounds) if unit.team == "stable-alpha")
+
+    assert len(alpha.train) == 10
+    assert len(alpha.test) == 4
+    assert all(
+        player["team_name"] != "Alpha"
+        for player in alpha.test[0]["players"].values()
+        if player.get("team_id") == "stable-alpha"
+    )
+
+
+def test_cluster_bootstrap_resamples_series_and_is_reproducible() -> None:
+    scores = [
+        {"model_k": 1, "model_n": 1, "base_k": 0, "base_n": 1, "series_id": "dominant"}
+        for _ in range(10)
+    ] + [
+        {"model_k": 0, "model_n": 1, "base_k": 1, "base_n": 1, "series_id": "small"}
+    ]
+
+    first = _pooled_rate_summary(scores)
+    second = _pooled_rate_summary(scores)
+    unit_bootstrap = _pooled_rate_summary(
+        [{key: value for key, value in score.items() if key != "series_id"} for score in scores]
+    )
+
+    assert first == second
+    assert first["diff_hi"] - first["diff_lo"] > unit_bootstrap["diff_hi"] - unit_bootstrap["diff_lo"]
+
+
+def test_public_unit_scores_strip_internal_series_cluster_keys() -> None:
+    assert _public_unit_scores([{"team": "Alpha", "series_id": "fake-series", "model_n": 4}]) == [
+        {"team": "Alpha", "model_n": 4}
+    ]

@@ -15,6 +15,7 @@ if __package__ in {None, ""}:
 from pipeline.callouts import load_callouts
 from pipeline.export import export_data
 from pipeline.safe import report, report_error
+from pipeline.team_names import load_team_names
 
 
 def main() -> int:
@@ -31,10 +32,21 @@ def main() -> int:
         callouts_path = work_directory / "callouts.json"
         metrics_path = work_directory / "metrics.json"
         candidates_path = work_directory / "insights" / "candidates.json"
+        validation_path = work_directory / "insights" / "validation.json"
         metadata_path = data_directory / "val" / "series.csv"
-        required = (rounds_directory, zones_path, callouts_path, metrics_path, candidates_path, metadata_path)
+        teams_path = data_directory / "meta" / "teams.csv"
+        required = (
+            rounds_directory,
+            zones_path,
+            callouts_path,
+            metrics_path,
+            candidates_path,
+            validation_path,
+            metadata_path,
+            teams_path,
+        )
         if not rounds_directory.is_dir() or any(not path.is_file() for path in required[1:]):
-            raise ValueError("rounds, zones, callouts, metrics, candidates, and series metadata are required")
+            raise ValueError("rounds, zones, callouts, metrics, candidates, validation, series, and team metadata are required")
 
         zones = json.loads(zones_path.read_text(encoding="utf-8"))
         callouts = load_callouts(callouts_path)
@@ -49,6 +61,7 @@ def main() -> int:
 
         series_group: dict[str, str] = {}
         series_info: dict[str, dict[str, str]] = {}
+        series_starts: dict[str, str] = {}
         with metadata_path.open(encoding="utf-8", newline="") as metadata_file:
             for row in csv.DictReader(metadata_file):
                 series_id = str(row.get("series_id", ""))
@@ -61,13 +74,22 @@ def main() -> int:
                     continue
                 if series_id:
                     series_group[series_id] = group
+                    scheduled_start = str(row.get("scheduled_start", ""))
+                    if scheduled_start:
+                        series_starts[series_id] = scheduled_start
                     series_info[series_id] = {
                         "event": event,
-                        "date": str(row.get("scheduled_start", "")),
+                        "date": scheduled_start or str(row.get("date", "")),
                     }
+        for row in rounds:
+            scheduled_start = series_starts.get(str(row.get("series_id", "")))
+            if scheduled_start:
+                row["scheduled_start"] = scheduled_start
 
         metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
         candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
+        validation = json.loads(validation_path.read_text(encoding="utf-8"))
+        team_names = load_team_names(teams_path)
         output_value = os.environ.get("C9_EXPORT_DIR")
         output_directory = (
             Path(output_value).expanduser().resolve()
@@ -83,11 +105,16 @@ def main() -> int:
             series_group,
             series_info,
             output_directory,
+            team_metadata_names=team_names,
+            validation_data=validation,
         )
         report("all.export.files", int(result["files"]))
         report("all.export.total_kb", float(result["total_kb"]))
         report("all.export.teams", int(result["teams"]))
         report("all.export.maps", int(result["maps"]))
+        for group in ("vct", "gc"):
+            for count in range(4):
+                report(f"all.{group}.use_today_{count}", int(result[f"{group}_use_today_{count}"]))
         return 0
     except Exception as exc:
         report_error(exc)

@@ -15,6 +15,7 @@ if __package__ in {None, ""}:
 from pipeline.callouts import load_callouts
 from pipeline.candidates import evaluate_all, opening_timing_stats, site_attack_stats
 from pipeline.safe import report, report_error
+from pipeline.team_names import display_team_names, load_team_names
 
 
 def _safe_value(value: Any) -> int | float:
@@ -47,6 +48,37 @@ def _report_group(group: str, results: dict[str, dict[str, Any]]) -> None:
     report(f"{group}.cand.e.diff_hi", _safe_value(retake.get("diff_hi")))
 
 
+def _validation_group(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Summarize all measured candidates and determine their directional passes."""
+    features: dict[str, dict[str, Any]] = {}
+    passed: list[str] = []
+    for feature in ("a20", "a40", "b", "bop", "c", "d", "e", "f"):
+        value = results.get(feature, {})
+        lower, upper = value.get("diff_lo"), value.get("diff_hi")
+        measured = {
+            "model_rate": value.get("model_mae") if feature == "e" else value.get("model_rate"),
+            "baseline_rate": value.get("base_mae") if feature == "e" else value.get("base_rate"),
+            "difference_interval": [lower, upper],
+            "n": int(value.get("model_n", value.get("n", 0))),
+            "base_n": int(value.get("base_n", 0)),
+        }
+        features[feature] = measured
+        if lower is None or upper is None:
+            continue
+        if feature in {"e", "f"}:
+            passed_directionally = upper < 0
+        else:
+            passed_directionally = lower > 0
+        if passed_directionally:
+            passed.append(feature)
+    return {
+        "features": features,
+        "passed": passed,
+        "measured": 8,
+        "not_built": ["first_duel_spot", "next_buy", "retake_timing"],
+    }
+
+
 def main() -> int:
     """Read private rounds and write VCT/Game Changers candidate aggregates."""
     try:
@@ -60,8 +92,9 @@ def main() -> int:
         zones_path = work_directory / "zones.json"
         callouts_path = work_directory / "callouts.json"
         metadata_path = data_directory / "val" / "series.csv"
-        if not all(path.is_file() for path in (zones_path, callouts_path, metadata_path)):
-            raise ValueError("zones, callouts, and series metadata are required")
+        teams_path = data_directory / "meta" / "teams.csv"
+        if not all(path.is_file() for path in (zones_path, callouts_path, metadata_path, teams_path)):
+            raise ValueError("zones, callouts, series, and team metadata are required")
         if not rounds_directory.is_dir():
             raise ValueError("rounds directory is required")
 
@@ -78,35 +111,51 @@ def main() -> int:
                 rounds.extend(item for item in content if isinstance(item, dict))
 
         series_group: dict[str, str] = {}
+        series_starts: dict[str, str] = {}
         with metadata_path.open(encoding="utf-8", newline="") as metadata_file:
             for row in csv.DictReader(metadata_file):
                 series_id = str(row.get("series_id", ""))
                 event = str(row.get("event", ""))
+                scheduled_start = str(row.get("scheduled_start", ""))
                 if not series_id:
                     continue
                 if event.startswith(("VCT", "VALORANT")):
                     series_group[series_id] = "vct"
                 elif event.startswith("Game Changers"):
                     series_group[series_id] = "gc"
+                if scheduled_start:
+                    series_starts[series_id] = scheduled_start
+
+        for row in rounds:
+            scheduled_start = series_starts.get(str(row.get("series_id", "")))
+            if scheduled_start:
+                row["scheduled_start"] = scheduled_start
+        metadata_names = load_team_names(teams_path)
 
         output: dict[str, Any] = {}
+        validation_output: dict[str, Any] = {}
         for group in ("vct", "gc"):
             group_rounds = [
                 row for row in rounds
                 if series_group.get(str(row.get("series_id", ""))) == group
             ]
             results = evaluate_all(group_rounds, zones, callouts)
+            validation_output[group] = _validation_group(results)
             unit_pairs = sorted(
                 {
                     (str(item["team"]), str(item["map"]))
                     for item in results["a20"]["by_unit"]
                 }
             )
+            display_names = display_team_names(group_rounds, metadata_names)
+            for result in results.values():
+                for unit in result.get("by_unit", []):
+                    unit["team"] = display_names.get(str(unit.get("team", "")), str(unit.get("team", "")))
             output[group] = {
                 "candidates": results,
                 "details": [
                     {
-                        "team": team,
+                        "team": display_names.get(team, team),
                         "map": map_name,
                         "site_attack": site_attack_stats(group_rounds, zones, team, map_name),
                         "opening_timing": opening_timing_stats(group_rounds, team, map_name),
@@ -122,6 +171,11 @@ def main() -> int:
         with os.fdopen(descriptor, "w", encoding="utf-8") as output_file:
             os.fchmod(output_file.fileno(), 0o600)
             json.dump(output, output_file, separators=(",", ":"), ensure_ascii=False)
+        validation_path = output_path.parent / "validation.json"
+        descriptor = os.open(validation_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as validation_file:
+            os.fchmod(validation_file.fileno(), 0o600)
+            json.dump(validation_output, validation_file, separators=(",", ":"), ensure_ascii=False)
         return 0
     except Exception as exc:
         report_error(exc)
