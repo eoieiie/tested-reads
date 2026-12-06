@@ -44,6 +44,7 @@ def test_candidate_validation_group_uses_feature_specific_pass_directions() -> N
     assert validation["features"]["e"]["model_rate"] == 5.0
     assert validation["features"]["f"]["difference_interval"] == [-0.2, -0.1]
     assert validation["not_built"] == ["First-duel location", "Next-round buy", "Retake timing"]
+    assert validation["use_today_features"] == []
 
 
 def test_baseline_audit_uses_only_units_with_a_league_baseline() -> None:
@@ -153,6 +154,11 @@ def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Pat
     assert result["vct"]["candidates"]["a20"]["units"] > 0
     assert result["gc"]["candidates"]["a20"]["units"] > 0
     validation = json.loads(validation_path.read_text(encoding="utf-8"))
+    baseline_sizes = json.loads(
+        (work_directory / "insights" / "baseline_sizes.json").read_text(encoding="utf-8")
+    )
     assert validation["vct"]["measured"] == 8
     assert set(validation["vct"]["features"]) == {"a20", "a40", "b", "bop", "c", "d", "e", "f"}
     assert "passed" in validation["vct"]
+    assert baseline_sizes["cut"] == "scheduled_start"
+    assert baseline_sizes["groups"]["vct"]["c"]["unit"] == "casts"

@@ -489,6 +489,7 @@ def _validation(
     result["not_built"] = ["First-duel location", "Next-round buy", "Retake timing"]
     result["features"] = features
     result["passed"] = passed
+    result["use_today_features"] = []
     result["measured"] = 8
     result["not_built_features"] = result["not_built"]
     return result
@@ -496,7 +497,13 @@ def _validation(
 
 def _recommendation_summary(team: str, items: list[dict[str, Any]]) -> str:
     """Return the neutral team-map summary when no validated item passes."""
-    if not any(item.get("passes") is True and item.get("validated") is True for item in items):
+    if not any(
+        item.get("passes") is True
+        and item.get("validated") is True
+        and item.get("descriptive") is not True
+        and item.get("team_specific") is not False
+        for item in items
+    ):
         return f"{team} look like the league here."
     return ""
 
@@ -506,6 +513,11 @@ def _self_scout_copy(item: dict[str, Any]) -> tuple[str, str]:
     kind = item.get("kind")
     k, n = int(item.get("k", 0)), int(item.get("n", 0))
     league = round(100 * float(item.get("league_rate", 0.0)))
+    if item.get("team_specific") is False:
+        return (
+            f"This pattern appeared in {k}/{n} rounds (league {league}%); it is also common in the league.",
+            "Treat this as a league-wide observation, not a team-specific tell.",
+        )
     if kind == "utility":
         ability = ability_name(str(item.get("ability", "utility")))
         spot = str(item.get("spot", "the same spot"))
@@ -696,13 +708,23 @@ def export_data(
     documents: dict[str, Any] = {}
     use_today_counts: dict[str, Counter[int]] = {"vct": Counter(), "gc": Counter()}
     scope_by_map: dict[tuple[str, str, str], set[str]] = {}
+    validation_for_index: dict[str, dict[str, Any]] = {}
     generated = generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
     for group in ("vct", "gc"):
         group_metrics = metrics.get(group, {})
         group_candidates = candidates.get(group, {})
         group_rounds = grouped_rounds[group]
-        group_validation = (validation_data or {}).get(group) or _validation(group_metrics, group_candidates)
+        group_validation = dict(
+            (validation_data or {}).get(group) or _validation(group_metrics, group_candidates)
+        )
+        use_today_features = [
+            feature
+            for feature in ("a40", "c", "f")
+            if feature in group_validation.get("use_today_features", [])
+        ]
+        group_validation["use_today_features"] = use_today_features
+        validation_for_index[group] = group_validation
         passed_features = set(group_validation.get("passed", ()))
         habits_strong_passed = bool(
             group_validation.get("habits_strong", {}).get(
@@ -757,6 +779,10 @@ def export_data(
                     specificity = feature_validation.get(feature, {}).get("team_specific")
                     if isinstance(specificity, bool):
                         item["team_specific"] = specificity
+                        if specificity is False:
+                            item["descriptive"] = True
+                            item["note"] = "Also common in the league"
+                            item["plan"] = ""
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
                 if display_names[group].get(team, team) in {"Cloud9", "Cloud9 GC"}:
                     item["self_headline"], item["self_plan"] = _self_scout_copy(item)
@@ -779,6 +805,10 @@ def export_data(
                 specificity = feature_validation.get("f", {}).get("team_specific")
                 if "f" in passed_features and isinstance(specificity, bool):
                     item["team_specific"] = specificity
+                    if specificity is False:
+                        item["descriptive"] = True
+                        item["note"] = "Also common in the league"
+                        item["plan"] = ""
                 if display_names[group].get(team, team) in {"Cloud9", "Cloud9 GC"}:
                     item["self_headline"], item["self_plan"] = _self_scout_copy(item)
             all_maps_cache[team] = all_map_weak
@@ -847,6 +877,7 @@ def export_data(
                 recommendations,
                 all_maps_items=deepcopy(all_maps_cache.get(team, [])),
                 other_map_items=other_map_items[:2],
+                use_today_features=set(use_today_features),
             )
             use_today_counts[group][len(today_items)] += 1
             if def_rounds and not today_items:
@@ -954,7 +985,11 @@ def export_data(
         "default": default_entry,
         "cloud9_opponents": cloud9_opponents,
         "coverage": coverage,
-        "validation": {group: (validation_data or {}).get(group) or _validation(metrics.get(group, {}), candidates.get(group, {})) for group in ("vct", "gc")},
+        "validation": validation_for_index,
+        "use_today_features": {
+            group: validation_for_index[group]["use_today_features"]
+            for group in ("vct", "gc")
+        },
         "method": [
             "Held-out latest match per team and map.",
             "League baseline uses only earlier matches.",

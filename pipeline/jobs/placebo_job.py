@@ -42,6 +42,11 @@ def _apply_team_specific(validation: dict[str, Any], placebo: dict[str, Any]) ->
                 summary.get("real_minus_placebo_interval"),
                 feature in passed,
             )
+        group_validation["use_today_features"] = [
+            feature
+            for feature in ("a40", "c", "f")
+            if feature in passed and features.get(feature, {}).get("team_specific") is True
+        ]
 
 
 def _load_rounds(rounds_directory: Path, series_path: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:

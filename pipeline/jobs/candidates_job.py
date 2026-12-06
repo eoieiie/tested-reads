@@ -75,6 +75,7 @@ def _validation_group(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
     return {
         "features": features,
         "passed": passed,
+        "use_today_features": [],
         "measured": 8,
         "not_built": ["First-duel location", "Next-round buy", "Retake timing"],
     }
@@ -154,6 +155,7 @@ def main() -> int:
 
         output: dict[str, Any] = {}
         validation_output: dict[str, Any] = {}
+        baseline_sizes: dict[str, Any] = {"cut": "scheduled_start", "groups": {}}
         for group in ("vct", "gc"):
             group_rounds = [
                 row for row in rounds
@@ -161,6 +163,7 @@ def main() -> int:
             ]
             results = evaluate_all(group_rounds, zones, callouts)
             baseline_audit = _baseline_audit(results)
+            baseline_sizes["groups"][group] = baseline_audit
             validation_output[group] = _validation_group(results)
             unit_pairs = sorted(
                 {
@@ -203,6 +206,11 @@ def main() -> int:
         with os.fdopen(descriptor, "w", encoding="utf-8") as validation_file:
             os.fchmod(validation_file.fileno(), 0o600)
             json.dump(validation_output, validation_file, separators=(",", ":"), ensure_ascii=False)
+        baseline_path = output_path.parent / "baseline_sizes.json"
+        descriptor = os.open(baseline_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as baseline_file:
+            os.fchmod(baseline_file.fileno(), 0o600)
+            json.dump(baseline_sizes, baseline_file, separators=(",", ":"), ensure_ascii=False)
         return 0
     except Exception as exc:
         report_error(exc)

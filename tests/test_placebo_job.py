@@ -47,6 +47,7 @@ def test_apply_team_specific_sets_every_validation_feature() -> None:
     assert validation["vct"]["features"]["c"]["team_specific"] is False
     assert validation["vct"]["features"]["f"]["team_specific"] is True
     assert validation["vct"]["features"]["a20"]["team_specific"] is False
+    assert validation["vct"]["use_today_features"] == ["a40", "f"]
 
 
 def test_load_rounds_attaches_series_csv_scheduled_start(tmp_path: Path) -> None:
@@ -147,6 +148,7 @@ def test_placebo_job_writes_aggregates_and_updates_validation(tmp_path: Path) ->
     placebo = json.loads((insights / "placebo.json").read_text(encoding="utf-8"))
     assert set(placebo) == {"vct", "gc"}
     assert placebo["vct"]["features"]["a40"]["seeds"] == list(range(20))
+    assert placebo["vct"]["features"]["f"]["seeds"] == list(range(20))
     assert len(placebo["vct"]["features"]["a40"]["real_minus_placebo_interval"]) == 2
     updated = json.loads((insights / "validation.json").read_text(encoding="utf-8"))
     assert all("team_specific" in feature for feature in updated["vct"]["features"].values())

@@ -243,6 +243,10 @@ def test_date_order_beats_file_order_and_cross_series_buy_end() -> None:
     alpha = next(unit for unit in _make_units(rounds) if unit.team == "Alpha")
 
     assert alpha.test_game == ("alpha-series", "new2")
+    assert any(
+        _game_key(row) == ("gamma-series", "new2")
+        for row, _ in alpha.league_before_test
+    )
     assert {
         row["series_id"]
         for row, team in alpha.league

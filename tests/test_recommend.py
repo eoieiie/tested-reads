@@ -552,6 +552,35 @@ def test_today_top3_uses_the_largest_supported_nonpassing_gap_as_descriptive() -
     assert selected[0]["descriptive"] is True
 
 
+def test_today_top3_limits_validated_and_fill_stages_to_team_specific_features() -> None:
+    also_common = {
+        "feature": "a40", "kind": "attack_plan", "title": "Common site", "score": 8,
+        "passes": True, "validated": True, "baseline": "available", "team_specific": False,
+        "n": 8, "rate": 0.25, "league_rate": 0.5, "league_n": 24,
+    }
+    pooled_common = {
+        "feature": "f", "kind": "weak_spot", "title": "Pooled weakness", "score": 9,
+        "passes": True, "validated": True, "baseline": "available", "team_specific": False,
+    }
+    other_common = {
+        "feature": "c", "kind": "utility", "title": "Other-map utility", "score": 10,
+        "passes": True, "validated": True, "baseline": "available", "team_specific": False,
+    }
+
+    selected = today_top3(
+        [also_common],
+        all_maps_items=[pooled_common],
+        other_map_items=[other_common],
+        use_today_features={"c"},
+    )
+
+    assert selected == [also_common]
+    assert also_common["descriptive"] is True
+    assert also_common["note"] == "Also common in the league"
+    assert pooled_common["use_today"] is False
+    assert other_common["use_today"] is False
+
+
 def test_weak_spots_all_maps_weights_each_league_map_by_team_rounds() -> None:
     rounds = []
     for index in range(10):

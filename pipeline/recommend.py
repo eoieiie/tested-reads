@@ -756,6 +756,7 @@ def today_top3(
     *,
     all_maps_items: list[dict[str, Any]] | None = None,
     other_map_items: list[dict[str, Any]] | None = None,
+    use_today_features: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Fill Use today in map, pooled, other-map, and descriptive priority order."""
     all_sources = items + (all_maps_items or []) + (other_map_items or [])
@@ -763,13 +764,21 @@ def today_top3(
         item["use_today"] = False
 
     result: list[dict[str, Any]] = []
+    allowed_features = use_today_features
+    if allowed_features is None:
+        allowed_features = {
+            str(item.get("feature"))
+            for item in all_sources
+            if item.get("team_specific") is not False
+        }
     candidates = [
         item
         for item in items
-        if item.get("feature") in {"a40", "c", "f"} and item.get("kind") != "habit"
+        if item.get("feature") in {"a40", "c", "f"}
+        and item.get("kind") != "habit"
     ]
     ordered = sorted(
-        candidates,
+        (item for item in candidates if item.get("feature") in allowed_features),
         key=lambda item: (
             -float(item.get("score", 0.0)),
             -int(item.get("n", 0)),
@@ -781,6 +790,8 @@ def today_top3(
             item.get("passes") is not True
             or item.get("validated") is not True
             or item.get("baseline") == "insufficient"
+            or item.get("descriptive") is True
+            or item.get("team_specific") is False
         ):
             continue
         result.append(item)
@@ -792,7 +803,7 @@ def today_top3(
         all_maps_items or [],
         key=lambda value: (-float(value.get("score", 0.0)), -int(value.get("n", 0)), str(value.get("title", ""))),
     ):
-        if not _is_passing_item(item):
+        if item.get("feature") not in allowed_features or not _is_passing_item(item):
             continue
         item["scope"] = "all_maps"
         item["use_today"] = True
@@ -800,7 +811,11 @@ def today_top3(
         if len(result) == 3:
             return result
     other_candidates = sorted(
-        (item for item in (other_map_items or []) if _is_passing_item(item)),
+        (
+            item
+            for item in (other_map_items or [])
+            if item.get("feature") in allowed_features and _is_passing_item(item)
+        ),
         key=lambda value: (-float(value.get("score", 0.0)), -int(value.get("n", 0)), str(value.get("title", ""))),
     )[:2]
     for item in other_candidates:
@@ -813,7 +828,7 @@ def today_top3(
         item
         for item in candidates
         if item.get("feature") in {"a40", "c", "f"}
-        and item.get("passes") is not True
+        and (item.get("passes") is not True or item.get("team_specific") is False)
         and int(item.get("n", 0)) >= 8
         and item.get("baseline") == "available"
         and int(item.get("league_n", 0)) > 0
@@ -830,6 +845,8 @@ def today_top3(
         item["descriptive"] = True
         item["scope"] = "on_map"
         item["use_today"] = True
+        if item.get("team_specific") is False:
+            item["note"] = "Also common in the league"
         result.append(item)
     return result
 
@@ -841,4 +858,6 @@ def _is_passing_item(item: dict[str, Any]) -> bool:
         and item.get("passes") is True
         and item.get("validated") is True
         and item.get("baseline") != "insufficient"
+        and item.get("team_specific") is not False
+        and item.get("descriptive") is not True
     )

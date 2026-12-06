@@ -258,6 +258,10 @@ def test_operator_layers_fall_back_to_t10_when_t15_is_missing() -> None:
 def test_neutral_recommendation_summary_appears_only_without_a_validated_pass() -> None:
     assert _recommendation_summary("Cloud9", []) == "Cloud9 look like the league here."
     assert _recommendation_summary("Cloud9", [{"passes": True, "validated": True}]) == ""
+    assert _recommendation_summary(
+        "Cloud9",
+        [{"passes": True, "validated": True, "team_specific": False, "descriptive": True}],
+    ) == "Cloud9 look like the league here."
 
 
 def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: Path) -> None:
@@ -278,7 +282,7 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
     bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
     assert result["files"] == 4
-    assert result["total_kb"] == 12.099
+    assert result["total_kb"] == 12.185
     assert result["teams"] == 2 and result["maps"] == 1
     assert result["vct_use_today_0"] == 2
     assert result["gc_use_today_0"] == 0
@@ -288,6 +292,8 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     assert result["gc_coverage_all_team_maps"] == 0
     assert [item["team"] for item in index["groups"]["vct"]] == ["Alpha", "Bravo"]
     assert index["validation"]["vct"]["a40"]["n"] == 8
+    assert index["use_today_features"] == {"vct": [], "gc": []}
+    assert index["validation"]["vct"]["use_today_features"] == []
     assert index["validation"]["vct"]["not_built"] == ["First-duel location", "Next-round buy", "Retake timing"]
     assert alpha["def_rounds"] == 4 and bravo["def_rounds"] == 4
     assert all(card["player"].startswith("Alpha") for card in alpha["players"])
@@ -315,6 +321,12 @@ def test_self_scout_copy_uses_second_person_for_each_card_kind() -> None:
     assert utility_plan.startswith("Consider varying")
     assert attack_headline.startswith("Your lighter site") and attack_plan.startswith("Review these rounds")
     assert weak_headline.startswith("You won 2/8 rounds") and weak_plan.startswith("Review these rounds")
+    common_headline, common_plan = _self_scout_copy(
+        {"team_specific": False, "k": 2, "n": 8, "league_rate": 0.5}
+    )
+    assert "2/8" in common_headline and "league 50%" in common_headline
+    assert "common in the league" in common_headline
+    assert "not a team-specific tell" in common_plan
 
 
 def test_coverage_stats_count_team_maps_and_each_fill_source() -> None:
@@ -351,9 +363,22 @@ def test_descriptive_on_map_item_is_not_counted_as_validated_coverage() -> None:
 
 def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> None:
     rounds, zones, callouts, metrics, candidates = _export_inputs()
+    for row in rounds:
+        defending = next(
+            player["team_name"]
+            for player in row["players"].values()
+            if player["side"] == "defender"
+        )
+        if row["first_kill"]["killer_side"] == "attacker":
+            row["winner_side"] = "attacker" if defending == "Alpha" else "defender"
+        if defending == "Alpha":
+            row["casts"] = [
+                {"player": "alpha_player_1", "ability": "turret", "t": 3, "x": 100, "y": 100}
+            ]
     validation = {
         "vct": {
             "passed": ["a40", "c", "f"],
+            "use_today_features": [],
             "features": {
                 feature: {"team_specific": False}
                 for feature in ("a40", "c", "f")
@@ -375,8 +400,19 @@ def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> 
     )
 
     alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
+    index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
     assert alpha["attack_plan"]
     assert all(item["team_specific"] is False for item in alpha["attack_plan"])
+    assert all(item["descriptive"] is True for item in alpha["attack_plan"])
+    assert all(item["note"] == "Also common in the league" for item in alpha["attack_plan"])
+    assert alpha["utility"]
+    assert all(item["descriptive"] is True for item in alpha["utility"])
+    assert all(item["note"] == "Also common in the league" for item in alpha["utility"])
+    assert alpha["weak_spots"]
+    assert all(item["descriptive"] is True for item in alpha["weak_spots"])
+    assert all(item["note"] == "Also common in the league" for item in alpha["weak_spots"])
+    assert index["validation"]["vct"]["use_today_features"] == []
+    assert index["use_today_features"]["vct"] == []
     assert all("team_specific" not in item for item in alpha["habit_items"])
 
 

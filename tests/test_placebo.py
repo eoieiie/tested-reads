@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pipeline.candidates import _make_units, evaluate_all
+from pipeline.candidates import _Unit, _make_units, _situation_records, evaluate_all
 from pipeline.placebo import (
     _before_test_game,
     _eligible_source_teams,
@@ -14,7 +14,7 @@ from pipeline.placebo import (
     _weakest_situation,
     evaluate_group,
 )
-from tests.test_candidates import _CALLOUTS, _ZONES, _fixture
+from tests.test_candidates import _CALLOUTS, _ZONES, _fixture, _round as candidate_round
 
 
 def _fixture_with_positions(source_x: int) -> tuple[list[dict[str, Any]], Any, list[dict[str, Any]]]:
@@ -90,6 +90,116 @@ def test_f_placebo_sources_have_the_real_model_situation_support() -> None:
         _weakest_situation(train, team, unit.league) is not None
         for team, train in sources.items()
     )
+    assert all(
+        any(
+            _weakest_situation(train, team, unit.league)
+            in _situation_records(row, unit.team)
+            for row in unit.test
+        )
+        for team, train in sources.items()
+    )
+
+
+def test_f_placebo_distinguishes_team_specific_and_common_weaknesses() -> None:
+    def fake_round(
+        game: str,
+        number: int,
+        team: str,
+        *,
+        opening_winner: str,
+        winner: str,
+    ) -> dict[str, Any]:
+        row = candidate_round(
+            series="fake-series",
+            game=game,
+            number=number,
+            buy_end=float(number),
+            defender=team,
+            attacker=f"{team}-opponent",
+            winner=winner,
+            opening_winner=opening_winner,
+        )
+        for player in row["players"].values():
+            player.pop("loadout_value")
+        return row
+
+    alpha_train = [
+        fake_round("alpha-train", index, "Alpha", opening_winner="opponent", winner="attacker")
+        for index in range(8)
+    ]
+    alpha_test = [
+        fake_round("alpha-test", index, "Alpha", opening_winner="opponent", winner="attacker")
+        for index in range(8)
+    ] + [
+        fake_round(
+            "alpha-test",
+            index + 8,
+            "Alpha",
+            opening_winner="team",
+            winner="defender" if index < 4 else "attacker",
+        )
+        for index in range(8)
+    ]
+    league = [
+        (fake_round("league-lost", index, "LeagueLost", opening_winner="opponent", winner="defender"), "LeagueLost")
+        for index in range(8)
+    ] + [
+        (
+            fake_round(
+                "league-won",
+                index,
+                "LeagueWon",
+                opening_winner="team",
+                winner="defender" if index < 4 else "attacker",
+            ),
+            "LeagueWon",
+        )
+        for index in range(8)
+    ]
+    unit = _Unit(
+        "Alpha",
+        "testmap",
+        ("fake-series", "alpha-test"),
+        alpha_train,
+        alpha_test,
+        league,
+    )
+
+    for source_lost_wins, source_won_wins, expected_placebo_gap in (
+        (8, 0, 0.0),
+        (0, 8, -1.0),
+    ):
+        source_train = [
+            fake_round(
+                "gamma-lost",
+                index,
+                "Gamma",
+                opening_winner="opponent",
+                winner="defender" if index < source_lost_wins else "attacker",
+            )
+            for index in range(8)
+        ] + [
+            fake_round(
+                "gamma-won",
+                index,
+                "Gamma",
+                opening_winner="team",
+                winner="defender" if index < source_won_wins else "attacker",
+            )
+            for index in range(8)
+        ]
+        real = _score_feature("f", unit, "Alpha", alpha_train, _ZONES, _CALLOUTS)
+        placebo = _score_feature("f", unit, "Gamma", source_train, _ZONES, _CALLOUTS)
+        real_gap = real["model_k"] / real["model_n"] - real["base_k"] / real["base_n"]
+        placebo_gap = (
+            placebo["model_k"] / placebo["model_n"]
+            - placebo["base_k"] / placebo["base_n"]
+        )
+
+        assert real_gap == -1.0
+        assert placebo_gap == expected_placebo_gap
+
+    assert _weakest_situation(source_train, "Gamma", league) == "defender:opening:lost"
 
 
 def test_real_minus_placebo_uses_only_paired_evaluable_units() -> None:
@@ -147,6 +257,7 @@ def test_real_minus_placebo_uses_only_paired_evaluable_units() -> None:
     summary = _feature_summary(real_scores, [rows], [7], {})
     interval = _paired_interval(rows, seed=7, boot=100)
 
+    assert abs(summary["real_difference"] - 0.9) < 1e-12
     assert abs(summary["real_minus_placebo_difference"] - 0.3) < 1e-12
     assert summary["placebo_units"] == 2
     assert summary["paired_units"] == 2
@@ -155,6 +266,13 @@ def test_real_minus_placebo_uses_only_paired_evaluable_units() -> None:
 
 def test_evaluate_group_reports_seeded_rates_and_cluster_intervals() -> None:
     rounds, _unit, _source_train = _fixture_with_positions(50)
+    for row in rounds:
+        if row["series_id"] != "gamma-series":
+            continue
+        winner = row["winner_side"]
+        row["winner_side"] = None
+        row["defuse_t"] = 50 if winner == "defender" else None
+        row["explode_t"] = 50 if winner == "attacker" else None
     candidates = evaluate_all(rounds, _ZONES, _CALLOUTS)
 
     result = evaluate_group(rounds, _ZONES, _CALLOUTS, candidates, seeds=[0])

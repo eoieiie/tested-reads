@@ -7,10 +7,12 @@ from collections import Counter, defaultdict
 from typing import Any
 
 from pipeline.candidates import (
+    MIN_WEAK_SITUATION_ROUNDS,
     _Unit,
     _make_units,
     _percentile,
     _site_counts,
+    _resolve_winners,
     _situation_records,
     _team_sides,
     _thin_prediction,
@@ -19,7 +21,7 @@ from pipeline.candidates import (
 )
 from pipeline.chronology import game_order, game_precedes_test, parse_scheduled_start
 
-MIN_TRAIN_ROUNDS = 8
+MIN_TRAIN_ROUNDS = MIN_WEAK_SITUATION_ROUNDS
 _FEATURES = ("a40", "c", "f")
 
 
@@ -67,11 +69,15 @@ def _eligible_source_teams(
         if len(rows) >= MIN_TRAIN_ROUNDS
     }
     if feature == "f":
-        eligible = {
-            team: rows
-            for team, rows in eligible.items()
-            if _weakest_situation(rows, team, unit.league) is not None
-        }
+        evaluable: dict[str, list[dict[str, Any]]] = {}
+        league = unit.league_before_test or unit.league
+        for team, rows in eligible.items():
+            situation = _weakest_situation(rows, team, league)
+            if situation is not None and any(
+                situation in _situation_records(test_row, unit.team) for test_row in unit.test
+            ):
+                evaluable[team] = rows
+        eligible = evaluable
     elif feature not in {None, "a40", "c"}:
         raise ValueError(f"unsupported placebo feature: {feature}")
     return eligible
@@ -188,7 +194,8 @@ def _score_feature(
             "baseline_n": len(league_observations),
         }
 
-    situation = _weakest_situation(source_train, source_team, unit.league)
+    league = unit.league_before_test or unit.league
+    situation = _weakest_situation(source_train, source_team, league)
     if situation is None:
         return {"model_k": 0, "model_n": 0, "base_k": 0, "base_n": 0, "baseline_n": 0}
     model_k = model_n = base_k = base_n = 0
@@ -197,7 +204,7 @@ def _score_feature(
         if situation in outcomes:
             model_k += outcomes[situation]
             model_n += 1
-    for row, team in unit.league:
+    for row, team in league:
         outcomes = _situation_records(row, team)
         if situation in outcomes:
             base_k += outcomes[situation]
@@ -299,11 +306,11 @@ def _feature_summary(
         placebo_n = sum(int(item["placebo_n"]) for item in paired)
         placebo_base_n = sum(int(item["placebo_base_n"]) for item in paired)
         if real_n and real_base_n and placebo_n and placebo_base_n:
-            real_difference = sum(int(item["real_k"]) for item in paired) / real_n
-            real_difference -= sum(int(item["real_base_k"]) for item in paired) / real_base_n
+            paired_real_difference = sum(int(item["real_k"]) for item in paired) / real_n
+            paired_real_difference -= sum(int(item["real_base_k"]) for item in paired) / real_base_n
             placebo_difference = sum(int(item["placebo_k"]) for item in paired) / placebo_n
             placebo_difference -= sum(int(item["placebo_base_k"]) for item in paired) / placebo_base_n
-            paired_differences.append(real_difference - placebo_difference)
+            paired_differences.append(paired_real_difference - placebo_difference)
     paired_real_minus_placebo = (
         sum(paired_differences) / len(paired_differences) if paired_differences else None
     )
@@ -359,7 +366,8 @@ def evaluate_group(
 ) -> dict[str, Any]:
     """Run seeded same-group team placebos for a competition group."""
     seed_values = list(range(20)) if seeds is None else list(seeds)
-    units = _make_units(rounds)
+    resolved_rounds = _resolve_winners(rounds)
+    units = _make_units(resolved_rounds)
     names = team_names or {}
     candidate_rows = {
         feature: {
@@ -368,9 +376,9 @@ def evaluate_group(
         }
         for feature in _FEATURES
     }
-    eligible = {id(unit): _eligible_source_teams(rounds, unit) for unit in units}
+    eligible = {id(unit): _eligible_source_teams(resolved_rounds, unit) for unit in units}
     f_eligible = {
-        id(unit): _eligible_source_teams(rounds, unit, feature="f")
+        id(unit): _eligible_source_teams(resolved_rounds, unit, feature="f")
         for unit in units
     }
     output: dict[str, Any] = {"features": {}}

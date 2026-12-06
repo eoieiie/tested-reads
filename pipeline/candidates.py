@@ -20,6 +20,7 @@ _UTILITY_ABILITIES = {
     "recon-bolt", "owl-drone", "haunt", "prowler", "zero-point",
     "stealth-drone",
 }
+MIN_WEAK_SITUATION_ROUNDS = 8
 
 
 @dataclass
@@ -32,6 +33,7 @@ class _Unit:
     train: list[dict[str, Any]]
     test: list[dict[str, Any]]
     league: list[tuple[dict[str, Any], str]]
+    league_before_test: list[tuple[dict[str, Any], str]] | None = None
 
 
 def _game_key(round_data: dict[str, Any]) -> tuple[str, str]:
@@ -171,12 +173,18 @@ def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
         ]
         test = list(games[test_game])
         league: list[tuple[dict[str, Any], str]] = []
+        league_before_test: list[tuple[dict[str, Any], str]] = []
         for row in rows_by_map[map_name]:
             row_game = _game_key(row)
-            if row_game in excluded[map_name] or not precedes(row_game):
+            if not precedes(row_game):
                 continue
-            league.extend((row, other_team) for other_team in _team_sides(row) if other_team != team)
-        units.append(_Unit(team, map_name, test_game, train, test, league))
+            others = [(row, other_team) for other_team in _team_sides(row) if other_team != team]
+            league_before_test.extend(others)
+            if row_game not in excluded[map_name]:
+                league.extend(others)
+        units.append(
+            _Unit(team, map_name, test_game, train, test, league, league_before_test)
+        )
     return units
 
 
@@ -919,18 +927,22 @@ def weak_situation(rounds: list[dict[str, Any]], *, _units: list[_Unit] | None =
     for unit in units:
         train_counts: defaultdict[str, Counter[str]] = defaultdict(Counter)
         league_counts: defaultdict[str, Counter[str]] = defaultdict(Counter)
+        league = unit.league_before_test or unit.league
         for row in unit.train:
             for situation, won in _situation_records(row, unit.team).items():
                 train_counts[situation]["n"] += 1
                 train_counts[situation]["k"] += won
-        for row, team in unit.league:
+        for row, team in league:
             for situation, won in _situation_records(row, team).items():
                 league_counts[situation]["n"] += 1
                 league_counts[situation]["k"] += won
         eligible = [
             situation
             for situation, counts in train_counts.items()
-            if counts["n"] >= 8 and league_counts[situation]["n"] >= 8
+            if (
+                counts["n"] >= MIN_WEAK_SITUATION_ROUNDS
+                and league_counts[situation]["n"] >= MIN_WEAK_SITUATION_ROUNDS
+            )
         ]
         if not eligible:
             scores.append(_unit_counts(unit, 0, 0, 0, 0))
@@ -949,7 +961,7 @@ def weak_situation(rounds: list[dict[str, Any]], *, _units: list[_Unit] | None =
                 test_wins += _situation_records(row, unit.team)[weakest]
                 test_n += 1
         league_wins = league_n = 0
-        for row, team in unit.league:
+        for row, team in league:
             situation_result = _situation_records(row, team)
             if weakest in situation_result:
                 league_wins += situation_result[weakest]
