@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import type { IndexData } from "./data";
+import { parseUrlState, serializeUrlState } from "./state";
+
+const index: IndexData = {
+  generated_at: "2026-01-01T00:00:00Z",
+  groups: {
+    vct: [{ team: "Alpha", slug: "alpha", maps: [{ map: "abyss", def_rounds: 20 }] }],
+    gc: [{ team: "Bravo GC", slug: "bravo-gc", maps: [{ map: "haven", def_rounds: 12 }] }],
+  },
+  validation: { vct: {}, gc: {} },
+};
+
+describe("URL state", () => {
+  it("parses valid team, map, time, tab, and item values", () => {
+    expect(parseUrlState("?team=bravo-gc&map=haven&t=0-20&tab=utility&item=turret", index)).toEqual({
+      team: "bravo-gc",
+      map: "haven",
+      t: "0-20",
+      tab: "utility",
+      item: "turret",
+      notice: "",
+    });
+  });
+
+  it("falls invalid values back to the default team, map, time, and tab with a notice", () => {
+    const state = parseUrlState("?team=missing&map=unknown&t=bad&tab=unknown", index);
+    expect(state).toEqual({
+      team: "alpha",
+      map: "abyss",
+      t: "20-40",
+      tab: "attack_plan",
+      item: "",
+      notice: "Invalid team; showing the default team. Invalid map; showing the default map for this team. Invalid time window; showing 20–40 s. Invalid tab; showing Attack plan.",
+    });
+  });
+
+  it("falls back to the first map for the selected team", () => {
+    expect(parseUrlState("?team=bravo-gc&map=abyss", index)).toMatchObject({
+      team: "bravo-gc",
+      map: "haven",
+      notice: "Invalid map; showing the default map for this team.",
+    });
+  });
+
+  it("serializes UI state while preserving the fake-data selector", () => {
+    expect(serializeUrlState({
+      team: "alpha",
+      map: "abyss",
+      t: "0-20",
+      tab: "weak_spots",
+      item: "weak|title",
+      notice: "",
+    }, "?data=fake&unused=yes")).toBe("?data=fake&unused=yes&team=alpha&map=abyss&t=0-20&tab=weak_spots&item=weak%7Ctitle");
+  });
+
+  it("removes a cleared item selection from the URL", () => {
+    expect(serializeUrlState({
+      team: "alpha",
+      map: "abyss",
+      t: "20-40",
+      tab: "attack_plan",
+      item: "",
+      notice: "",
+    }, "?item=old")).not.toContain("item=");
+  });
+});

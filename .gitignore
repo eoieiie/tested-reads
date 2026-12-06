@@ -16,3 +16,5 @@ work/
 .idea/workspace.xml
 .idea/usage.statistics.xml
 .idea/shelf/
+web/node_modules/
+web/dist/

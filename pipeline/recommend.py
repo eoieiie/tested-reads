@@ -14,6 +14,7 @@ from pipeline.candidates import (
     _team_sides,
     site_attack_stats,
 )
+from pipeline.names import ability_name, agent_name, map_name as display_map, possessive_name
 from pipeline.zones import spot_of
 
 
@@ -73,6 +74,7 @@ def _item(
     league_n: int,
     watch: list[dict[str, Any]],
     reverse: bool = False,
+    validated: bool = True,
 ) -> dict[str, Any]:
     """Create the shared recommendation schema with its comparable z-score."""
     rate = _rate(k, n)
@@ -81,6 +83,7 @@ def _item(
         "feature": feature,
         "title": title,
         "line": line,
+        "validated": validated,
         "k": k,
         "n": n,
         "rate": round(rate, 6),
@@ -145,10 +148,10 @@ def attack_plan(
             league_attack_k = int(stats.get("league_k", 0))
             league_attack_n = int(stats.get("league_n", 0))
             line = (
-                f"Site {site} was thinnest at 0:{seconds:02d} in {k}/{team_n} defence rounds "
-                f"vs league {100 * _rate(league_k, league_n):.0f}%; attackers won "
-                f"{attack_k}/{attack_n} plants there vs league "
-                f"{100 * _rate(league_attack_k, league_attack_n):.0f}%."
+                f"On {display_map(M)} defence, site {site} had the fewest defenders at 0:{seconds:02d} "
+                f"in {k}/{team_n} rounds (league {100 * _rate(league_k, league_n):.0f}%). "
+                f"Attackers who planted {site} against them won {attack_k}/{attack_n} "
+                f"(league {100 * _rate(league_attack_k, league_attack_n):.0f}%)."
             )
             item = _item(
                 feature="a",
@@ -165,6 +168,7 @@ def attack_plan(
                     ],
                     series_info,
                 ),
+                validated=seconds == 40,
             )
             item["site_attack_stats"] = {
                 "team_k": attack_k,
@@ -262,15 +266,17 @@ def utility_to_clear(
             continue
         league = league_counts[(agent, ability)]
         league_n, league_k = sum(league.values()), league[spot]
+        display_agent = agent_name(agent)
+        display_ability = ability_name(ability)
         line = (
-            f"{name}'s {agent} {ability} was most often at {spot} in {k}/{n} "
-            f"defence rounds by 0:20; league {agent}s on {M}: "
-            f"{100 * _rate(league_k, league_n):.0f}%."
+            f"{name} ({display_agent}) used {display_ability} at {spot} by 0:20 "
+            f"in {k}/{n} defence rounds (league {display_agent} on {display_map(M)}: "
+            f"{100 * _rate(league_k, league_n):.0f}%)."
         )
         recommendations.append(
             _item(
                 feature="c",
-                title=f"Clear {name}'s {ability} at {spot}",
+                title=f"Clear {possessive_name(name)} {display_ability} at {spot}",
                 line=line,
                 k=k,
                 n=n,
@@ -278,7 +284,7 @@ def utility_to_clear(
                 league_n=league_n,
                 watch=_watch_rows(
                     [
-                        (row, 20, f"{name} cast {ability} at {spot} by 0:20.")
+                        (row, 20, f"{name} used {display_ability} at {spot} by 0:20.")
                         for row in team_cast_rows[(*key, spot)]
                     ],
                     series_info,
@@ -292,11 +298,14 @@ def utility_to_clear(
 def _situation_title(situation: str) -> str:
     """Format a validated A3 situation as a short human-readable phrase."""
     side, kind, value = situation.split(":")
-    side_name = "defenders" if side == "defender" else "attackers"
+    side_name = "defence" if side == "defender" else "attack"
     if kind == "opening":
-        return f"{side_name.capitalize()} {value} the opening duel"
+        outcome = "winning" if value == "won" else "losing"
+        return f"on {side_name} after {outcome} the opening duel"
     own, opponent = value.split("_vs_")
-    return f"{side_name.capitalize()} on {own.replace('_', '/')} vs {opponent.replace('_', '/')} buys"
+    own_buy = "full-buy" if own == "full" else "eco/force"
+    opponent_buy = "full-buy" if opponent == "full" else "eco/force"
+    return f"on {side_name} in {own_buy} vs {opponent_buy} rounds"
 
 
 def weak_spots(
@@ -336,11 +345,10 @@ def weak_spots(
         k, league_k = counts["k"], league["k"]
         if n < 8 or not league_n or _rate(k, n) >= _rate(league_k, league_n):
             continue
-        title = _situation_title(situation)
-        side = situation.split(":", 1)[0]
+        title = _situation_title(situation).capitalize()
         line = (
-            f"{T}'s {side}s won after {_situation_title(situation).lower()} in {k}/{n} "
-            f"rounds; league on {M}: {100 * _rate(league_k, league_n):.0f}%."
+            f"{T} won {k}/{n} rounds {_situation_title(situation)} on {display_map(M)} "
+            f"(league {100 * _rate(league_k, league_n):.0f}%)."
         )
         recommendations.append(
             _item(
@@ -365,14 +373,20 @@ def weak_spots(
 def today_top3(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Select up to three high-confidence items, with feature diversity."""
     ordered = sorted(
-        (item for item in items if int(item.get("n", 0)) >= 8),
+        (
+            item
+            for item in items
+            if item.get("validated") is True
+            and item.get("feature") in {"a", "c", "f"}
+            and int(item.get("n", 0)) >= 8
+        ),
         key=lambda item: (-float(item.get("score", 0.0)), -int(item.get("n", 0)), str(item.get("title", ""))),
     )
     result: list[dict[str, Any]] = []
     feature_count: Counter[str] = Counter()
     for item in ordered:
         feature = str(item.get("feature", ""))
-        if feature_count[feature] >= 2:
+        if feature_count[feature] >= 1:
             continue
         result.append(item)
         feature_count[feature] += 1

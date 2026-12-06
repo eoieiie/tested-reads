@@ -17,6 +17,7 @@ from pipeline.recommend import (
     utility_to_clear,
     weak_spots,
 )
+from pipeline.names import ability_name, agent_name, map_name, possessive_name
 
 
 _ZONES = {
@@ -117,7 +118,7 @@ def test_score_rate_item_and_situation_title_signs() -> None:
     )
     assert item["rate"] == 0.25
     assert item["score"] > 0
-    assert _situation_title("defender:opening:lost") == "Defenders lost the opening duel"
+    assert _situation_title("defender:opening:lost") == "on defence after losing the opening duel"
 
 
 def test_watch_rows_are_recent_id_free_round_references() -> None:
@@ -167,6 +168,16 @@ def test_attack_plan_reports_both_windows_attack_stats_and_k_n_lines() -> None:
     assert all(item["k"] == 10 and item["n"] == 10 for item in items)
     assert all(item["score"] > 0 for item in items)
     assert all(f"{item['k']}/{item['n']}" in item["line"] for item in items)
+    assert {item["validated"] for item in items} == {False, True}
+    assert next(item for item in items if "0:40" in item["title"])["line"] == (
+        "On Testmap defence, site B had the fewest defenders at 0:40 in 10/10 rounds "
+        "(league 90%). Attackers who planted B against them won 10/10 (league 0%)."
+    )
+    assert next(item for item in items if "0:20" in item["title"])["line"] == (
+        "On Testmap defence, site B had the fewest defenders at 0:20 in 10/10 rounds "
+        "(league 90%). Attackers who planted B against them won 10/10 (league 0%)."
+    )
+    assert next(item for item in items if "0:20" in item["title"])["validated"] is False
     assert all(item["site_attack_stats"]["team_n"] == 10 for item in items)
     assert all(item["watch"] and len(item["watch"]) <= 12 for item in items)
 
@@ -196,7 +207,11 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
     assert item["k"] == item["n"] == 6
     assert item["league_k"] == 1 and item["league_n"] == 6
     assert item["score"] > 0
-    assert "6/6" in item["line"]
+    assert item["line"] == (
+        "Alpha Player 0 (Killjoy) used Turret at A Main by 0:20 in 6/6 defence rounds "
+        "(league Killjoy on Testmap: 17%)."
+    )
+    assert item["validated"] is True
     assert item["watch"] and all("id" not in row for row in item["watch"])
 
 
@@ -224,26 +239,115 @@ def test_weak_spots_require_eight_rounds_and_score_league_minus_team() -> None:
 
     items = weak_spots(team_rounds + league_rounds, "Alpha", "testmap")
 
-    opening_loss = next(item for item in items if "lost the opening" in item["title"].lower())
+    opening_loss = next(item for item in items if "losing the opening" in item["title"].lower())
     assert opening_loss["k"] == 0
     assert opening_loss["n"] == 8
     assert opening_loss["league_k"] == 7
     assert opening_loss["league_n"] == 8
     assert opening_loss["score"] > 0
-    assert "0/8" in opening_loss["line"]
+    assert opening_loss["line"] == (
+        "Alpha won 0/8 rounds on defence after losing the opening duel on Testmap "
+        "(league 88%)."
+    )
+    assert opening_loss["validated"] is True
     assert opening_loss["watch"] and len(opening_loss["watch"]) <= 12
 
 
-def test_today_top3_enforces_confidence_and_feature_diversity() -> None:
+def test_display_names_and_unknown_identifier_fallbacks() -> None:
+    assert agent_name("kay/o") == "KAY/O"
+    assert agent_name("killjoy") == "Killjoy"
+    assert agent_name("vyse") == "Vyse"
+    assert agent_name("unknown-agent") == "Unknown Agent"
+    assert {
+        identifier: ability_name(identifier)
+        for identifier in (
+            "zero-point",
+            "trapwire",
+            "alarmbot",
+            "turret",
+            "recon-bolt",
+            "spycam",
+            "nanoswarm",
+            "owl-drone",
+            "haunt",
+            "prowler",
+            "razorvine",
+            "shear",
+            "arc-rose",
+            "sonic-sensor",
+            "gravnet",
+            "trademark",
+            "stealth-drone",
+        )
+    } == {
+        "zero-point": "ZERO/POINT",
+        "trapwire": "Trapwire",
+        "alarmbot": "Alarmbot",
+        "turret": "Turret",
+        "recon-bolt": "Recon Bolt",
+        "spycam": "Spycam",
+        "nanoswarm": "Nanoswarm",
+        "owl-drone": "Owl Drone",
+        "haunt": "Haunt",
+        "prowler": "Prowler",
+        "razorvine": "Razorvine",
+        "shear": "Shear",
+        "arc-rose": "Arc Rose",
+        "sonic-sensor": "Sonic Sensor",
+        "gravnet": "GravNet",
+        "trademark": "Trademark",
+        "stealth-drone": "Stealth Drone",
+    }
+    assert ability_name("unknown-ability") == "Unknown Ability"
+    assert map_name("abyss") == "Abyss"
+    assert map_name("new-map") == "New Map"
+
+
+def test_possessive_names_ending_in_s_use_only_an_apostrophe() -> None:
+    assert possessive_name("Sentinels") == "Sentinels'"
+    assert possessive_name("Asuna") == "Asuna's"
+
+
+def test_weak_spot_situations_use_the_eight_supported_descriptions() -> None:
+    assert [
+        _situation_title(situation)
+        for situation in (
+            "defender:opening:lost",
+            "defender:opening:won",
+            "attacker:opening:lost",
+            "attacker:opening:won",
+            "defender:buy:full_vs_full",
+            "defender:buy:full_vs_eco_force",
+            "defender:buy:eco_force_vs_full",
+            "attacker:buy:full_vs_full",
+            "attacker:buy:full_vs_eco_force",
+            "attacker:buy:eco_force_vs_full",
+        )
+    ] == [
+        "on defence after losing the opening duel",
+        "on defence after winning the opening duel",
+        "on attack after losing the opening duel",
+        "on attack after winning the opening duel",
+        "on defence in full-buy vs full-buy rounds",
+        "on defence in full-buy vs eco/force rounds",
+        "on defence in eco/force vs full-buy rounds",
+        "on attack in full-buy vs full-buy rounds",
+        "on attack in full-buy vs eco/force rounds",
+        "on attack in eco/force vs full-buy rounds",
+    ]
+
+
+def test_today_top3_uses_only_validated_feature_types() -> None:
     items = [
-        {"feature": "a40", "title": "a1", "score": 5, "n": 10},
-        {"feature": "a40", "title": "a2", "score": 4, "n": 10},
-        {"feature": "a40", "title": "a3", "score": 3, "n": 10},
-        {"feature": "c", "title": "c1", "score": 2, "n": 8},
-        {"feature": "f", "title": "f1", "score": 1, "n": 7},
+        {"feature": "a", "title": "0:20", "score": 9, "n": 10, "validated": False},
+        {"feature": "a", "title": "0:40", "score": 5, "n": 10, "validated": True},
+        {"feature": "a", "title": "second attack", "score": 4, "n": 10, "validated": True},
+        {"feature": "c", "title": "utility", "score": 3, "n": 8, "validated": True},
+        {"feature": "f", "title": "weak", "score": 2, "n": 8, "validated": True},
+        {"feature": "other", "title": "unvalidated type", "score": 10, "n": 12, "validated": True},
     ]
 
     selected = today_top3(items)
 
-    assert [item["title"] for item in selected] == ["a1", "a2", "c1"]
-    assert max(sum(item["feature"] == feature for item in selected) for feature in {item["feature"] for item in selected}) <= 2
+    assert [item["title"] for item in selected] == ["0:40", "utility", "weak"]
+    assert all(item["validated"] for item in selected)
