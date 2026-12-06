@@ -1,0 +1,1 @@
+"""Safe reporting helpers for pipeline jobs."""
