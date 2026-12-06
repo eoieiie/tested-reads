@@ -175,6 +175,12 @@ main {
   font-size: 11px;
 }
 
+.selection-period {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .sample-count,
 .panel-heading > span {
   color: var(--muted);

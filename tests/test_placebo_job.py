@@ -38,6 +38,8 @@ def test_apply_team_specific_sets_every_validation_feature() -> None:
                 "c": {
                     "real_difference": 0.12,
                     "placebo_mean_difference": -0.02,
+                    "placebo_mean_rate": 0.31,
+                    "baseline_rate": 0.33,
                     "real_minus_placebo_difference": 0.14,
                     "real_minus_placebo_interval": [-0.1, 0.2],
                 },
@@ -57,12 +59,16 @@ def test_apply_team_specific_sets_every_validation_feature() -> None:
         "other_team_edge": -0.02,
         "difference": 0.14,
         "difference_interval": [-0.1, 0.2],
+        "placebo_rate": 0.31,
+        "league_rate": 0.33,
     }
     assert validation["vct"]["features"]["a20"]["team_specific_check"] == {
         "real_edge": None,
         "other_team_edge": None,
         "difference": None,
         "difference_interval": [None, None],
+        "placebo_rate": None,
+        "league_rate": None,
     }
     assert validation["vct"]["use_today_features"] == ["a40", "f"]
 

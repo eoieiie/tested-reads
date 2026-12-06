@@ -12,7 +12,7 @@ import {
   type TeamMapData,
   type ValidationGroup,
 } from "./data";
-import { formatDataPeriod, selectBriefItems } from "./brief";
+import { formatDataPeriod, formatGroupCoverage, selectBriefItems } from "./brief";
 import {
   escapeHtml,
   featureLabel,
@@ -27,6 +27,7 @@ import {
   formatRecommendationStat,
   formatTeamSpecificConclusion,
   formatTeamSpecificTable,
+  formatUtilityPlaceboSentence,
   formatTime,
   formatTimedSummary,
   isBelowRoundThreshold,
@@ -103,13 +104,22 @@ if (mount) {
 
   const validationTable = (group: ValidationGroup): string => {
     const features = group.features ?? {};
-    return `<table class="validation-table"><thead><tr><th>Measurement</th><th>Model</th><th>League</th><th>95% cluster-bootstrap difference interval</th><th>n</th><th>Status</th></tr></thead><tbody>${Object.entries(validationLabels).map(([key, label]) => {
+    return `<table class="validation-table"><thead><tr><th>Measurement</th><th>Held-out edge vs league (95% interval)</th><th>Model</th><th>League</th><th>n</th><th>Status</th></tr></thead><tbody>${Object.entries(validationLabels).map(([key, label]) => {
       const metric = key === "habits_strong" ? group.habits_strong : features[key] ?? group[key as keyof ValidationGroup];
       if (!metric || Array.isArray(metric) || typeof metric !== "object" || !("difference_interval" in metric)) return "";
       const interval = metric.difference_interval ?? [null, null];
       const formatValue = (value: number | null): string => key === "e" && value !== null ? value.toFixed(2) : formatPercent(value, 1);
       const passed = key === "habits_strong" ? group.habits_strong?.passed === true : (group.passed ?? []).includes(key);
-      return `<tr><td>${label}</td><td>${formatValue(metric.model_rate)}</td><td>${formatValue(metric.baseline_rate)}</td><td>[${formatValue(interval[0])}, ${formatValue(interval[1])}]</td><td>${formatCount(metric.n)}</td><td>${passed ? "Passed" : "Not passed"}</td></tr>`;
+      const difference = metric.model_rate !== null && metric.baseline_rate !== null
+        ? key === "e" ? metric.baseline_rate - metric.model_rate : metric.model_rate - metric.baseline_rate
+        : null;
+      const edgeInterval = key === "e"
+        ? [interval[1] === null ? null : -interval[1], interval[0] === null ? null : -interval[0]]
+        : interval;
+      const edge = key === "e"
+        ? `${difference === null ? "—" : `${difference >= 0 ? "+" : ""}${difference.toFixed(2)} s`} [${edgeInterval[0] === null ? "—" : `${edgeInterval[0] >= 0 ? "+" : ""}${edgeInterval[0].toFixed(2)} s`}, ${edgeInterval[1] === null ? "—" : `${edgeInterval[1] >= 0 ? "+" : ""}${edgeInterval[1].toFixed(2)} s`}]`
+        : `${formatPp(difference === null ? null : difference * 100)} [${formatPp(interval[0] === null ? null : interval[0] * 100)}, ${formatPp(interval[1] === null ? null : interval[1] * 100)}]`;
+      return `<tr><td>${label}</td><td>${edge}</td><td>${formatValue(metric.model_rate)}</td><td>${formatValue(metric.baseline_rate)}</td><td>${formatCount(metric.n)}</td><td>${passed ? "Passed" : "Not passed"}</td></tr>`;
     }).join("")}</tbody></table>`;
   };
 
@@ -121,7 +131,10 @@ if (mount) {
     ${index ? (["vct", "gc"] as const).map((groupName) => {
       const group = index!.validation[groupName];
       const groupLabel = groupName === "vct" ? "VCT" : "Game Changers";
-      return `<section><h3>${groupLabel}</h3>${validationTable(group)}<p class="not-built">Not built: ${escapeHtml((group.not_built ?? []).join(", ") || "none listed")}.</p></section>`;
+      const coverage = formatGroupCoverage(groupLabel, index!.event_coverage?.[groupName]);
+      const utilityCheck = group.features?.c?.team_specific_check;
+      const placeboSentence = formatUtilityPlaceboSentence(utilityCheck?.placebo_rate, utilityCheck?.league_rate);
+      return `<section><h3>${groupLabel}</h3><p class="event-coverage">${escapeHtml(coverage)}</p>${placeboSentence ? `<p class="placebo-explanation">${escapeHtml(placeboSentence)}</p>` : ""}${validationTable(group)}<p class="not-built">Not built: ${escapeHtml((group.not_built ?? []).join(", ") || "none listed")}.</p></section>`;
     }).join("") : ""}
     ${index?.method?.length ? `<section><h3>Method</h3><ul>${index.method.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul></section>` : ""}
     <p>Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. Raw data is not included in this repository or the app; it can be loaded from the GRID starter repository through STL_DATA_DIR.</p>
@@ -407,7 +420,7 @@ if (mount) {
         </article>`;
       }).join("");
       mount.innerHTML = `<main class="brief-page">
-        <header class="brief-header"><div><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1><p>Data period: ${escapeHtml(formatDataPeriod(index.data_period))}</p></div><button class="brief-print" data-action="print-brief">Print</button></header>
+        <header class="brief-header"><div><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1><p class="selection-period">Data period: ${escapeHtml(formatDataPeriod(teamData.data_period))}</p></div><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards || "<p>No aggregate signals are available for this selection.</p>"}</section>
           <section class="brief-map"><h2>Top item map layer</h2><canvas id="brief-map" aria-label="Map layer for the strongest item" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p></section>
         </div>
@@ -442,7 +455,7 @@ if (mount) {
     ${state.notice ? `<p class="notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
     <main>
       <section class="today-section" aria-labelledby="today-title">
-        <div class="section-heading"><div><p class="eyebrow">${escapeHtml(teamData.team)}${teamData.self_scout ? ` <span class="self-scout-tag">Self-scout</span>` : ""} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p><h1 id="today-title">${todayTitle}</h1></div></div>
+        <div class="section-heading"><div><p class="eyebrow">${escapeHtml(teamData.team)}${teamData.self_scout ? ` <span class="self-scout-tag">Self-scout</span>` : ""} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p><h1 id="today-title">${todayTitle}</h1><p class="selection-period">Data period: ${escapeHtml(formatDataPeriod(teamData.data_period))}</p></div></div>
         <div class="today-grid">${todayContent}</div>
         ${todayPanelItem ? watchPanel(todayPanelItem, "today") : ""}
       </section>

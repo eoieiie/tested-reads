@@ -46,6 +46,7 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   });
   await page.goto("/?data=fake&team=fake-bravo");
   await expect(page.getByRole("heading", { name: "Use today" })).toBeVisible();
+  await expect(page.locator(".selection-period")).toHaveText("Data period: 2026-01-01");
 
   const cards = page.locator(".today-card");
   await expect(cards).toHaveCount(3);
@@ -55,7 +56,8 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   await expect(cards.nth(0)).not.toHaveClass(/selected/);
   await expect(page.locator(".legend-label")).toHaveText("rounds");
   const todayText = await page.locator(".today-section").innerText();
-  expect(todayText).not.toMatch(/(?<![A-Za-z0-9_])\d{4,}(?![A-Za-z0-9_])/);
+  const textWithoutDate = todayText.replace(/Data period: \d{4}-\d{2}-\d{2}(?: to \d{4}-\d{2}-\d{2})?/, "");
+  expect(textWithoutDate).not.toMatch(/(?<![A-Za-z0-9_])\d{4,}(?![A-Za-z0-9_])/);
   for (const card of await cards.all()) await expect(card).not.toContainText("league 0%");
   await expect(page.locator('.today-card[data-feature="habit"]')).toHaveCount(0);
   const otherCardHeights = await Promise.all([
@@ -150,11 +152,16 @@ test("the fake index default drives selection and user-facing labels", async ({ 
     alpha.team = "1234";
     data.default = { team: alpha.slug, map: alpha.maps[0].map };
     data.cloud9_opponents = ["fake-bravo", "fake-alpha"];
+    data.event_coverage = {
+      vct: { events: ["VCT Fake Kickoff", "Masters Fake"], data_period: { start: "2025-01-01", end: "2025-08-31" } },
+      gc: { events: ["Game Changers Fake"], data_period: { start: "2025-02-01", end: "2025-02-01" } },
+    };
     for (const group of Object.values(data.validation) as { features: Record<string, Record<string, unknown>>; passed: string[] }[]) {
       for (const feature of ["a40", "c", "f"]) {
         const metric = group.features[feature];
         metric.model_rate = 0.6;
         metric.baseline_rate = 0.4;
+        metric.difference_interval = [0.05, 0.35];
         metric.n = 4038;
         metric.team_specific = feature === "c";
         metric.team_specific_check = {
@@ -162,8 +169,14 @@ test("the fake index default drives selection and user-facing labels", async ({ 
           other_team_edge: -0.02,
           difference: 0.22,
           difference_interval: [0.1, 0.3],
+          placebo_rate: 0.3,
+          league_rate: 0.4,
         };
       }
+      const timing = group.features.e;
+      timing.model_rate = 0.3;
+      timing.baseline_rate = 0.4;
+      timing.difference_interval = [-0.15, -0.05];
     }
     await route.fulfill({ response, json: data });
   });
@@ -186,6 +199,16 @@ test("the fake index default drives selection and user-facing labels", async ({ 
     "Only these signals kept their edge when we swapped in another team's history: Utility (VCT, Game Changers).",
   );
   await expect(dialog).toContainText("4,038");
+  await expect(dialog).toContainText("VCT: VCT Fake Kickoff and Masters Fake (2025-01-01 to 2025-08-31)");
+  await expect(dialog).toContainText("Game Changers: Game Changers Fake (2025-02-01)");
+  await expect(dialog.locator(".validation-table:not(.team-specific-table)").first()).toContainText("Held-out edge vs league");
+  await expect(dialog.locator(".validation-table:not(.team-specific-table)").first()).toContainText(
+    "+20.0 pp [+5.0 pp, +35.0 pp]",
+  );
+  await expect(dialog.locator(".validation-table:not(.team-specific-table)").first()).toContainText(
+    "+0.10 s [+0.05 s, +0.15 s]",
+  );
+  await expect(dialog).toContainText("(30.0% vs 40.0%)");
   await expect(dialog).not.toContainText("map cells");
   const bareNumbers = await page.locator("#app *").evaluateAll((elements) =>
     elements.filter((element) => element.children.length === 0 && /^\d{4,}$/.test(element.textContent?.trim() ?? ""))
@@ -328,6 +351,7 @@ test("Brief opens a printable one-page A4 landscape PDF", async ({ page }) => {
   await page.context().route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
+    data.data_period = { start: "2025-01-16", end: "2025-08-31" };
     const top = {
       feature: "a40", title: "Synthetic brief top", headline: "Synthetic brief headline", line: "Fake aggregate",
       stat: "4/6 · league 2/6", plan: "Synthetic brief plan", use_today: true, matches_seen: 4, matches_total: 6,
@@ -348,7 +372,7 @@ test("Brief opens a printable one-page A4 landscape PDF", async ({ page }) => {
 
   await expect(brief).toHaveURL(/view=brief&team=fake-bravo&map=fakemapa&data=fake/);
   await expect(brief.getByRole("heading", { name: "Synthetic brief headline" })).toBeVisible();
-  await expect(brief.locator(".brief-header")).toContainText("Data period: 2026-01-01 to 2026-02-01");
+  await expect(brief.locator(".brief-header")).toContainText("Data period: 2025-01-16 to 2025-08-31");
   await expect(brief.locator(".brief-card")).toHaveCount(2);
   await expect(brief.locator(".brief-map .legend-title")).toHaveText("Synthetic brief layer");
   await expect(brief.locator(".brief-notice")).toContainText("Official GRID esports data");

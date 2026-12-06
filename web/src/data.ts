@@ -12,6 +12,16 @@ export interface TeamEntry {
   maps: MapEntry[];
 }
 
+export interface DataPeriod {
+  start: string;
+  end: string;
+}
+
+export interface EventCoverage {
+  events: string[];
+  data_period: DataPeriod | null;
+}
+
 export interface ValidationMetric {
   model_rate: number | null;
   baseline_rate: number | null;
@@ -28,6 +38,8 @@ export interface ValidationFeature extends ValidationMetric {
     other_team_edge: number | null;
     difference: number | null;
     difference_interval: [number | null, number | null];
+    placebo_rate?: number | null;
+    league_rate?: number | null;
   };
 }
 
@@ -45,7 +57,8 @@ export interface ValidationGroup {
 
 export interface IndexData {
   generated_at: string;
-  data_period?: { start: string; end: string } | null;
+  data_period?: DataPeriod | null;
+  event_coverage?: Record<GroupName, EventCoverage>;
   groups: Record<GroupName, TeamEntry[]>;
   validation: Record<GroupName, ValidationGroup>;
   default?: { team: string; map: string } | null;
@@ -150,6 +163,7 @@ export interface TeamMapData {
   map: string;
   group: GroupName;
   def_rounds: number;
+  data_period?: DataPeriod | null;
   self_scout?: boolean;
   today: RecommendationItem[];
   attack_plan_summary?: string;

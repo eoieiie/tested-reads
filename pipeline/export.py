@@ -620,6 +620,39 @@ def _coverage_stats(
     }
 
 
+def _data_period(
+    rows: list[dict[str, Any]], series_info: dict[str, dict[str, Any]]
+) -> dict[str, str] | None:
+    """Return the UTC date bounds of scheduled series contributing these rounds."""
+    starts = sorted(
+        start
+        for series_id in {str(row.get("series_id", "")) for row in rows}
+        if (start := parse_scheduled_start(series_info.get(series_id, {}).get("scheduled_start"))) is not None
+    )
+    if not starts:
+        return None
+    return {"start": starts[0].date().isoformat(), "end": starts[-1].date().isoformat()}
+
+
+def _event_coverage(
+    rows: list[dict[str, Any]], series_info: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    """Return chronological distinct event names and scheduled dates for contributing rounds."""
+    contributing: list[tuple[float, str, str]] = []
+    for series_id in {str(row.get("series_id", "")) for row in rows}:
+        metadata = series_info.get(series_id, {})
+        event = str(metadata.get("event", "")).strip()
+        if not event:
+            continue
+        start = parse_scheduled_start(metadata.get("scheduled_start"))
+        contributing.append((start.timestamp() if start is not None else float("inf"), series_id, event))
+    events: list[str] = []
+    for _timestamp, _series_id, event in sorted(contributing):
+        if event not in events:
+            events.append(event)
+    return {"events": events, "data_period": _data_period(rows, series_info)}
+
+
 def _today_scopes(items: list[dict[str, Any]]) -> set[str]:
     """Return validated filler stages, keeping descriptive cards out of on-map coverage."""
     scopes: set[str] = set()
@@ -729,6 +762,10 @@ def export_data(
         if period_starts
         else None
     )
+    event_coverage = {
+        group: _event_coverage(grouped_rounds[group], series_info)
+        for group in ("vct", "gc")
+    }
 
     for group in ("vct", "gc"):
         group_metrics = metrics.get(group, {})
@@ -840,6 +877,7 @@ def export_data(
             team_display = display_names[group].get(team, team)
             slug = team_slugs[(f"{group}:{team}", team_display)]
             def_rounds = len(rows)
+            team_map_period = _data_period(rows, series_info)
             callout_data = callouts.get(map_name)
             if callout_data is None:
                 raise ExportError(f"missing callouts for map: {map_name}")
@@ -933,6 +971,7 @@ def export_data(
                 "map": map_name,
                 "group": group,
                 "def_rounds": def_rounds,
+                "data_period": team_map_period,
                 "self_scout": team_display in {"Cloud9", "Cloud9 GC"},
                 "today": today_items,
                 "attack_plan_summary": _recommendation_summary(team_display, attacks),
@@ -1001,6 +1040,7 @@ def export_data(
     index = {
         "generated_at": generated,
         "data_period": data_period,
+        "event_coverage": event_coverage,
         "groups": index_groups,
         "default": default_entry,
         "cloud9_opponents": cloud9_opponents,

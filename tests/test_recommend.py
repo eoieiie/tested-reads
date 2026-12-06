@@ -18,6 +18,7 @@ from pipeline.recommend import (
     attack_plan_t20_note,
     habit_item,
     today_top3,
+    _utility_plan,
     utility_to_clear,
     weak_spots,
     weak_spots_all_maps,
@@ -302,8 +303,26 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
         "Alpha Player 0 (Killjoy) used Turret at A Main by 0:20 in 6/6 defence rounds "
         "(league Killjoy on Testmap: 17%)."
     )
+    assert item["plan"] == "Expect Turret set from A Main before 0:20: check it before you commit there."
     assert item["validated"] is True
     assert item["watch"] and all("id" not in row for row in item["watch"])
+
+
+def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
+    assert _utility_plan("trapwire", "Trapwire", "A Main") == (
+        "Expect Trapwire set from A Main before 0:20: check it before you commit there."
+    )
+    assert _utility_plan("recon-bolt", "Recon Bolt", "Mid Window") == (
+        "Expect Recon Bolt thrown from Mid Window before 0:20 "
+        "(cast spot, not where it lands): don't take that fight in the open early."
+    )
+
+
+def test_unknown_utility_uses_the_thrown_plan() -> None:
+    assert _utility_plan("unknown-ability", "Unknown Ability", "Mid Window") == (
+        "Expect Unknown Ability thrown from Mid Window before 0:20 "
+        "(cast spot, not where it lands): don't take that fight in the open early."
+    )
 
 
 def test_weak_spots_require_eight_rounds_and_score_league_minus_team() -> None:

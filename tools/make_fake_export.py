@@ -80,7 +80,11 @@ def build_fake_export(output_directory: str | Path, seed: int = 17) -> dict[str,
 
         series_group = {str(rounds[0]["series_id"]): "vct"} if rounds else {}
         series_info = {
-            str(rounds[0]["series_id"]): {"event": "VCT Fake Event", "date": "2026-01-01"}
+            str(rounds[0]["series_id"]): {
+                "event": "VCT Fake Event",
+                "date": "2026-01-01",
+                "scheduled_start": "2026-01-01T00:00:00Z",
+            }
         } if rounds else {}
         group_rounds = rounds
         cards = player_cards(group_rounds, zones)

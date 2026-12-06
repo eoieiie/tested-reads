@@ -47,6 +47,8 @@ def _apply_team_specific(validation: dict[str, Any], placebo: dict[str, Any]) ->
                 "other_team_edge": summary.get("placebo_mean_difference"),
                 "difference": summary.get("real_minus_placebo_difference"),
                 "difference_interval": summary.get("real_minus_placebo_interval", [None, None]),
+                "placebo_rate": summary.get("placebo_mean_rate"),
+                "league_rate": summary.get("baseline_rate"),
             }
         group_validation["use_today_features"] = [
             feature

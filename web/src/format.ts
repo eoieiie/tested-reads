@@ -43,25 +43,36 @@ export function formatTeamSpecificTable(validation: Record<GroupName, Validation
   const rows = groups.flatMap(([group, groupLabel]) =>
     Object.entries(labels).map(([feature, label]) => {
       const metric = validation[group].features?.[feature];
-      const check = metric?.team_specific_check;
-      const realEdge = check?.real_edge
-        ?? (metric?.model_rate !== null && metric?.model_rate !== undefined
-          && metric?.baseline_rate !== null && metric?.baseline_rate !== undefined
-          ? metric.model_rate - metric.baseline_rate
-          : null);
-      const edgeText = (value: number | null | undefined): string =>
-        value === null || value === undefined || !Number.isFinite(value) ? "—" : formatPp(value * 100);
-      const interval = check?.difference_interval ?? [null, null];
-      const differenceText = check?.difference === null || check?.difference === undefined
-        ? "—"
-        : `${formatPp(check.difference * 100)} [${edgeText(interval[0])}, ${edgeText(interval[1])}]`;
+      const interval = metric?.difference_interval ?? [null, null];
+      const hasEdge = metric?.model_rate !== null && metric?.model_rate !== undefined
+        && metric?.baseline_rate !== null && metric?.baseline_rate !== undefined;
+      const edgeText = hasEdge
+        ? `${formatPp((metric.model_rate! - metric.baseline_rate!) * 100)} [${formatPp(interval[0] === null ? null : interval[0] * 100)}, ${formatPp(interval[1] === null ? null : interval[1] * 100)}]`
+        : "—";
       const status = metric?.team_specific === undefined
         ? "Not available"
         : metric.team_specific ? "Passed" : "Not passed";
-      return `<tr><td>${groupLabel}</td><td>${label}</td><td>${edgeText(realEdge)}</td><td>${edgeText(check?.other_team_edge)}</td><td>${differenceText}</td><td>${status}</td></tr>`;
+      return `<tr><td>${groupLabel}</td><td>${label}</td><td>${edgeText}</td><td>${status}</td></tr>`;
     }),
   ).join("");
-  return `<table class="validation-table team-specific-table"><thead><tr><th>Group</th><th>Signal</th><th>Real edge vs league</th><th>Other-team history edge</th><th>Difference (95% interval)</th><th>Team-specific check</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="validation-table team-specific-table"><thead><tr><th>Group</th><th>Signal</th><th>Held-out edge vs league (95% interval)</th><th>Placebo check</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+export function formatUtilityPlaceboSentence(
+  placeboRate: number | null | undefined,
+  leagueRate: number | null | undefined,
+): string | null {
+  if (
+    placeboRate === null || placeboRate === undefined || !Number.isFinite(placeboRate)
+    || leagueRate === null || leagueRate === undefined || !Number.isFinite(leagueRate)
+  ) {
+    return null;
+  }
+  const rates = `(${formatPercent(placeboRate, 1)} vs ${formatPercent(leagueRate, 1)})`;
+  if (placeboRate < leagueRate) {
+    return `With another team's history, utility predictions do worse than the league average ${rates}, so the gap to the placebo is larger than the edge over the league; we report the edge over the league.`;
+  }
+  return `With another team's history, utility predictions do not do worse than the league average ${rates}; we report the edge over the league.`;
 }
 
 export function formatRecommendationHeadline(item: RecommendationItem): string {

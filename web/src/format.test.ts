@@ -8,6 +8,7 @@ import {
   formatKn,
   formatPercent,
   formatPp,
+  formatUtilityPlaceboSentence,
   formatRecommendationHeadline,
   formatRecommendationRow,
   formatRecommendationStat,
@@ -64,10 +65,22 @@ describe("display formatting", () => {
       "Only these signals kept their edge when we swapped in another team's history: Utility (VCT, Game Changers).",
     );
     const table = formatTeamSpecificTable(validation);
-    expect(table).toContain("Real edge vs league");
-    expect(table).toContain("Other-team history edge");
-    expect(table).toContain("-1.0 pp [-3.0 pp, +1.0 pp]");
+    expect(table).toContain("Held-out edge vs league (95% interval)");
+    expect(table).toContain("+6.0 pp [+2.0 pp, +10.0 pp]");
     expect(table).not.toContain("a40");
+  });
+
+  it("explains the Utility placebo against the league and handles missing rates", () => {
+    expect(formatUtilityPlaceboSentence(0.312, 0.344)).toBe(
+      "With another team's history, utility predictions do worse than the league average "
+      + "(31.2% vs 34.4%), so the gap to the placebo is larger than the edge over the league; "
+      + "we report the edge over the league.",
+    );
+    expect(formatUtilityPlaceboSentence(0.35, 0.344)).toBe(
+      "With another team's history, utility predictions do not do worse than the league average "
+      + "(35.0% vs 34.4%); we report the edge over the league.",
+    );
+    expect(formatUtilityPlaceboSentence(null, 0.344)).toBeNull();
   });
 
   it("formats recommendation headlines, stats, and match coverage", () => {

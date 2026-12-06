@@ -18,6 +18,8 @@ from pipeline.export import (
     _recommendation_summary,
     _self_scout_copy,
     _coverage_stats,
+    _data_period,
+    _event_coverage,
     _spot_marker,
     _today_scopes,
     assign_slugs,
@@ -273,7 +275,13 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
         metrics,
         candidates,
         {"fake-series": "vct"},
-        {"fake-series": {"event": "VCT Fake Event", "date": "2026-01-01"}},
+        {
+            "fake-series": {
+                "event": "VCT Fake Event",
+                "date": "2026-01-01",
+                "scheduled_start": "2026-01-01T00:00:00Z",
+            }
+        },
         tmp_path,
         generated_at="2026-01-01T00:00:00Z",
     )
@@ -282,7 +290,7 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
     bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
     assert result["files"] == 4
-    assert result["total_kb"] == 12.239
+    assert result["total_kb"] == 12.494
     assert result["teams"] == 2 and result["maps"] == 1
     assert result["vct_use_today_0"] == 2
     assert result["gc_use_today_0"] == 0
@@ -295,7 +303,12 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     assert index["use_today_features"] == {"vct": [], "gc": []}
     assert index["validation"]["vct"]["use_today_features"] == []
     assert index["validation"]["vct"]["not_built"] == ["First-duel location", "Next-round buy", "Retake timing"]
+    assert index["event_coverage"]["vct"] == {
+        "events": ["VCT Fake Event"],
+        "data_period": {"start": "2026-01-01", "end": "2026-01-01"},
+    }
     assert alpha["def_rounds"] == 4 and bravo["def_rounds"] == 4
+    assert alpha["data_period"] == {"start": "2026-01-01", "end": "2026-01-01"}
     assert all(card["player"].startswith("Alpha") for card in alpha["players"])
     assert all(card["window"] in {"t15", "t30"} for card in alpha["players"])
     assert all("vs_league_pp" in card and "held_k" in card and "held_n" in card for card in alpha["players"])
@@ -304,6 +317,41 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     assert alpha["today"] and alpha["today"][0]["kind"] == "notice"
     assert all(item["k"] >= 0 and f"{item['k']}/{item['n']}" in item["line"] for item in alpha["attack_plan"])
     assert all(card["player"].startswith("Bravo") for card in bravo["players"])
+
+
+def test_data_period_uses_only_scheduled_starts_of_contributing_series() -> None:
+    rows = [
+        {"series_id": "earlier", "map": "testmap"},
+        {"series_id": "later", "map": "testmap"},
+        {"series_id": "missing-date", "map": "testmap"},
+    ]
+    series_info = {
+        "earlier": {"scheduled_start": "2025-01-16T22:00:00-05:00"},
+        "later": {"scheduled_start": "2025-08-31T12:00:00Z"},
+        "missing-date": {"date": "2026-09-02"},
+        "unused": {"scheduled_start": "2024-01-01T00:00:00Z"},
+    }
+
+    assert _data_period(rows, series_info) == {"start": "2025-01-17", "end": "2025-08-31"}
+
+
+def test_event_coverage_includes_events_with_group_rounds_in_chronological_order() -> None:
+    rows = [
+        {"series_id": "late"},
+        {"series_id": "early"},
+        {"series_id": "no-event"},
+    ]
+    series_info = {
+        "late": {"event": "VCT Stage 2", "scheduled_start": "2025-08-31T00:00:00Z"},
+        "early": {"event": "VCT Kickoff", "scheduled_start": "2025-01-16T00:00:00Z"},
+        "no-event": {"scheduled_start": "2025-03-01T00:00:00Z"},
+        "unused": {"event": "Unused event", "scheduled_start": "2024-01-01T00:00:00Z"},
+    }
+
+    assert _event_coverage(rows, series_info) == {
+        "events": ["VCT Kickoff", "VCT Stage 2"],
+        "data_period": {"start": "2025-01-16", "end": "2025-08-31"},
+    }
 
 
 def test_self_scout_copy_uses_second_person_for_each_card_kind() -> None:

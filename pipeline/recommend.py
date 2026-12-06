@@ -18,6 +18,20 @@ from pipeline.names import ability_name, agent_name, map_name as display_map, po
 from pipeline.team_names import team_id as team_identity
 from pipeline.zones import spot_of, zone_of
 
+_PLACED_UTILITY_ABILITIES = {
+    "trapwire",
+    "alarmbot",
+    "turret",
+    "spycam",
+    "nanoswarm",
+    "razorvine",
+    "shear",
+    "arc-rose",
+    "sonic-sensor",
+    "trademark",
+    "cyber-cage",
+}
+
 
 def _rate(k: int, n: int) -> float:
     """Return a rate or zero when no observations are available."""
@@ -154,6 +168,16 @@ def _item(
         "score": round(_score(rate, league_rate, n, reverse), 6),
         "watch": watch[:12],
     }
+
+
+def _utility_plan(ability: str, display_ability: str, spot: str) -> str:
+    """Describe a placement check or an early cast threat without implying landing data."""
+    if ability.lower() in _PLACED_UTILITY_ABILITIES:
+        return f"Expect {display_ability} set from {spot} before 0:20: check it before you commit there."
+    return (
+        f"Expect {display_ability} thrown from {spot} before 0:20 "
+        "(cast spot, not where it lands): don't take that fight in the open early."
+    )
 
 
 def attack_plan(
@@ -414,7 +438,7 @@ def utility_to_clear(
                 ),
                 validated=validated,
                 headline=f"{spot} · {display_ability} by 0:20",
-                plan=f"Expect {display_ability} from {spot} before 0:20: clear it or avoid that fight early.",
+                plan=_utility_plan(ability, display_ability, spot),
                 matches_seen=matches_seen,
                 matches_total=matches_total,
             )

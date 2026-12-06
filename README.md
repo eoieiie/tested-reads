@@ -17,16 +17,22 @@ For each team and map, we hold out its latest match when testing a signal. The l
 
 Only Utility passed the team-specific check, so only Utility drives Use today. Attack plan and Weak spots are labelled Descriptive.
 
-The table is generated from `web/public/data/index.json` by `.venv/bin/python tools/readme_numbers.py`.
+The held-out edge over the league is the headline; placebo is shown as a pass/fail check. The generated numbers below come from `web/public/data/index.json` via `.venv/bin/python tools/readme_numbers.py`.
 
-| Group | Signal | Held-out model vs league | Other-team history edge | Real minus other-team (95% interval) | Team-specific check |
-| --- | --- | --- | --- | --- | --- |
-| VCT | Attack plan (0:40) | +8.8 pp (42.0% vs 33.3%, n=1,413; pass) | +9.2 pp | -0.5 pp [-5.4, +3.7 pp] | not passed |
-| VCT | Utility | +5.2 pp (39.6% vs 34.4%, n=3,201; pass) | -3.2 pp | +8.4 pp [+5.8, +10.6 pp] | passed |
-| VCT | Weak spots | -6.9 pp (44.6% vs 51.4%, n=588; pass) | -4.4 pp | -2.5 pp [-7.3, +2.0 pp] | not passed |
-| Game Changers | Attack plan (0:40) | +0.6 pp (47.9% vs 47.3%, n=1,023; not passed) | -1.1 pp | +1.6 pp [-3.3, +6.7 pp] | not passed |
-| Game Changers | Utility | +6.4 pp (40.8% vs 34.3%, n=2,175; pass) | -2.9 pp | +9.3 pp [+6.1, +12.7 pp] | passed |
-| Game Changers | Weak spots | -6.3 pp (45.7% vs 52.0%, n=315; pass) | -3.7 pp | -2.6 pp [-8.0, +3.7 pp] | not passed |
+VCT: VCT Americas - Kickoff 2025, VCT Americas - Stage 1 2025, VALORANT Masters - Masters Toronto and VCT Americas - Stage 2 2025 (2025-01-16 to 2025-08-31)
+Game Changers: Game Changers NA - Kickoff 2026, Game Changers NA - Split 1 2026 and Game Changers NA - Split 2 2026 (2026-02-20 to 2026-09-02)
+
+| Group | Signal | Held-out edge vs league (95% interval) | Placebo check |
+| --- | --- | --- | --- |
+| VCT | Attack plan (0:40) | +8.8 pp [+3.5, +14.0 pp] (42.0% vs 33.3%, n=1,413) | Not passed |
+| VCT | Utility | +5.2 pp [+2.1, +7.9 pp] (39.6% vs 34.4%, n=3,201) | Passed |
+| VCT | Weak spots | -6.9 pp [-12.4, -2.0 pp] (44.6% vs 51.4%, n=588) | Not passed |
+| Game Changers | Attack plan (0:40) | +0.6 pp [-6.2, +7.1 pp] (47.9% vs 47.3%, n=1,023) | Not passed |
+| Game Changers | Utility | +6.4 pp [+3.1, +9.8 pp] (40.8% vs 34.3%, n=2,175) | Passed |
+| Game Changers | Weak spots | -6.3 pp [-12.0, -0.9 pp] (45.7% vs 52.0%, n=315) | Not passed |
+
+VCT: With another team's history, utility predictions do worse than the league average (31.2% vs 34.4%), so the gap to the placebo is larger than the edge over the league; we report the edge over the league.
+Game Changers: With another team's history, utility predictions do worse than the league average (31.5% vs 34.3%), so the gap to the placebo is larger than the edge over the league; we report the edge over the league.
 
 Team-specific check passed: Utility (VCT, Game Changers). Not passed: Attack plan (0:40) (VCT, Game Changers); Weak spots (VCT, Game Changers).
 

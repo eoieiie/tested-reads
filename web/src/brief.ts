@@ -1,4 +1,4 @@
-import type { RecommendationItem, TeamMapData } from "./data";
+import type { DataPeriod, EventCoverage, RecommendationItem, TeamMapData } from "./data";
 
 export function selectBriefItems(team: TeamMapData): RecommendationItem[] {
   const allItems = [...team.attack_plan, ...team.utility, ...team.weak_spots, ...team.today];
@@ -25,7 +25,17 @@ export function selectBriefItems(team: TeamMapData): RecommendationItem[] {
   return [...validatedOnMap, ...filled].slice(0, 5);
 }
 
-export function formatDataPeriod(period?: { start: string; end: string } | null): string {
+export function formatDataPeriod(period?: DataPeriod | null): string {
   if (!period?.start || !period.end) return "Period not available";
   return period.start === period.end ? period.start : `${period.start} to ${period.end}`;
+}
+
+export function formatGroupCoverage(group: string, coverage?: EventCoverage | null): string {
+  const events = coverage?.events.filter(Boolean) ?? [];
+  const eventText = events.length === 0
+    ? "Event coverage unavailable"
+    : events.length === 1
+      ? events[0]
+      : `${events.slice(0, -1).join(", ")} and ${events[events.length - 1]}`;
+  return `${group}: ${eventText} (${formatDataPeriod(coverage?.data_period)})`;
 }

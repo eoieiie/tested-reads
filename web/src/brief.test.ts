@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { RecommendationItem, TeamMapData } from "./data";
-import { formatDataPeriod, selectBriefItems } from "./brief";
+import type { EventCoverage, RecommendationItem, TeamMapData } from "./data";
+import { formatDataPeriod, formatGroupCoverage, selectBriefItems } from "./brief";
 
 const recommendation = (
   title: string,
@@ -64,5 +64,19 @@ describe("brief helpers", () => {
     expect(formatDataPeriod({ start: "2026-01-01", end: "2026-01-01" })).toBe("2026-01-01");
     expect(formatDataPeriod({ start: "2026-01-01", end: "2026-02-01" })).toBe("2026-01-01 to 2026-02-01");
     expect(formatDataPeriod(null)).toBe("Period not available");
+  });
+
+  it("formats event coverage and its group date range", () => {
+    const coverage: EventCoverage = {
+      events: ["VCT Americas Kickoff", "Masters Toronto"],
+      data_period: { start: "2025-01-16", end: "2025-08-31" },
+    };
+
+    expect(formatGroupCoverage("VCT", coverage)).toBe(
+      "VCT: VCT Americas Kickoff and Masters Toronto (2025-01-16 to 2025-08-31)",
+    );
+    expect(formatGroupCoverage("Game Changers", null)).toBe(
+      "Game Changers: Event coverage unavailable (Period not available)",
+    );
   });
 });
