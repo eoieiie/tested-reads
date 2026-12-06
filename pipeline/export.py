@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -455,6 +456,42 @@ def _recommendation_summary(team: str, items: list[dict[str, Any]]) -> str:
     return ""
 
 
+def _prune_stale_exports(root: Path, files: dict[str, bytes]) -> None:
+    """Remove stale team folders and map JSON files from the export root only."""
+    parts = {name: Path(name).parts for name in files}
+    team_slugs = {
+        path_parts[1]
+        for path_parts in parts.values()
+        if len(path_parts) >= 3 and path_parts[0] == "teams"
+    }
+    map_files = {
+        path_parts[1]
+        for path_parts in parts.values()
+        if len(path_parts) == 2 and path_parts[0] == "maps" and path_parts[1].endswith(".json")
+    }
+
+    teams_directory = root / "teams"
+    if teams_directory.is_symlink():
+        teams_directory.unlink()
+    if teams_directory.is_dir():
+        for team_directory in teams_directory.iterdir():
+            if team_directory.name in team_slugs and not team_directory.is_symlink():
+                continue
+            if team_directory.is_symlink():
+                team_directory.unlink()
+            elif team_directory.is_dir():
+                shutil.rmtree(team_directory)
+
+    maps_directory = root / "maps"
+    if maps_directory.is_symlink():
+        maps_directory.unlink()
+    if maps_directory.is_dir():
+        for map_file in maps_directory.iterdir():
+            if map_file.name.endswith(".json") and map_file.name not in map_files:
+                if map_file.is_symlink() or map_file.is_file():
+                    map_file.unlink()
+
+
 def export_data(
     rounds: list[dict[str, Any]],
     zones: dict[str, dict[str, Any]],
@@ -640,10 +677,14 @@ def export_data(
         for name, document in documents.items()
     }
     total_size = validate_files(files)
-    root = Path(output_directory)
+    root = Path(output_directory).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    _prune_stale_exports(root, files)
     for name, content in files.items():
         destination = root / name
         destination.parent.mkdir(parents=True, exist_ok=True)
+        if destination.is_symlink():
+            destination.unlink()
         destination.write_bytes(content)
     map_files = sum(name.startswith("maps/") for name in files)
     team_files = sum(name.startswith("teams/") for name in files)

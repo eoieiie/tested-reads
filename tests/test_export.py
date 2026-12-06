@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import subprocess
@@ -264,6 +265,61 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     assert alpha["habits"] and alpha["operator"]["holder"] == "Alpha Player 0"
     assert all(item["k"] >= 0 and f"{item['k']}/{item['n']}" in item["line"] for item in alpha["attack_plan"])
     assert all(card["player"].startswith("Bravo") for card in bravo["players"])
+
+
+def test_export_prunes_stale_teams_and_maps_without_touching_outside_output(tmp_path: Path) -> None:
+    rounds, zones, callouts, metrics, candidates = _export_inputs()
+    second_map = "secondmap"
+    initial_rounds = rounds + [{**round_data, "map": second_map} for round_data in rounds]
+    export_zones = {**zones, second_map: zones["testmap"]}
+    export_callouts = {**callouts, second_map: callouts["testmap"]}
+    output_directory = tmp_path / "public-data"
+    outside_directory = tmp_path / "outside"
+    outside_directory.mkdir()
+    outside_marker = outside_directory / "keep.txt"
+    outside_marker.write_text("untouched", encoding="utf-8")
+
+    export_data(
+        initial_rounds,
+        export_zones,
+        export_callouts,
+        metrics,
+        candidates,
+        {"fake-series": "vct"},
+        {"fake-series": {"event": "VCT Fake Event", "date": "2026-01-01"}},
+        output_directory,
+    )
+    (output_directory / "teams" / "outside-team").symlink_to(outside_directory, target_is_directory=True)
+
+    renamed_rounds = []
+    for round_data in rounds:
+        defenders = [
+            player for player in round_data["players"].values() if player["side"] == "defender"
+        ]
+        if not any(player["team_name"] == "Alpha" for player in defenders):
+            continue
+        renamed_round = copy.deepcopy(round_data)
+        for player in renamed_round["players"].values():
+            if player["team_name"] == "Alpha":
+                player["team_name"] = "Renamed Alpha"
+        renamed_rounds.append(renamed_round)
+
+    export_data(
+        renamed_rounds,
+        export_zones,
+        export_callouts,
+        metrics,
+        candidates,
+        {"fake-series": "vct"},
+        {"fake-series": {"event": "VCT Fake Event", "date": "2026-01-01"}},
+        output_directory,
+    )
+
+    team_directories = {path.name for path in (output_directory / "teams").iterdir()}
+    assert team_directories == {"renamed-alpha"}
+    assert (output_directory / "teams" / "renamed-alpha" / "testmap.json").is_file()
+    assert {path.name for path in (output_directory / "maps").glob("*.json")} == {"testmap.json"}
+    assert outside_marker.read_text(encoding="utf-8") == "untouched"
 
 
 def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp_path: Path) -> None:
