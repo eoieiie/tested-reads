@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
+from pipeline.jobs.extract_job import EXPORT_EVENT_PREFIXES
 from tools.readme_numbers import main, render_numbers
 
 
@@ -56,3 +58,17 @@ def test_main_prints_markdown_from_supplied_fake_index(tmp_path: Path, capsys) -
         "| Group | Signal | Held-out model vs league | Other-team history edge | Real minus other-team (95% interval) | Team-specific check |"
         in output
     )
+
+
+def test_readme_does_not_name_unused_jetbrains_tools() -> None:
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+
+    assert re.search(r"\b(?:PyCharm|WebStorm|Air)\b", readme, re.IGNORECASE) is None
+
+
+def test_readme_event_prefixes_match_extract_export() -> None:
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    event_argument = re.search(r'--events "([^"]*)"', readme)
+
+    assert event_argument is not None
+    assert tuple(event_argument.group(1).split(",")) == EXPORT_EVENT_PREFIXES

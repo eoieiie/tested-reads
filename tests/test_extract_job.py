@@ -9,6 +9,7 @@ import stat
 import subprocess
 from pathlib import Path
 
+from pipeline.jobs.extract_job import EXPORT_EVENT_PREFIXES
 from tools.make_fake_series import make_fake_series, make_fake_supplement
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +36,7 @@ def _run_extraction_job(
             str(_ROOT / "tools/safe_run.py"),
             "pipeline.jobs.extract_job",
             "--events",
-            "VCT Americas,VALORANT Masters,Game Changers NA - ",
+            ",".join(EXPORT_EVENT_PREFIXES),
             "--workers",
             "1",
         ],

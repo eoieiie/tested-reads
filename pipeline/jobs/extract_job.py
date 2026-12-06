@@ -12,6 +12,8 @@ from pathlib import Path
 from pipeline.extract import extract_casts, extract_series
 from pipeline.safe import report, report_error
 
+EXPORT_EVENT_PREFIXES = ("VCT Americas", "VALORANT Masters", "Game Changers NA - ")
+
 
 def _extract_and_write(
     work: tuple[str, str, str, str],
