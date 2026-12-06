@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapData } from "./data";
-import { drawMap } from "./map";
+import { densityThresholds, drawMap } from "./map";
 
 describe("map canvas", () => {
+  it("calculates five per-layer quantile thresholds", () => {
+    expect(densityThresholds([[0, 0, 1], [1, 0, 2], [2, 0, 3], [3, 0, 4], [4, 0, 5], [5, 0, 6], [6, 0, 7], [7, 0, 8], [8, 0, 9], [9, 0, 10]])).toEqual([2, 4, 6, 8, 10]);
+    expect(densityThresholds([])).toEqual([0, 0, 0, 0, 0]);
+  });
+
   it("draws aggregate density, site labels, and the selected site", () => {
     vi.stubGlobal("window", { devicePixelRatio: 1 });
     const context = {

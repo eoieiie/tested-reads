@@ -2,17 +2,79 @@ import { describe, expect, it } from "vitest";
 import {
   escapeHtml,
   featureLabel,
+  formatMatchCoverage,
   formatHeldMatch,
   formatKn,
   formatPercent,
   formatPp,
+  formatRecommendationHeadline,
+  formatRecommendationRow,
+  formatRecommendationStat,
   formatTime,
+  hasTodayItems,
   isBelowRoundThreshold,
+  partitionRecommendations,
 } from "./format";
+import type { RecommendationItem } from "./data";
 
 describe("display formatting", () => {
+  const recommendation = {
+    feature: "a40",
+    title: "Fallback headline",
+    line: "Details",
+    use_today: false,
+    k: 3,
+    n: 5,
+    rate: 0.6,
+    league_k: 2,
+    league_n: 5,
+    league_rate: 0.4,
+    score: 0,
+    watch: [],
+  } as RecommendationItem;
+
   it("formats k/n counts", () => {
     expect(formatKn(7, 12)).toBe("7/12");
+  });
+
+  it("formats recommendation headlines, stats, and match coverage", () => {
+    expect(formatRecommendationHeadline({ ...recommendation, headline: "Site A light" })).toBe("Site A light");
+    expect(formatRecommendationHeadline(recommendation)).toBe("Fallback headline");
+    expect(formatRecommendationStat({ ...recommendation, stat: "3/5 · league 40%" })).toBe("3/5 · league 40%");
+    expect(formatRecommendationStat(recommendation)).toBe("3/5");
+    expect(formatMatchCoverage(2, 4)).toBe("seen in 2 of 4 matches");
+    expect(formatMatchCoverage(undefined, 4)).toBeNull();
+  });
+
+  it("shows the Use today block only when there are items", () => {
+    expect(hasTodayItems([])).toBe(false);
+    expect(hasTodayItems([recommendation])).toBe(true);
+  });
+
+  it("separates validated passing items from unvalidated recommendations", () => {
+    const passing = { ...recommendation, passes: true, validated: true };
+    const unvalidated = { ...recommendation, title: "Unvalidated", passes: false, validated: false };
+    const notPassing = { ...recommendation, title: "Not passing", passes: false, validated: true };
+
+    expect(partitionRecommendations([passing, unvalidated, notPassing] as RecommendationItem[])).toEqual({
+      passing: [passing],
+      unvalidated: [unvalidated],
+    });
+  });
+
+  it("formats selectable recommendation rows with escaping and validation styling", () => {
+    const row = formatRecommendationRow({
+      ...recommendation,
+      headline: "Site A",
+      side: "their_attack",
+      plan: "Fake suggestion",
+    }, "a|<>", true, true, "<aside>Watch details</aside>");
+
+    expect(row).toContain('class="recommendation-row unvalidated-item selected"');
+    expect(row).toContain('data-item="a|&lt;&gt;"');
+    expect(row).toContain("Site A");
+    expect(row).toContain("Their attack");
+    expect(row).toContain("Watch details");
   });
 
   it("labels an unavailable held-out match as only one match", () => {

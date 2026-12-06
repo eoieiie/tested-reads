@@ -8,6 +8,17 @@ export interface MapHighlight {
   layer?: MapLayer | null;
 }
 
+export const densityColors = ["#fff2b2", "#ffd166", "#fca636", "#f46d43", "#b2182b"] as const;
+
+export function densityThresholds(cells: [number, number, number][]): number[] {
+  const sorted = cells.map((cell) => cell[2]).sort((left, right) => left - right);
+  if (!sorted.length) return densityColors.map(() => 0);
+  return densityColors.map((_color, index) => {
+    const quantile = (index + 1) / densityColors.length;
+    return sorted[Math.max(0, Math.ceil(quantile * sorted.length) - 1)];
+  });
+}
+
 export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight): void {
   const bounds = canvas.getBoundingClientRect();
   const width = Math.max(1, bounds.width);
@@ -21,16 +32,14 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   }
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   context.clearRect(0, 0, width, height);
-  context.fillStyle = "#f1f3f4";
+  context.fillStyle = "#f7f8f8";
   context.fillRect(0, 0, width, height);
 
   const grid = Math.max(1, data.grid);
   const cellSizeX = width / grid;
   const cellSizeY = height / grid;
-  const maxCount = Math.max(1, ...data.cells.map((cell) => cell[2]));
-  for (const [x, y, count] of data.cells) {
-    const opacity = 0.07 + (count / maxCount) * 0.32;
-    context.fillStyle = `rgba(94, 105, 112, ${opacity})`;
+  for (const [x, y] of data.cells) {
+    context.fillStyle = "#e8ebec";
     context.fillRect(x * cellSizeX, y * cellSizeY, Math.max(1, cellSizeX), Math.max(1, cellSizeY));
   }
 
@@ -38,18 +47,26 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     const layer = selected.layer;
     const layerCellX = width / Math.max(1, layer.grid);
     const layerCellY = height / Math.max(1, layer.grid);
-    const maxLayerCount = Math.max(1, ...layer.cells.map((cell) => cell[2]));
+    const thresholds = densityThresholds(layer.cells);
     for (const [x, y, count] of layer.cells) {
-      const opacity = 0.18 + (count / maxLayerCount) * 0.48;
-      context.fillStyle = `rgba(196, 72, 81, ${opacity})`;
+      const thresholdStep = thresholds.findIndex((threshold) => count <= threshold);
+      const step = thresholdStep === -1 ? densityColors.length - 1 : thresholdStep;
+      context.fillStyle = densityColors[step] ?? densityColors[densityColors.length - 1];
       context.fillRect(x * layerCellX, y * layerCellY, Math.max(1, layerCellX), Math.max(1, layerCellY));
     }
     if (layer.spot) {
+      const spotX = layer.spot.u * width;
+      const spotY = layer.spot.v * height;
       context.beginPath();
-      context.arc(layer.spot.u * width, layer.spot.v * height, 7, 0, Math.PI * 2);
-      context.strokeStyle = "#8d2730";
+      context.arc(spotX, spotY, 8, 0, Math.PI * 2);
+      context.strokeStyle = "#7d251e";
       context.lineWidth = 2;
       context.stroke();
+      context.font = "600 10px system-ui, sans-serif";
+      context.textAlign = "left";
+      context.textBaseline = "bottom";
+      context.fillStyle = "#54211b";
+      context.fillText(layer.spot.name, Math.min(width - 4, spotX + 11), Math.max(12, spotY - 5));
     }
   }
 

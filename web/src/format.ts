@@ -1,3 +1,5 @@
+import type { RecommendationItem } from "./data";
+
 const featureLabels: Record<string, string> = {
   a: "Attack plan",
   a40: "Attack plan",
@@ -7,6 +9,63 @@ const featureLabels: Record<string, string> = {
 
 export function formatKn(k: number, n: number): string {
   return `${k}/${n}`;
+}
+
+export function formatRecommendationHeadline(item: RecommendationItem): string {
+  return item.headline ?? item.title;
+}
+
+export function formatRecommendationStat(item: RecommendationItem): string {
+  return item.stat ?? formatKn(item.k, item.n);
+}
+
+export function formatMatchCoverage(seen?: number, total?: number): string | null {
+  if (
+    seen === undefined
+    || total === undefined
+    || !Number.isInteger(seen)
+    || !Number.isInteger(total)
+    || seen < 0
+    || total < 0
+  ) {
+    return null;
+  }
+  return `seen in ${seen} of ${total} matches`;
+}
+
+export function hasTodayItems<T>(items: readonly T[]): boolean {
+  return items.length > 0;
+}
+
+export function partitionRecommendations(items: RecommendationItem[]): {
+  passing: RecommendationItem[];
+  unvalidated: RecommendationItem[];
+} {
+  return {
+    passing: items.filter((item) => item.passes === true && item.validated === true),
+    unvalidated: items.filter((item) => item.validated === false),
+  };
+}
+
+export function formatRecommendationRow(
+  item: RecommendationItem,
+  itemKey: string,
+  selected: boolean,
+  unvalidated: boolean,
+  watchPanel = "",
+): string {
+  const selectedClass = selected ? " selected" : "";
+  const validationClass = unvalidated ? " unvalidated-item" : "";
+  const side = item.side ? `<span>${item.side === "their_attack" ? "Their attack" : "Their defence"}</span>` : "";
+  const detail = item.detail || item.line ? `<p class="recommendation-detail">${escapeHtml(item.detail ?? item.line)}</p>` : "";
+  return `<article class="recommendation-row${validationClass}${selectedClass}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
+    <button class="line-button item-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(formatRecommendationHeadline(item))}</button>
+    <div class="row-stats"><strong>${escapeHtml(formatRecommendationStat(item))}</strong>${side}</div>
+    ${item.plan ? `<p class="recommendation-plan">${escapeHtml(item.plan)}</p>` : ""}
+    ${detail}
+    <button class="text-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>
+    ${watchPanel}
+  </article>`;
 }
 
 export function formatHeldMatch(k: number, n: number): string {
