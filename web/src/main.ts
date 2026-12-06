@@ -6,7 +6,6 @@ import {
   type Habit,
   type IndexData,
   type MapData,
-  type PlayerCard,
   type RecommendationItem,
   type TeamEntry,
   type TeamMapData,
@@ -15,6 +14,7 @@ import {
 import {
   escapeHtml,
   featureLabel,
+  formatHeldMatch,
   formatKn,
   formatPercent,
   formatPp,
@@ -108,6 +108,7 @@ if (mount) {
       <div class="today-metric"><strong>${formatKn(item.k, item.n)}</strong><span>League ${formatPercent(item.league_rate)}</span></div>
       ${rateBar(item.rate, item.league_rate)}
       <button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>
+      ${watchPanel(item)}
     </article>`;
   };
 
@@ -122,6 +123,7 @@ if (mount) {
         <div class="row-stats"><strong>${formatKn(item.k, item.n)}</strong><span>League ${formatPercent(item.league_rate)}</span>${item.validated === false ? "<span class=\"secondary-label\">Secondary · not validated</span>" : ""}</div>
         ${rateBar(item.rate, item.league_rate)}
         <button class="text-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>
+        ${watchPanel(item)}
       </article>`;
     }).join("")}</div>`;
   };
@@ -140,14 +142,10 @@ if (mount) {
       return `<article class="habit-row${selected}">
         <button class="line-button habit-select" data-action="select-item" data-item="${escapeHtml(key)}"><strong>${escapeHtml(habit.player)}</strong> <span>(${escapeHtml(agent)}) · ${escapeHtml(habit.zone)}</span></button>
         <span>${formatKn(habit.k, habit.n)}</span><span class="status-chip ${status}">${escapeHtml(habit.label)}</span>
-        <span>vs league ${formatPp(habit.vs_league_pp)}</span><span>Held in latest match ${formatKn(habit.held_k, habit.held_n)}</span>
+        <span>vs league ${formatPp(habit.vs_league_pp)}</span><span>${formatHeldMatch(habit.held_k, habit.held_n)}</span>
       </article>`;
     }).join("");
-    const seen = new Set<string>();
-    const cards: (PlayerCard | null)[] = [...(data.players ?? [])]
-      .filter((card) => card.window === "t15" && !seen.has(card.player) && Boolean(seen.add(card.player)))
-      .sort((left, right) => right.n - left.n)
-      .slice(0, 5);
+    const cards: (Habit | null)[] = habits.slice(0, 5);
     while (cards.length < 5) cards.push(null);
     return `<p class="conclusion">${escapeHtml(conclusion)}</p>
       <div class="habit-list">${habitRows || `<p class="empty-state">No ranked habits for this selection.</p>`}</div>
@@ -158,16 +156,16 @@ if (mount) {
         const changing = card.share < 0.55;
         const agent = card.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(card.agent);
         return `<article class="player-card${notEnough ? " muted" : ""}">
-          <strong>${escapeHtml(card.player)}</strong><span>${escapeHtml(agent)} · ${escapeHtml(card.top_zone)}</span>
-          <span>${notEnough ? `Not enough rounds (${formatKn(Math.round(card.share * card.n), card.n)})` : `${formatPercent(card.share)} share`}</span>
+          <strong>${escapeHtml(card.player)}</strong><span>${escapeHtml(agent)} · ${escapeHtml(card.zone)}</span>
+          <span>${formatKn(card.k, card.n)} · ${formatPercent(card.share)} share${notEnough ? " · Not enough rounds" : ""}</span>
           ${changing ? `<span class="changes-often">Changes often</span>` : ""}
         </article>`;
       }).join("")}</div>`;
   };
 
-  const watchPanel = (): string => {
-    if (!watchPanelOpen || !selectedRecommendation) return "";
-    const rows = selectedRecommendation.watch ?? [];
+  const watchPanel = (item: RecommendationItem): string => {
+    if (!watchPanelOpen || state?.item !== keyForItem(item)) return "";
+    const rows = item.watch ?? [];
     return `<section class="watch-panel" aria-labelledby="watch-title">
       <div class="watch-head"><h2 id="watch-title">Rounds to watch</h2><button class="text-button" data-action="close-watch">Close</button></div>
       ${rows.length ? `<div class="table-scroll"><table class="watch-table"><thead><tr><th>Event</th><th>Date</th><th>Map</th><th>Round</th><th>Time</th><th>Note</th></tr></thead><tbody>${rows.slice(0, 12).map((round) => `<tr><td>${escapeHtml(round.event)}</td><td>${escapeHtml(round.date)}</td><td>Map ${round.map_number}</td><td>Round ${round.round_number}</td><td>${formatTime(round.t)}</td><td>${escapeHtml(round.note)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty-state">No round references are available for this item.</p>`}
@@ -252,11 +250,11 @@ if (mount) {
           <div class="tab-content"><h2 class="visually-hidden">${activeTab}</h2>${isHabits ? habitSection(teamData) : recommendationList(mainList)}</div>
         </section>
       </section>
-      ${watchPanel()}
     </main>
     <footer>GRID official esports data, aggregated · callouts: valorant-api.com · Not endorsed by Riot Games</footer>
     ${aboutDialog()}`;
     drawSelectedMap();
+    if (watchPanelOpen) mount.querySelector<HTMLElement>(".watch-panel")?.scrollIntoView({ block: "nearest" });
   };
 
   const loadView = async (): Promise<void> => {

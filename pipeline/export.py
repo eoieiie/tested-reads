@@ -222,6 +222,7 @@ def _player_cards(
                 "agent": agent,
                 "window": window,
                 "top_zone": card["top_zone"],
+                "k": int(card["zones"].get(card["top_zone"], 0)),
                 "n": card["n"],
                 "share": round(card["share"], 6),
                 "vs_league_pp": round((card["share"] - league_rate) * 100, 2),

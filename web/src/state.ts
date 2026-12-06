@@ -33,7 +33,11 @@ export function parseUrlState(search: string, index: IndexData): AppState {
   }
 
   const requestedTime = params.get("t");
-  const time: TimeWindow = requestedTime === "0-20" || requestedTime === "20-40" ? requestedTime : "20-40";
+  const time: TimeWindow = requestedTime === null
+    ? "0-20"
+    : requestedTime === "0-20" || requestedTime === "20-40"
+      ? requestedTime
+      : "20-40";
   if (requestedTime && requestedTime !== "0-20" && requestedTime !== "20-40") {
     notices.push("Invalid time window; showing 20–40 s.");
   }

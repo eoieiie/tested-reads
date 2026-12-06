@@ -47,6 +47,7 @@ export interface RecommendationItem {
   title: string;
   line: string;
   validated?: boolean;
+  use_today: boolean;
   k: number;
   n: number;
   rate: number;
@@ -83,6 +84,7 @@ export interface PlayerCard {
   agent: string;
   window: string;
   top_zone: string;
+  k: number;
   n: number;
   share: number;
   vs_league_pp: number;

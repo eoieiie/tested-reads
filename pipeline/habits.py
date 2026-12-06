@@ -10,11 +10,22 @@ def rank_habits(
     holdout_by_card: dict[tuple[str, str, str, str], dict[str, Any]],
     top: int = 5,
 ) -> list[dict[str, Any]]:
-    """Rank player-agent cards by tendency strength and latest-game hold rate."""
+    """Rank each player's most-played-agent card by tendency and hold rate."""
     if top < 0:
         raise ValueError("top must not be negative")
     ranked: list[tuple[float, dict[str, Any]]] = []
+    dominant_cards: dict[tuple[str, str, str], tuple[str, str, str, str]] = {}
     for key, card in cards.items():
+        player_key = key[:3]
+        current_key = dominant_cards.get(player_key)
+        if current_key is None or (-int(card.get("n", 0)), key[3]) < (
+            -int(cards[current_key].get("n", 0)),
+            current_key[3],
+        ):
+            dominant_cards[player_key] = key
+
+    for key in dominant_cards.values():
+        card = cards[key]
         if card.get("n", 0) < 10:
             continue
         held = holdout_by_card.get(key, {})

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   escapeHtml,
   featureLabel,
+  formatHeldMatch,
   formatKn,
   formatPercent,
   formatPp,
@@ -12,6 +13,11 @@ import {
 describe("display formatting", () => {
   it("formats k/n counts", () => {
     expect(formatKn(7, 12)).toBe("7/12");
+  });
+
+  it("labels an unavailable held-out match as only one match", () => {
+    expect(formatHeldMatch(0, 0)).toBe("Only one match");
+    expect(formatHeldMatch(2, 5)).toBe("Held in latest match 2/5");
   });
 
   it("formats rates and unavailable values", () => {

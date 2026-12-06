@@ -337,17 +337,69 @@ def test_weak_spot_situations_use_the_eight_supported_descriptions() -> None:
     ]
 
 
-def test_today_top3_uses_only_validated_feature_types() -> None:
+def test_today_top3_attack_plan_requires_the_qualifying_most_frequent_site() -> None:
     items = [
-        {"feature": "a", "title": "0:20", "score": 9, "n": 10, "validated": False},
-        {"feature": "a", "title": "0:40", "score": 5, "n": 10, "validated": True},
-        {"feature": "a", "title": "second attack", "score": 4, "n": 10, "validated": True},
-        {"feature": "c", "title": "utility", "score": 3, "n": 8, "validated": True},
-        {"feature": "f", "title": "weak", "score": 2, "n": 8, "validated": True},
-        {"feature": "other", "title": "unvalidated type", "score": 10, "n": 12, "validated": True},
+        {"feature": "a", "title": "Thin site at 0:40: B", "score": 5, "k": 9, "n": 10, "rate": 0.9, "league_rate": 0.7, "site_attack_stats": {"team_rate": 0.55, "league_rate": 0.5}, "validated": True},
+        {"feature": "a", "title": "Thin site at 0:40: A", "score": 4, "k": 8, "n": 10, "rate": 0.8, "league_rate": 0.5, "site_attack_stats": {"team_rate": 0.9, "league_rate": 0.5}, "validated": True},
     ]
 
     selected = today_top3(items)
 
-    assert [item["title"] for item in selected] == ["0:40", "utility", "weak"]
-    assert all(item["validated"] for item in selected)
+    assert [item["title"] for item in selected] == ["Thin site at 0:40: B"]
+    assert [item["use_today"] for item in items] == [True, False]
+
+
+def test_today_top3_attack_plan_requires_half_share_and_attack_win_edge() -> None:
+    qualifying = {
+        "feature": "a",
+        "title": "Thin site at 0:40: A",
+        "score": 5,
+        "k": 9,
+        "n": 10,
+        "rate": 0.9,
+        "site_attack_stats": {"team_rate": 0.55, "league_rate": 0.5},
+        "validated": True,
+    }
+    assert today_top3([qualifying]) == [qualifying]
+
+    below_share = {
+        **qualifying,
+        "k": 4,
+        "n": 9,
+        "rate": 4 / 9,
+    }
+    assert today_top3([below_share]) == []
+    assert below_share["use_today"] is False
+
+    no_attack_win_edge = {
+        **qualifying,
+        "site_attack_stats": {"team_rate": 0.49, "league_rate": 0.5},
+    }
+    assert today_top3([no_attack_win_edge]) == []
+    assert no_attack_win_edge["use_today"] is False
+
+
+def test_today_top3_utility_requires_share_edge_and_five_hits() -> None:
+    items = [
+        {"feature": "c", "title": "Eligible utility", "score": 3, "k": 5, "n": 8, "rate": 0.625, "league_rate": 0.5, "validated": True},
+        {"feature": "c", "title": "Too few hits", "score": 4, "k": 4, "n": 8, "rate": 0.5, "league_rate": 0.4, "validated": True},
+        {"feature": "c", "title": "No share edge", "score": 5, "k": 6, "n": 8, "rate": 0.75, "league_rate": 0.75, "validated": True},
+    ]
+
+    selected = today_top3(items)
+
+    assert [item["title"] for item in selected] == ["Eligible utility"]
+    assert [item["use_today"] for item in items] == [True, False, False]
+
+
+def test_today_top3_weak_spots_require_rate_edge_and_eight_rounds() -> None:
+    items = [
+        {"feature": "f", "title": "Eligible weak spot", "score": 3, "k": 3, "n": 8, "rate": 0.375, "league_rate": 0.5, "validated": True},
+        {"feature": "f", "title": "Too few rounds", "score": 4, "k": 1, "n": 7, "rate": 0.143, "league_rate": 0.5, "validated": True},
+        {"feature": "f", "title": "No rate edge", "score": 5, "k": 4, "n": 8, "rate": 0.5, "league_rate": 0.5, "validated": True},
+    ]
+
+    selected = today_top3(items)
+
+    assert [item["title"] for item in selected] == ["Eligible weak spot"]
+    assert [item["use_today"] for item in items] == [True, False, False]

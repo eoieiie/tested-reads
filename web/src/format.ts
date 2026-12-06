@@ -9,6 +9,10 @@ export function formatKn(k: number, n: number): string {
   return `${k}/${n}`;
 }
 
+export function formatHeldMatch(k: number, n: number): string {
+  return n > 0 ? `Held in latest match ${formatKn(k, n)}` : "Only one match";
+}
+
 export function formatPercent(rate: number | null | undefined, digits = 0): string {
   if (rate === null || rate === undefined || !Number.isFinite(rate)) {
     return "—";

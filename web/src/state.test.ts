@@ -12,6 +12,10 @@ const index: IndexData = {
 };
 
 describe("URL state", () => {
+  it("defaults to the 0–20 s time window when no time is present", () => {
+    expect(parseUrlState("", index)).toMatchObject({ t: "0-20", notice: "" });
+  });
+
   it("parses valid team, map, time, tab, and item values", () => {
     expect(parseUrlState("?team=bravo-gc&map=haven&t=0-20&tab=utility&item=turret", index)).toEqual({
       team: "bravo-gc",

@@ -371,15 +371,54 @@ def weak_spots(
 
 
 def today_top3(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Select up to three high-confidence items, with feature diversity."""
+    """Select up to three items that offer a usable edge, with feature diversity."""
+    for item in items:
+        item["use_today"] = False
+
+    attack_leaders: dict[str, dict[str, Any]] = {}
+    for item in items:
+        if item.get("feature") != "a":
+            continue
+        title = str(item.get("title", ""))
+        window = title.rpartition(":")[0]
+        leader = attack_leaders.get(window)
+        if leader is None or (-int(item.get("k", 0)), title) < (
+            -int(leader.get("k", 0)),
+            str(leader.get("title", "")),
+        ):
+            attack_leaders[window] = item
+
+    eligible: list[dict[str, Any]] = []
+    for item in items:
+        feature = item.get("feature")
+        rate = float(item.get("rate", 0.0))
+        league_rate = float(item.get("league_rate", 0.0))
+        if item.get("validated") is not True:
+            continue
+        if feature == "a":
+            leader = attack_leaders.get(str(item.get("title", "")).rpartition(":")[0])
+            attack_stats = item.get("site_attack_stats")
+            attack_rate = float(attack_stats.get("team_rate", 0.0)) if isinstance(attack_stats, dict) else 0.0
+            league_attack_rate = float(attack_stats.get("league_rate", 0.0)) if isinstance(attack_stats, dict) else 0.0
+            if (
+                leader is not item
+                or int(item.get("n", 0)) < 8
+                or rate < 0.5
+                or attack_rate <= league_attack_rate
+            ):
+                continue
+        elif feature == "c":
+            if int(item.get("k", 0)) < 5 or rate <= league_rate:
+                continue
+        elif feature == "f":
+            if int(item.get("n", 0)) < 8 or rate >= league_rate:
+                continue
+        else:
+            continue
+        eligible.append(item)
+
     ordered = sorted(
-        (
-            item
-            for item in items
-            if item.get("validated") is True
-            and item.get("feature") in {"a", "c", "f"}
-            and int(item.get("n", 0)) >= 8
-        ),
+        eligible,
         key=lambda item: (-float(item.get("score", 0.0)), -int(item.get("n", 0)), str(item.get("title", ""))),
     )
     result: list[dict[str, Any]] = []
@@ -389,6 +428,7 @@ def today_top3(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if feature_count[feature] >= 1:
             continue
         result.append(item)
+        item["use_today"] = True
         feature_count[feature] += 1
         if len(result) == 3:
             break

@@ -448,6 +448,10 @@ main {
   align-self: center;
 }
 
+.recommendation-row .watch-panel {
+  grid-column: 1 / -1;
+}
+
 .secondary-label {
   color: var(--muted);
   font-size: 10px;
@@ -457,12 +461,17 @@ main {
   display: grid;
   min-width: 0;
   padding: 7px 6px;
-  grid-template-columns: minmax(140px, 1.5fr) 42px 83px 83px minmax(118px, 1.1fr);
+  grid-template-columns: minmax(140px, 1.5fr) 42px 83px minmax(96px, max-content) minmax(125px, 1.1fr);
   gap: 7px;
   align-items: center;
   border: 1px solid transparent;
   border-radius: 2px;
   font-size: 10px;
+}
+
+.habit-row > span:nth-child(4),
+.habit-row > span:nth-child(5) {
+  white-space: nowrap;
 }
 
 .habit-select {
@@ -537,6 +546,12 @@ main {
   border: 1px solid var(--border);
   border-radius: 3px;
   background: var(--surface);
+}
+
+.today-card .watch-panel {
+  min-width: 0;
+  margin-top: 4px;
+  padding: 7px;
 }
 
 .watch-head {

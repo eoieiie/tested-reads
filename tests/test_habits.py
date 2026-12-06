@@ -104,6 +104,38 @@ def test_rank_habits_uses_share_minus_point_zero_five_without_enough_tests() -> 
     assert ranked[0]["held_n"] == 0
 
 
+def test_rank_habits_uses_the_most_played_agent_for_each_player() -> None:
+    cards = {
+        ("Alpha", "testmap", "p1", "jett"): {
+            "name": "Player One",
+            "team": "Alpha",
+            "map": "testmap",
+            "agent": "jett",
+            "n": 10,
+            "zones": {"A": 9, "B": 1},
+            "top_zone": "A",
+            "share": 0.9,
+        },
+        ("Alpha", "testmap", "p1", "omen"): {
+            "name": "Player One",
+            "team": "Alpha",
+            "map": "testmap",
+            "agent": "omen",
+            "n": 12,
+            "zones": {"B": 7, "A": 5},
+            "top_zone": "B",
+            "share": 7 / 12,
+        },
+    }
+
+    ranked = rank_habits(cards, {})
+
+    assert len(ranked) == 1
+    assert ranked[0]["agent"] == "omen"
+    assert ranked[0]["k"] == 7
+    assert ranked[0]["n"] == 12
+
+
 def test_rank_habits_are_top_per_team_map_and_count_strong_maps_before_truncation() -> None:
     cards = {}
     for team, map_name, player, share in (
