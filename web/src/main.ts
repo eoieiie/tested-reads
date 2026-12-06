@@ -12,9 +12,11 @@ import {
   type TeamMapData,
   type ValidationGroup,
 } from "./data";
+import { formatDataPeriod, selectBriefItems } from "./brief";
 import {
   escapeHtml,
   featureLabel,
+  formatCount,
   formatMatchCoverage,
   formatHeldMatch,
   formatKn,
@@ -23,8 +25,9 @@ import {
   formatRecommendationHeadline,
   formatRecommendationRow,
   formatRecommendationStat,
+  formatTeamSpecificConclusion,
+  formatTeamSpecificTable,
   formatTime,
-  hasTodayItems,
   isBelowRoundThreshold,
   partitionRecommendations,
 } from "./format";
@@ -76,13 +79,24 @@ if (mount) {
   const visibleTeam = (): TeamEntry | undefined => allTeams().find((entry) => entry.slug === state?.team);
 
   const teamSelect = (): string => {
-    const groups = [
-      ["vct", "VCT"],
-      ["gc", "Game Changers"],
-    ] as const;
-    return `<select name="team" aria-label="Team">${groups.map(([group, label]) => {
-      const entries = index?.groups[group] ?? [];
-      return `<optgroup label="${label}">${entries.map((entry) => `<option value="${escapeHtml(entry.slug)}" ${entry.slug === state?.team ? "selected" : ""}>${escapeHtml(entry.team)}</option>`).join("")}</optgroup>`;
+    const teams = allTeams();
+    const opponents = [...new Set(index?.cloud9_opponents ?? [])]
+      .map((slug) => teams.find((entry) => entry.slug === slug))
+      .filter((entry): entry is TeamEntry => Boolean(entry));
+    const groups: [string, TeamEntry[]][] = [
+      ["Cloud9's opponents", opponents],
+      ["VCT", index?.groups.vct ?? []],
+      ["Game Changers", index?.groups.gc ?? []],
+    ];
+    let selectedAdded = false;
+    return `<select name="team" aria-label="Team">${groups.map(([label, entries]) => {
+      const options = entries.map((entry) => {
+        const selected = entry.slug === state?.team && !selectedAdded;
+        if (selected) selectedAdded = true;
+        const optionLabel = /^\d+$/.test(entry.team) ? `Team ${entry.team}` : entry.team;
+        return `<option value="${escapeHtml(entry.slug)}" ${selected ? "selected" : ""}>${escapeHtml(optionLabel)}</option>`;
+      }).join("");
+      return `<optgroup label="${label}">${options}</optgroup>`;
     }).join("")}</select>`;
   };
 
@@ -94,13 +108,14 @@ if (mount) {
       const interval = metric.difference_interval ?? [null, null];
       const formatValue = (value: number | null): string => key === "e" && value !== null ? value.toFixed(2) : formatPercent(value, 1);
       const passed = key === "habits_strong" ? group.habits_strong?.passed === true : (group.passed ?? []).includes(key);
-      return `<tr><td>${label}</td><td>${formatValue(metric.model_rate)}</td><td>${formatValue(metric.baseline_rate)}</td><td>[${formatValue(interval[0])}, ${formatValue(interval[1])}]</td><td>${metric.n}</td><td>${passed ? "Passed" : "Not passed"}</td></tr>`;
+      return `<tr><td>${label}</td><td>${formatValue(metric.model_rate)}</td><td>${formatValue(metric.baseline_rate)}</td><td>[${formatValue(interval[0])}, ${formatValue(interval[1])}]</td><td>${formatCount(metric.n)}</td><td>${passed ? "Passed" : "Not passed"}</td></tr>`;
     }).join("")}</tbody></table>`;
   };
 
   const aboutDialog = (): string => `<dialog id="about-dialog" aria-labelledby="about-title">
     <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
     <p class="dialog-intro">Held-out validation compares each model with the league baseline. Rates are shown as percentages; retake delay is measured as mean absolute error. Intervals use a series-level cluster bootstrap.</p>
+    ${index ? `<section><h3>Team-specific check</h3><p>${escapeHtml(formatTeamSpecificConclusion(index.validation))}</p>${formatTeamSpecificTable(index.validation)}</section>` : ""}
     ${index ? `<p>We measured ${Math.max(index.validation.vct.measured ?? 0, index.validation.gc.measured ?? 0)} candidate signals on held-out matches; these passed: ${(["vct", "gc"] as const).map((groupName) => `${groupName === "vct" ? "VCT" : "Game Changers"}: ${(index!.validation[groupName].passed ?? []).map((key) => escapeHtml(validationLabels[key] ?? key)).join(", ") || "none"}`).join("; ")}.</p>` : ""}
     ${index ? (["vct", "gc"] as const).map((groupName) => {
       const group = index!.validation[groupName];
@@ -118,29 +133,32 @@ if (mount) {
     if (!operator) return "";
     const displayed = operator.fallback === "all_maps" && operator.all_maps ? operator.all_maps : operator;
     const defence = displayed.defence_rounds;
-    const holders = displayed.holders.map((holder) => `<li>${escapeHtml(holder.player)} · ${escapeHtml(featureLabel(holder.agent))} · holder ${formatKn(holder.rounds, defence.operator_k)} rounds</li>`).join("");
-    const positionWindows = [["0–20 s", "t10"], ["20–40 s", "t30"]] as const;
-    const spots = positionWindows.map(([label, window]) => {
-      const entries = displayed.position_windows[window]?.top_spots ?? [];
-      return `<section><h4>${label}</h4><ul>${entries.map((spot) => `<li>${escapeHtml(spot.name)} ${formatKn(spot.k, spot.n)}</li>`).join("") || "<li>No samples</li>"}</ul></section>`;
+    const holders = displayed.holders.map((holder) => `<li>${escapeHtml(holder.player)} · ${escapeHtml(featureLabel(holder.agent))} · holder ${formatKn(holder.rounds, defence.operator_n)} rounds</li>`).join("");
+    const positionWindows = [["0–20 s", "t10", "0_20"], ["20–40 s", "t30", "20_40"]] as const;
+    const spots = positionWindows.map(([label, window, forwardWindow]) => {
+      const positionWindow = displayed.position_windows[window];
+      const windowN = positionWindow?.n ?? displayed.forward[forwardWindow]?.n ?? 0;
+      const entries = Object.entries(positionWindow?.spots ?? {}).map(([name, k]) => ({ name, k }));
+      return `<section><h4>${label}</h4><ul>${entries.map((spot) => `<li>${escapeHtml(spot.name)} ${formatKn(spot.k, windowN)}</li>`).join("") || "<li>No samples</li>"}</ul></section>`;
     }).join("");
     const forward = (["0_20", "20_40"] as const).map((window) => {
       const value = displayed.forward[window];
-      return value ? `<li>${window.replace("_", "–")} s forward ${formatKn(value.k, value.n)}</li>` : "";
+      const positionKey = window === "0_20" ? "t10" : "t30";
+      const windowN = displayed.position_windows[positionKey]?.n ?? value?.n ?? 0;
+      return value ? `<li>${window === "0_20" ? "0–20" : "20–40"} s forward ${formatKn(value.k, windowN)}</li>` : "";
     }).join("");
     const mainHolder = displayed.main_holder
-      ? `<li>${escapeHtml(displayed.main_holder.name)} · ${escapeHtml(featureLabel(displayed.main_holder.agent))} ${formatKn(displayed.main_holder.k, displayed.main_holder.n)} rounds</li>`
-      : "<li>No Operator holders observed.</li>";
-    const fallbackNote = operator.fallback === "all_maps" ? " <span>Using all maps</span>" : "";
+      ? `<p>Main holder ${escapeHtml(displayed.main_holder.name)} (${escapeHtml(featureLabel(displayed.main_holder.agent))}) ${formatKn(displayed.main_holder.k, displayed.main_holder.n)} rounds · someone else ${formatKn(displayed.others_k, displayed.main_holder.n)}</p>`
+      : "<p>No Operator holders observed.</p>";
+    const fallbackNote = operator.fallback === "all_maps" ? " <span class=\"today-scope\">All maps</span>" : "";
     const layerActions = operator.fallback === "all_maps" ? "" : `<div class="operator-layer-actions">
         <button class="text-button" data-action="operator-layer" data-window="0-20" aria-pressed="${operatorLayerActive && state?.t === "0-20"}">Show 0–20 s holder layer</button>
         <button class="text-button" data-action="operator-layer" data-window="20-40" aria-pressed="${operatorLayerActive && state?.t === "20-40"}">Show 20–40 s holder layer</button>
       </div>`;
     return `<section class="operator-summary" aria-label="Operator setup summary">
       <h3>Operator setups${fallbackNote}</h3>
-      <p>Operator holder in ${formatKn(defence.operator_k, defence.operator_n)} defence rounds.</p>
-      <h4>Main holder</h4><ul>${mainHolder}</ul>
-      <p>Other holders ${formatKn(displayed.others_k, displayed.main_holder?.n ?? 0)} rounds.</p>
+      <p>Operator in ${formatKn(defence.operator_k, defence.operator_n)} defence rounds.</p>
+      ${mainHolder}
       <h4>Holders</h4><ul>${holders || "<li>No Operator holders observed.</li>"}</ul>
       <div class="operator-window-grid">${spots}</div>
       <h4>Forward</h4><ul>${forward || "<li>No forward samples</li>"}</ul>
@@ -151,33 +169,35 @@ if (mount) {
 
   const todayCard = (item: RecommendationItem): string => {
     const itemKey = keyForItem(item);
-    const selected = state?.item === itemKey ? " selected" : "";
+    const selected = item.layer && (state?.item === itemKey || (!state?.item && activeMapHighlight?.layer === item.layer)) ? " selected" : "";
     const coverage = formatMatchCoverage(item.matches_seen, item.matches_total);
     const side = item.side ? `<span class="side-tag">${item.side === "their_attack" ? "Their attack" : "Their defence"}</span>` : "";
     const shownItem = teamData?.self_scout
-      ? { ...item, headline: item.self_headline ?? item.headline, detail: item.self_plan ?? item.detail, plan: "" }
+      ? { ...item, headline: item.self_headline ?? item.headline, detail: "", plan: item.self_plan ?? item.plan }
       : item;
     const scopeLabel = item.descriptive ? "Descriptive" : item.scope === "all_maps" ? "All maps" : item.scope === "other_map" ? item.map : "";
-    const commonLabel = item.team_specific === false ? "Also common in the league" : "";
-    return `<article class="today-card${selected}${item.descriptive ? " descriptive" : ""}" data-feature="${escapeHtml(item.feature)}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
+    const scopeHint = item.scope === "other_map" ? "Other map" : "";
+    const notes = [...new Set([item.note, item.team_specific === false ? "Also common in the league" : undefined].filter((note): note is string => Boolean(note)))];
+    const plan = item.descriptive ? "" : shownItem.plan;
+    return `<article class="today-card${selected}${item.descriptive ? " descriptive" : ""}" data-feature="${escapeHtml(item.feature)}" data-layer-name="${escapeHtml(item.layer?.name ?? "")}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
       <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(formatRecommendationHeadline(shownItem))}</button>
       <div class="today-metric">${item.stat || Number.isFinite(item.k) ? `<strong>${escapeHtml(formatRecommendationStat(item))}</strong>` : ""}${coverage ? `<span class="match-coverage">${escapeHtml(coverage)}</span>` : ""}${side}</div>
-      ${scopeLabel ? `<span class="today-scope">${escapeHtml(scopeLabel)}</span>` : ""}${commonLabel ? `<span class="team-specific-note">${commonLabel}</span>` : ""}
+      ${scopeLabel ? `<span class="today-scope">${escapeHtml(scopeLabel)}</span>` : ""}${scopeHint ? `<span class="scope-hint">${scopeHint}</span>` : ""}${notes.map((note) => `<span class="team-specific-note">${escapeHtml(note)}</span>`).join("")}
       ${shownItem.detail ? `<p class="recommendation-detail">${escapeHtml(shownItem.detail)}</p>` : ""}
-      ${shownItem.plan ? `<p class="recommendation-plan"><span class="suggestion-label">Suggestion</span><strong>Plan for it</strong> ${escapeHtml(shownItem.plan)}</p>` : ""}
+      ${plan ? `<p class="recommendation-plan"><span class="suggestion-label">Suggestion</span><strong>Plan for it</strong> ${escapeHtml(plan)}</p>` : ""}
       <button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>
     </article>`;
   };
 
-  const recommendationList = (items: RecommendationItem[], summary = "", note = ""): string => {
-    const { passing, unvalidated, insufficient } = partitionRecommendations(items);
+  const recommendationList = (items: RecommendationItem[], summary = "", note = "", time = ""): string => {
+    const { passing, descriptive, unvalidated, insufficient } = partitionRecommendations(items);
     const first = passing[0];
     const firstDisplay = first && teamData?.self_scout
       ? { ...first, headline: first.self_headline ?? first.headline, detail: first.self_plan ?? first.detail, plan: "" }
       : first;
     const primary = first
-      ? `<p class="conclusion conclusion-primary"><strong>${escapeHtml(formatRecommendationHeadline(firstDisplay))}</strong><span>${escapeHtml(formatRecommendationStat(first))}</span></p>`
-      : summary ? `<p class="conclusion">${escapeHtml(summary)}</p>` : "";
+      ? `<p class="conclusion conclusion-primary"><strong>${escapeHtml(formatRecommendationHeadline(firstDisplay))}</strong><span>${escapeHtml(formatRecommendationStat(first))}${time ? ` · at ${time}` : ""}</span></p>`
+      : summary ? `<p class="conclusion">${escapeHtml(summary)}${time ? ` at ${time}` : ""}</p>` : "";
     const remaining = passing.slice(1).map((item) => formatRecommendationRow(
       teamData?.self_scout
         ? { ...item, headline: item.self_headline ?? item.headline, detail: item.self_plan ?? item.detail, plan: "" }
@@ -198,6 +218,17 @@ if (mount) {
         watchPanel(item, "list"),
       )).join("")}</section>`
       : "";
+    const descriptiveGroup = descriptive.length
+      ? `<section class="descriptive-group"><h3>Descriptive observations</h3>${descriptive.map((item) => formatRecommendationRow(
+        teamData?.self_scout
+          ? { ...item, headline: item.self_headline ?? item.headline, detail: item.self_plan ?? item.detail, plan: "" }
+          : item,
+        keyForItem(item),
+        state?.item === keyForItem(item),
+        false,
+        watchPanel(item, "list"),
+      )).join("")}</section>`
+      : "";
     const insufficientGroup = insufficient.length
       ? `<section class="unvalidated-group"><h3>Insufficient league baseline</h3>${insufficient.map((item) => formatRecommendationRow(
         teamData?.self_scout
@@ -209,7 +240,7 @@ if (mount) {
         watchPanel(item, "list"),
       )).join("")}</section>`
       : "";
-    return `${primary}${remaining ? `<div class="recommendation-list">${remaining}</div>` : ""}${unvalidatedGroup}${insufficientGroup}${note ? `<p class="descriptive-note"><span>0:20 (not validated)</span>${escapeHtml(note)}</p>` : ""}`;
+    return `${primary}${remaining ? `<div class="recommendation-list">${remaining}</div>` : ""}${descriptiveGroup}${unvalidatedGroup}${insufficientGroup}${note ? `<p class="descriptive-note"><span>0:20 (not validated)</span>${escapeHtml(note)}</p>` : ""}`;
   };
 
   const habitSection = (data: TeamMapData): string => {
@@ -290,7 +321,7 @@ if (mount) {
       weak_spots: teamData.weak_spots,
       habits: [],
     };
-    const today = teamData.today.slice(0, 3);
+    const today = teamData.today;
     const todayPanelItem = today.find((item) => keyForItem(item) === state?.item);
     const tabs: [TabId, string][] = [
       ["attack_plan", "Attack plan"],
@@ -319,30 +350,30 @@ if (mount) {
       updateUrl(false);
     }
 
-    if (selectedRecommendation?.layer) {
-      activeMapHighlight = {
+    if (selectedRecommendation) {
+      activeMapHighlight = selectedRecommendation.layer ? {
         feature: selectedRecommendation.feature,
         text: `${formatRecommendationHeadline(selectedRecommendation)} ${selectedRecommendation.line}`,
         site: selectedRecommendation.site,
         layer: selectedRecommendation.layer,
-      };
+      } : null;
       operatorLayerActive = false;
     } else if (selectedHabit) {
       const selectedHabitTitle = `${selectedHabit.player} holds ${selectedHabit.zone} at 0:15`;
       const habitLayer = teamData.habit_items?.find(
         (item) => item.title === selectedHabitTitle,
       )?.layer;
-      activeMapHighlight = {
+      activeMapHighlight = habitLayer ? {
         feature: "habit",
         zone: selectedHabit.zone,
         text: `${selectedHabit.player} ${selectedHabit.zone}`,
         layer: habitLayer,
-      };
+      } : null;
     } else if (operatorLayerActive && teamData.operator?.layers) {
       const layerKey = state.t === "0-20" ? "0_20" : "20_40";
       activeMapHighlight = { feature: "operator", text: "Operator holder positions", layer: teamData.operator.layers[layerKey] };
     } else {
-      const mapItem = today.find((item) => item.layer) ?? mainList.find((item) => item.layer);
+      const mapItem = today.find((item) => item.layer);
       activeMapHighlight = mapItem?.layer ? {
         feature: mapItem.feature,
         text: `${formatRecommendationHeadline(mapItem)} ${mapItem.line}`,
@@ -360,37 +391,73 @@ if (mount) {
     const legendUnit = activeMapHighlight?.feature === "c" ? "casts" : "rounds";
     const mapLegend = `<div class="map-legend" aria-label="${legendUnit === "casts" ? "Casts" : "Rounds"} density legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><span class="legend-label">${legendUnit}</span><div class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}</div></div>`;
 
+    if (search.get("view") === "brief") {
+      const briefItems = selectBriefItems(teamData);
+      const topItem = briefItems[0];
+      const isSelfScout = teamData.self_scout;
+      const briefMapTitle = topItem?.layer?.name ?? "All player positions";
+      const cards = briefItems.map((item) => {
+        const headline = isSelfScout ? item.self_headline ?? item.headline : item.headline;
+        const plan = isSelfScout ? item.self_plan ?? item.plan : item.plan;
+        return `<article class="brief-card${item.descriptive ? " descriptive" : ""}">
+          <h3>${escapeHtml(headline ?? item.title)}</h3>
+          <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))} · ${escapeHtml(formatMatchCoverage(item.matches_seen, item.matches_total) ?? "Match coverage unavailable")}</p>
+          <p>${escapeHtml(item.descriptive ? "Descriptive observation; no plan." : plan || "No plan available.")}</p>
+        </article>`;
+      }).join("");
+      mount.innerHTML = `<main class="brief-page">
+        <header class="brief-header"><div><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1><p>Data period: ${escapeHtml(formatDataPeriod(index.data_period))}</p></div><button class="brief-print" data-action="print-brief">Print</button></header>
+        <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards || "<p>No aggregate signals are available for this selection.</p>"}</section>
+          <section class="brief-map"><h2>Top item map layer</h2><canvas id="brief-map" aria-label="Map layer for the strongest item" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p></section>
+        </div>
+        <footer class="brief-notice">Official GRID esports data for this hackathon, shown only as aggregates. Raw data is not included. This project is not endorsed by Riot Games.</footer>
+      </main>`;
+      const briefCanvas = mount.querySelector<HTMLCanvasElement>("#brief-map");
+      if (briefCanvas) {
+        drawMap(briefCanvas, mapData, topItem?.layer ? {
+          feature: topItem.feature,
+          text: formatRecommendationHeadline(topItem),
+          site: topItem.site,
+          layer: topItem.layer,
+        } : undefined);
+      }
+      return;
+    }
+
+    const tabTime = state.tab === "utility" ? "0:20" : state.tab === "habits" ? "0:15" : "0:40";
+    const todayTitle = teamData.self_scout ? "What opponents can read about you" : "Use today";
+    const todayContent = today.length
+      ? today.map((item) => todayCard(item)).join("")
+      : `<article class="today-card today-empty-card"><strong>No supported pattern for this team-map yet.</strong><p>Use the tabs to review descriptive observations and map tendencies.</p></article>`;
+
     mount.innerHTML = `<header class="topbar">
       <div class="brand"><span class="brand-mark">C9</span><strong>Opponent scouting</strong></div>
       <div class="controls">
         <label><span>Team</span>${teamSelect()}</label>
         <label><span>Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select></label>
       </div>
-      <button class="about-link" data-action="about">About the numbers</button>
+      <div class="topbar-actions"><button class="brief-link" data-action="brief">Brief (PDF)</button><button class="about-link" data-action="about">About the numbers</button></div>
     </header>
     ${state.notice ? `<p class="notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
     <main>
-      ${hasTodayItems(today) ? `<section class="today-section" aria-labelledby="today-title">
-        <div class="section-heading"><div><p class="eyebrow">${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p><h1 id="today-title">Use today</h1></div><span class="sample-count">${teamData.def_rounds} defence rounds</span></div>
-        <div class="today-grid">${today.map((item) => todayCard(item)).join("")}</div>
+      <section class="today-section" aria-labelledby="today-title">
+        <div class="section-heading"><div><p class="eyebrow">${escapeHtml(teamData.team)}${teamData.self_scout ? ` <span class="self-scout-tag">Self-scout</span>` : ""} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p><h1 id="today-title">${todayTitle}</h1></div></div>
+        <div class="today-grid">${todayContent}</div>
         ${todayPanelItem ? watchPanel(todayPanelItem, "today") : ""}
-      </section>` : ""}
+      </section>
       <section class="workspace" aria-label="Opponent analysis">
         <div class="map-panel panel">
           <div class="panel-heading"><h2>${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h2><span>Defence tendencies</span></div>
           <canvas id="map-canvas" aria-label="Map density with sites and zones" role="img"></canvas>
           ${mapLegend}
-          <p class="map-caption">${mapData.cells.length.toLocaleString("en-US")} map cells</p>
         </div>
         <section class="detail-panel panel" aria-label="Recommendation details">
-          <nav class="tabs" aria-label="Analysis tabs">${tabs.map(([id, label]) => {
-            const time = id === "attack_plan" ? "0:40" : id === "utility" ? "0:20" : id === "habits" ? "0:15" : "0:40";
-            return `<button class="tab-button${id === state?.tab ? " active" : ""}" data-action="tab" data-tab="${id}" aria-current="${id === state?.tab ? "page" : "false"}"><span>${label}</span><small>${time}</small></button>`;
-          }).join("")}</nav>
+          <nav class="tabs" aria-label="Analysis tabs">${tabs.map(([id, label]) => `<button class="tab-button${id === state?.tab ? " active" : ""}" data-action="tab" data-tab="${id}" aria-current="${id === state?.tab ? "page" : "false"}"><span>${label}</span></button>`).join("")}</nav>
           <div class="tab-content"><h2 class="visually-hidden">${activeTab}</h2>${isHabits ? habitSection(teamData) : recommendationList(
             mainList,
             state.tab === "attack_plan" ? teamData.attack_plan_summary ?? "" : state.tab === "utility" ? teamData.utility_summary ?? "" : teamData.weak_spots_summary ?? "",
             state.tab === "attack_plan" ? teamData.attack_plan_t20_note ?? "" : "",
+            tabTime,
           )}</div>
         </section>
       </section>
@@ -430,8 +497,7 @@ if (mount) {
         }
       }
       if (!state.item) {
-        const activeTabItems = state.tab === "habits" ? nextTeam.habit_items ?? [] : nextTeam[state.tab];
-        const firstItem = nextTeam.today[0] ?? activeTabItems[0];
+        const firstItem = nextTeam.today.find((item) => item.layer);
         if (firstItem) {
           state.item = keyForItem(firstItem);
           updateUrl(false);
@@ -495,7 +561,13 @@ if (mount) {
     const button = target.closest<HTMLElement>("[data-action]");
     if (!button) return;
     const action = button.dataset.action;
-    if (action === "about") {
+    if (action === "brief") {
+      const params = new URLSearchParams({ view: "brief", team: state.team, map: state.map });
+      if (dataRoot === "data-fake") params.set("data", "fake");
+      window.open(`${window.location.pathname}?${params.toString()}`, "_blank");
+    } else if (action === "print-brief") {
+      window.print();
+    } else if (action === "about") {
       mount.querySelector<HTMLDialogElement>("#about-dialog")?.showModal();
     } else if (action === "close-about") {
       mount.querySelector<HTMLDialogElement>("#about-dialog")?.close();

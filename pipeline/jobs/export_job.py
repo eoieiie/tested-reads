@@ -14,6 +14,7 @@ if __package__ in {None, ""}:
 
 from pipeline.callouts import load_callouts
 from pipeline.export import export_data
+from pipeline.jobs.placebo_job import _apply_team_specific
 from pipeline.safe import report, report_error
 from pipeline.team_names import load_team_names
 
@@ -90,6 +91,9 @@ def main() -> int:
         metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
         candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
         validation = json.loads(validation_path.read_text(encoding="utf-8"))
+        placebo_path = work_directory / "insights" / "placebo.json"
+        if placebo_path.is_file():
+            _apply_team_specific(validation, json.loads(placebo_path.read_text(encoding="utf-8")))
         team_names = load_team_names(teams_path)
         output_value = os.environ.get("C9_EXPORT_DIR")
         output_directory = (

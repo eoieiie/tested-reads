@@ -4,18 +4,21 @@ import {
   featureLabel,
   formatMatchCoverage,
   formatHeldMatch,
+  formatCount,
   formatKn,
   formatPercent,
   formatPp,
   formatRecommendationHeadline,
   formatRecommendationRow,
   formatRecommendationStat,
+  formatTeamSpecificConclusion,
+  formatTeamSpecificTable,
   formatTime,
   hasTodayItems,
   isBelowRoundThreshold,
   partitionRecommendations,
 } from "./format";
-import type { RecommendationItem } from "./data";
+import type { IndexData, RecommendationItem } from "./data";
 
 describe("display formatting", () => {
   const recommendation = {
@@ -35,6 +38,35 @@ describe("display formatting", () => {
 
   it("formats k/n counts", () => {
     expect(formatKn(7, 12)).toBe("7/12");
+    expect(formatCount(4038)).toBe("4,038");
+  });
+
+  it("formats team-specific conclusions and tables from the validation index", () => {
+    const validation = {
+      vct: {
+        features: {
+          a40: { model_rate: 0.42, baseline_rate: 0.33, n: 20, difference_interval: [0.01, 0.1], team_specific: false,
+            team_specific_check: { real_edge: 0.09, other_team_edge: 0.1, difference: -0.01, difference_interval: [-0.03, 0.01] } },
+          c: { model_rate: 0.4, baseline_rate: 0.34, n: 20, difference_interval: [0.02, 0.1], team_specific: true,
+            team_specific_check: { real_edge: 0.06, other_team_edge: -0.03, difference: 0.09, difference_interval: [0.05, 0.12] } },
+        },
+      },
+      gc: {
+        features: {
+          c: { model_rate: 0.41, baseline_rate: 0.35, n: 20, difference_interval: [0.02, 0.1], team_specific: true,
+            team_specific_check: { real_edge: 0.06, other_team_edge: -0.02, difference: 0.08, difference_interval: [0.04, 0.11] } },
+        },
+      },
+    } as IndexData["validation"];
+
+    expect(formatTeamSpecificConclusion(validation)).toBe(
+      "Only these signals kept their edge when we swapped in another team's history: Utility (VCT, Game Changers).",
+    );
+    const table = formatTeamSpecificTable(validation);
+    expect(table).toContain("Real edge vs league");
+    expect(table).toContain("Other-team history edge");
+    expect(table).toContain("-1.0 pp [-3.0 pp, +1.0 pp]");
+    expect(table).not.toContain("a40");
   });
 
   it("formats recommendation headlines, stats, and match coverage", () => {
@@ -59,9 +91,31 @@ describe("display formatting", () => {
 
     expect(partitionRecommendations([passing, unvalidated, notPassing, insufficient] as RecommendationItem[])).toEqual({
       passing: [passing],
+      descriptive: [],
       unvalidated: [unvalidated],
       insufficient: [insufficient],
     });
+  });
+
+  it("keeps descriptive items visible without classifying them as validated passes", () => {
+    const descriptive = {
+      ...recommendation,
+      passes: true,
+      validated: true,
+      descriptive: true,
+      team_specific: false,
+      note: "Also common in the league",
+    };
+
+    expect(partitionRecommendations([descriptive] as RecommendationItem[])).toEqual({
+      passing: [],
+      descriptive: [descriptive],
+      unvalidated: [],
+      insufficient: [],
+    });
+    expect(formatRecommendationRow(descriptive, "a|league", false, false)).toContain(
+      "Also common in the league",
+    );
   });
 
   it("labels recommendations with insufficient league samples", () => {

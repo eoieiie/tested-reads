@@ -50,6 +50,9 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   const cards = page.locator(".today-card");
   await expect(cards).toHaveCount(3);
   await expect(page.locator(".legend-title")).toHaveText("Synthetic A Main layer");
+  await expect(cards.nth(1)).toHaveClass(/selected/);
+  await expect(cards.nth(1)).toHaveAttribute("data-layer-name", await page.locator(".legend-title").textContent() ?? "");
+  await expect(cards.nth(0)).not.toHaveClass(/selected/);
   await expect(page.locator(".legend-label")).toHaveText("rounds");
   const todayText = await page.locator(".today-section").innerText();
   expect(todayText).not.toMatch(/(?<![A-Za-z0-9_])\d{4,}(?![A-Za-z0-9_])/);
@@ -61,8 +64,9 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   ]);
   const firstCard = cards.first();
   await firstCard.click();
-  await expect(page.locator(".legend-title")).toHaveText("Synthetic A Main layer");
-  await expect(firstCard).toHaveClass(/selected/);
+  await expect(page.locator(".legend-title")).toHaveText("All player positions");
+  await expect(firstCard).not.toHaveClass(/selected/);
+  await expect(cards.nth(1)).not.toHaveClass(/selected/);
   await firstCard.getByRole("button", { name: "Rounds to watch" }).click();
 
   const panel = page.locator(".today-section > .watch-panel");
@@ -87,7 +91,7 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   await expect(panel).toHaveCount(0);
 });
 
-test("map falls back to the first layered active-tab item when Use today has no layers", async ({ page }) => {
+test("map shows all player positions when Use today has no layered items", async ({ page }) => {
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
@@ -105,14 +109,14 @@ test("map falls back to the first layered active-tab item when Use today has no 
 
   await page.goto("/?data=fake&team=fake-bravo");
 
-  await expect(page.locator(".legend-title")).toHaveText("Synthetic tab layer");
-  await expect(page.locator(".today-card")).toHaveClass(/selected/);
+  await expect(page.locator(".legend-title")).toHaveText("All player positions");
+  await expect(page.locator(".today-card")).not.toHaveClass(/selected/);
   await page.locator(".today-card").click();
-  await expect(page.locator(".today-card")).toHaveClass(/selected/);
-  await expect(page.locator(".legend-title")).toHaveText("Synthetic tab layer");
+  await expect(page.locator(".today-card")).not.toHaveClass(/selected/);
+  await expect(page.locator(".legend-title")).toHaveText("All player positions");
 });
 
-test("Use today is hidden when a fake team-map has no items", async ({ page }) => {
+test("Use today keeps a non-empty fallback card when a fake team-map has no items", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   let empty = false;
   await page.route("**/data-fake/teams/fake-alpha/fakemapa.json", async (route) => {
@@ -133,9 +137,225 @@ test("Use today is hidden when a fake team-map has no items", async ({ page }) =
 
   empty = true;
   await page.goto("/?data=fake&team=fake-alpha");
-  await expect(page.locator(".today-card")).toHaveCount(0);
-  await expect(page.locator(".today-section")).toHaveCount(0);
-  await expect(page.getByText("No edge with enough evidence on this map yet.")).toHaveCount(0);
+  await expect(page.locator(".today-section")).toBeVisible();
+  await expect(page.locator(".today-grid > *")).toHaveCount(1);
+  await expect(page.locator(".today-empty-card")).toContainText("No supported pattern");
+});
+
+test("the fake index default drives selection and user-facing labels", async ({ page }) => {
+  await page.route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const alpha = data.groups.vct.find((entry: { slug: string }) => entry.slug === "fake-alpha");
+    alpha.team = "1234";
+    data.default = { team: alpha.slug, map: alpha.maps[0].map };
+    data.cloud9_opponents = ["fake-bravo", "fake-alpha"];
+    for (const group of Object.values(data.validation) as { features: Record<string, Record<string, unknown>>; passed: string[] }[]) {
+      for (const feature of ["a40", "c", "f"]) {
+        const metric = group.features[feature];
+        metric.model_rate = 0.6;
+        metric.baseline_rate = 0.4;
+        metric.n = 4038;
+        metric.team_specific = feature === "c";
+        metric.team_specific_check = {
+          real_edge: 0.2,
+          other_team_edge: -0.02,
+          difference: 0.22,
+          difference_interval: [0.1, 0.3],
+        };
+      }
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake");
+
+  const index = await page.evaluate(async () => fetch("./data-fake/index.json").then((response) => response.json()));
+  const teamSelect = page.locator('select[name="team"]');
+  const mapSelect = page.locator('select[name="map"]');
+  await expect(teamSelect).toHaveValue(index.default.team);
+  await expect(mapSelect).toHaveValue(index.default.map);
+  await expect(teamSelect.locator("optgroup").nth(0)).toHaveAttribute("label", "Cloud9's opponents");
+  await expect(teamSelect.locator("optgroup").nth(0).locator("option")).toHaveText(["Fake Bravo", "Team 1234"]);
+  await expect(teamSelect.locator("optgroup").nth(1)).toHaveAttribute("label", "VCT");
+  await expect(teamSelect.locator("optgroup").nth(2)).toHaveAttribute("label", "Game Changers");
+
+  await page.getByRole("button", { name: "About the numbers" }).click();
+  const dialog = page.locator("#about-dialog");
+  await expect(dialog.locator(".team-specific-table tbody tr")).toHaveCount(6);
+  await expect(dialog).toContainText(
+    "Only these signals kept their edge when we swapped in another team's history: Utility (VCT, Game Changers).",
+  );
+  await expect(dialog).toContainText("4,038");
+  await expect(dialog).not.toContainText("map cells");
+  const bareNumbers = await page.locator("#app *").evaluateAll((elements) =>
+    elements.filter((element) => element.children.length === 0 && /^\d{4,}$/.test(element.textContent?.trim() ?? ""))
+      .map((element) => element.textContent?.trim()),
+  );
+  expect(bareNumbers).toEqual([]);
+  await expect(teamSelect.locator("option").filter({ hasText: /^\d+$/ })).toHaveCount(0);
+});
+
+test("Use today stays populated for ten shuffled fake team-maps", async ({ page }) => {
+  const groups = {
+    vct: Array.from({ length: 5 }, (_value, index) => ({
+      team: `Synthetic VCT ${index}`,
+      slug: `synthetic-vct-${index}`,
+      maps: [{ map: `synthetic-map-${index}`, def_rounds: 12 }],
+    })),
+    gc: Array.from({ length: 5 }, (_value, index) => ({
+      team: `Synthetic GC ${index}`,
+      slug: `synthetic-gc-${index}`,
+      maps: [{ map: `synthetic-gc-map-${index}`, def_rounds: 12 }],
+    })),
+  };
+  const fakeIndex = {
+    generated_at: "2026-01-01T00:00:00Z",
+    data_period: { start: "2026-01-01", end: "2026-01-01" },
+    groups,
+    validation: { vct: { features: {} }, gc: { features: {} } },
+    default: { team: groups.vct[0].slug, map: groups.vct[0].maps[0].map },
+    cloud9_opponents: [],
+  };
+  const teams = [...groups.vct, ...groups.gc];
+  await page.route("**/data-fake/index.json", (route) => route.fulfill({ json: fakeIndex }));
+  await page.route("**/data-fake/maps/*.json", (route) => {
+    const map = new URL(route.request().url()).pathname.split("/").at(-1)?.replace(/\.json$/, "") ?? "fake-map";
+    return route.fulfill({ json: { map, grid: 10, cells: [], sites: [], zones: [], callouts: [] } });
+  });
+  await page.route("**/data-fake/teams/**", (route) => {
+    const parts = new URL(route.request().url()).pathname.split("/");
+    const slug = parts.at(-2) ?? "";
+    const map = parts.at(-1)?.replace(/\.json$/, "") ?? "";
+    const team = teams.find((entry) => entry.slug === slug);
+    return route.fulfill({
+      json: {
+        team: team?.team ?? "Synthetic team",
+        map,
+        group: team?.slug.startsWith("synthetic-gc") ? "gc" : "vct",
+        def_rounds: 12,
+        today: [],
+        attack_plan: [],
+        utility: [],
+        weak_spots: [],
+        habits: [],
+        players: [],
+      },
+    });
+  });
+
+  const shuffled = [...teams];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[swap]] = [shuffled[swap], shuffled[index]];
+  }
+  for (const team of shuffled) {
+    const map = team.maps[0].map;
+    await page.goto(`/?data=fake&team=${team.slug}&map=${map}`);
+    await expect(page.locator(".today-section")).toBeVisible();
+    await expect(page.locator(".today-grid > *")).toHaveCount(1);
+    await expect(page.locator(".today-empty-card")).toBeVisible();
+  }
+});
+
+test("Use today renders scope, league note, and descriptive-card rules", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const item = {
+      feature: "a40", title: "Synthetic scope card", headline: "Synthetic scope headline", line: "Fake aggregate",
+      stat: "2/3", plan: "Fake plan", use_today: true, matches_seen: 2, matches_total: 3,
+      passes: true, validated: true, k: 2, n: 3, rate: 2 / 3, league_k: 1, league_n: 3,
+      league_rate: 1 / 3, score: 1, watch: [], layer: null,
+    };
+    data.today = [
+      { ...item, title: "All maps", scope: "all_maps", note: "Also common in the league", team_specific: false },
+      { ...item, title: "Other map", scope: "other_map", map: "Breeze", note: "Seen on another map", team_specific: false },
+      { ...item, title: "Descriptive", descriptive: true, note: "Descriptive sample", plan: "Do not show this plan" },
+    ];
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo");
+
+  const cards = page.locator(".today-card");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0).locator(".today-scope")).toHaveText("All maps");
+  await expect(cards.nth(0)).toContainText("Also common in the league");
+  await expect(cards.nth(1).locator(".today-scope")).toHaveText("Breeze");
+  await expect(cards.nth(1).locator(".scope-hint")).toHaveText("Other map");
+  await expect(cards.nth(1)).toContainText("Seen on another map");
+  await expect(cards.nth(1)).toContainText("Also common in the league");
+  await expect(cards.nth(2)).toHaveClass(/descriptive/);
+  await expect(cards.nth(2).locator(".today-scope")).toHaveText("Descriptive");
+  await expect(cards.nth(2)).toContainText("Descriptive sample");
+  await expect(cards.nth(2)).not.toContainText("Plan for it");
+  await expect(cards.nth(2)).not.toContainText("Do not show this plan");
+});
+
+test("self-scout uses private-team copy and labels the block", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.self_scout = true;
+    data.today = [{
+      feature: "a40", title: "Synthetic public headline", headline: "Synthetic public headline",
+      self_headline: "Synthetic self headline", self_plan: "Synthetic self plan", line: "Fake aggregate",
+      stat: "2/3", plan: "Not the self plan", use_today: true, matches_seen: 2, matches_total: 3,
+      passes: true, validated: true, k: 2, n: 3, rate: 2 / 3, league_k: 1, league_n: 3,
+      league_rate: 1 / 3, score: 1, watch: [], layer: null,
+    }];
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo");
+
+  await expect(page.getByRole("heading", { name: "What opponents can read about you" })).toBeVisible();
+  await expect(page.locator(".self-scout-tag")).toHaveText("Self-scout");
+  await expect(page.locator(".today-card")).toContainText("Synthetic self headline");
+  await expect(page.locator(".today-card")).toContainText("Synthetic self plan");
+  await expect(page.locator(".today-card")).not.toContainText("Synthetic public headline");
+});
+
+test("Brief opens a printable one-page A4 landscape PDF", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.context().addInitScript(() => {
+    window.print = () => { document.documentElement.dataset.printCalled = "true"; };
+  });
+  await page.context().route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.data_period = { start: "2026-01-01", end: "2026-02-01" };
+    await route.fulfill({ response, json: data });
+  });
+  await page.context().route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const top = {
+      feature: "a40", title: "Synthetic brief top", headline: "Synthetic brief headline", line: "Fake aggregate",
+      stat: "4/6 · league 2/6", plan: "Synthetic brief plan", use_today: true, matches_seen: 4, matches_total: 6,
+      passes: true, validated: true, k: 4, n: 6, rate: 2 / 3, league_k: 2, league_n: 6,
+      league_rate: 1 / 3, score: 4, watch: [], scope: "on_map",
+      layer: { name: "Synthetic brief layer", grid: 10, cells: [[1, 2, 1]], spot: null, site: null },
+    };
+    const filler = { ...top, feature: "f", title: "Synthetic brief filler", headline: "Synthetic brief filler", descriptive: true, layer: null, plan: "" };
+    data.attack_plan = [top];
+    data.today = [top, filler];
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo");
+  const [brief] = await Promise.all([
+    page.waitForEvent("popup"),
+    page.getByRole("button", { name: "Brief (PDF)" }).click(),
+  ]);
+
+  await expect(brief).toHaveURL(/view=brief&team=fake-bravo&map=fakemapa&data=fake/);
+  await expect(brief.getByRole("heading", { name: "Synthetic brief headline" })).toBeVisible();
+  await expect(brief.locator(".brief-header")).toContainText("Data period: 2026-01-01 to 2026-02-01");
+  await expect(brief.locator(".brief-card")).toHaveCount(2);
+  await expect(brief.locator(".brief-map .legend-title")).toHaveText("Synthetic brief layer");
+  await expect(brief.locator(".brief-notice")).toContainText("Official GRID esports data");
+  await brief.getByRole("button", { name: "Print" }).click();
+  await expect(brief.locator("html")).toHaveAttribute("data-print-called", "true");
+  const pdf = await brief.pdf({ printBackground: true });
+  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
 });
 
 test("About the numbers uses English measurement names and not-built labels", async ({ page }) => {
@@ -143,13 +363,15 @@ test("About the numbers uses English measurement names and not-built labels", as
   await page.getByRole("button", { name: "About the numbers" }).click();
 
   const dialog = page.locator("#about-dialog");
-  const measurements = dialog.locator(".validation-table").first();
+  const measurements = dialog.locator(".validation-table:not(.team-specific-table)").first();
   await expect(measurements).toContainText("First-duel location");
   await expect(measurements).toContainText("Next-round buy");
   await expect(measurements).toContainText("Retake timing");
   await expect(measurements).not.toContainText("Other candidate");
   await expect(measurements).not.toContainText("first_duel_spot");
   await expect(dialog).toContainText("these passed: VCT: Attack plan (0:20, descriptive), Attack plan (0:40)");
+  await expect(dialog).toContainText("Team-specific check");
+  await expect(dialog.locator(".team-specific-table tbody tr")).toHaveCount(6);
   await expect(dialog).not.toContainText("a20");
   await expect(dialog).not.toContainText("a40");
   await expect(dialog.locator(".not-built").first()).toHaveText(
@@ -192,6 +414,8 @@ test("Attack plan does not repeat the primary passing item in its list", async (
 
   await expect(page.locator(".conclusion-primary")).toContainText("Synthetic top passing item");
   await expect(page.locator(".conclusion-primary")).toContainText("4/6 · league 2/6");
+  await expect(page.locator(".conclusion-primary")).toContainText("at 0:40");
+  await expect(page.locator(".tabs small")).toHaveCount(0);
   await expect(page.locator(".recommendation-list .recommendation-row")).toHaveCount(1);
   await expect(page.locator(".recommendation-list")).toContainText("Synthetic second passing item");
   await expect(page.locator(".recommendation-list")).not.toContainText("Synthetic top passing item");
@@ -199,15 +423,41 @@ test("Attack plan does not repeat the primary passing item in its list", async (
 
 test("Operator view shows holders, timed layers, and its descriptive note", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto("/?data=fake&team=fake-bravo&tab=habits");
+  await expect(page.locator('.habit-switch button[data-view="players"]')).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Operator", exact: true }).click();
+  expect(pageErrors).toEqual([]);
+  await expect(page.locator('.habit-switch button[data-view="operator"]')).toHaveAttribute("aria-pressed", "true");
 
   await expect(page.locator(".operator-summary .method-note")).toContainText("Descriptive, not a prediction");
   await expect(page.getByRole("button", { name: "Show 0–20 s holder layer" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show 20–40 s holder layer" })).toBeVisible();
   await expect(page.locator(".operator-window-grid section h4")).toHaveText(["0–20 s", "20–40 s"]);
-  await expect(page.locator(".operator-summary")).toContainText(/Not their usual holder \d+\/\d+/);
-  await expect(page.locator(".operator-summary")).toContainText(/Different holder from their previous Operator round \d+\/\d+/);
+  await expect(page.locator(".operator-summary")).toContainText("Operator in 30/90 defence rounds");
+  await expect(page.locator(".operator-summary")).toContainText("Main holder Player09 (Sova) 9/30 rounds · someone else 21/30");
+  const spot = page.locator(".operator-window-grid section").first().locator("li").first();
+  const forward = page.locator(".operator-summary > ul").nth(1).locator("li").first();
+  const spotCount = (await spot.textContent())?.match(/(\d+)\/(\d+)/);
+  const forwardCount = (await forward.textContent())?.match(/(\d+)\/(\d+)/);
+  expect(spotCount?.[2]).toBe("22");
+  expect(forwardCount?.[2]).toBe(spotCount?.[2]);
+});
+
+test("Operator all-map fallback is labeled", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const allMaps = structuredClone(data.operator);
+    data.operator = { ...data.operator, fallback: "all_maps", all_maps: allMaps };
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo&tab=habits");
+  await page.getByRole("button", { name: "Operator", exact: true }).click();
+  await expect(page.locator('.habit-switch button[data-view="operator"]')).toHaveAttribute("aria-pressed", "true");
+
+  await expect(page.locator(".operator-summary h3")).toContainText("All maps");
 });
 
 test("the 1280px scouting layout has no horizontal scroll", async ({ page }) => {

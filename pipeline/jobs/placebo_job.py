@@ -42,6 +42,12 @@ def _apply_team_specific(validation: dict[str, Any], placebo: dict[str, Any]) ->
                 summary.get("real_minus_placebo_interval"),
                 feature in passed,
             )
+            details["team_specific_check"] = {
+                "real_edge": summary.get("real_difference"),
+                "other_team_edge": summary.get("placebo_mean_difference"),
+                "difference": summary.get("real_minus_placebo_difference"),
+                "difference_interval": summary.get("real_minus_placebo_interval", [None, None]),
+            }
         group_validation["use_today_features"] = [
             feature
             for feature in ("a40", "c", "f")

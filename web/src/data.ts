@@ -22,6 +22,13 @@ export interface ValidationMetric {
 
 export interface ValidationFeature extends ValidationMetric {
   base_n?: number;
+  team_specific?: boolean;
+  team_specific_check?: {
+    real_edge: number | null;
+    other_team_edge: number | null;
+    difference: number | null;
+    difference_interval: [number | null, number | null];
+  };
 }
 
 export interface ValidationGroup {
@@ -31,16 +38,19 @@ export interface ValidationGroup {
   habits_strong?: ValidationMetric;
   features?: Record<string, ValidationFeature>;
   passed?: string[];
+  use_today_features?: string[];
   measured?: number;
   not_built?: string[];
 }
 
 export interface IndexData {
   generated_at: string;
+  data_period?: { start: string; end: string } | null;
   groups: Record<GroupName, TeamEntry[]>;
   validation: Record<GroupName, ValidationGroup>;
   default?: { team: string; map: string } | null;
   cloud9_opponents?: string[];
+  use_today_features?: Record<GroupName, string[]>;
   method?: string[];
 }
 
@@ -83,6 +93,7 @@ export interface RecommendationItem {
   map?: string;
   descriptive?: boolean;
   team_specific?: boolean;
+  note?: string;
   self_headline?: string;
   self_plan?: string;
   site_attack_stats?: {
@@ -157,7 +168,7 @@ export interface TeamMapData {
 export interface OperatorSummary {
   defence_rounds: { operator_k: number; operator_n: number };
   holders: { player: string; agent: string; rounds: number; share: number }[];
-  position_windows: Record<string, { n: number; top_spots: { name: string; k: number; n: number }[] }>;
+  position_windows: Record<string, { n: number; spots: Record<string, number> }>;
   forward: Record<string, { k: number; n: number }>;
   main_holder: { name: string; agent: string; k: number; n: number } | null;
   others_k: number;

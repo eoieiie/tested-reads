@@ -710,6 +710,25 @@ def export_data(
     scope_by_map: dict[tuple[str, str, str], set[str]] = {}
     validation_for_index: dict[str, dict[str, Any]] = {}
     generated = generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    period_starts = sorted(
+        start
+        for series_id in {
+            str(row.get("series_id", ""))
+            for group_rounds in grouped_rounds.values()
+            for row in group_rounds
+        }
+        if (
+            start := parse_scheduled_start(
+                series_info.get(series_id, {}).get("scheduled_start")
+                or series_info.get(series_id, {}).get("date")
+            )
+        ) is not None
+    )
+    data_period = (
+        {"start": period_starts[0].date().isoformat(), "end": period_starts[-1].date().isoformat()}
+        if period_starts
+        else None
+    )
 
     for group in ("vct", "gc"):
         group_metrics = metrics.get(group, {})
@@ -981,6 +1000,7 @@ def export_data(
 
     index = {
         "generated_at": generated,
+        "data_period": data_period,
         "groups": index_groups,
         "default": default_entry,
         "cloud9_opponents": cloud9_opponents,

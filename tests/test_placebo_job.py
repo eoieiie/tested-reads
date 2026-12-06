@@ -35,7 +35,12 @@ def test_apply_team_specific_sets_every_validation_feature() -> None:
         "vct": {
             "features": {
                 "a40": {"real_minus_placebo_interval": [0.1, 0.3]},
-                "c": {"real_minus_placebo_interval": [-0.1, 0.2]},
+                "c": {
+                    "real_difference": 0.12,
+                    "placebo_mean_difference": -0.02,
+                    "real_minus_placebo_difference": 0.14,
+                    "real_minus_placebo_interval": [-0.1, 0.2],
+                },
                 "f": {"real_minus_placebo_interval": [-0.3, -0.1]},
             }
         }
@@ -47,6 +52,18 @@ def test_apply_team_specific_sets_every_validation_feature() -> None:
     assert validation["vct"]["features"]["c"]["team_specific"] is False
     assert validation["vct"]["features"]["f"]["team_specific"] is True
     assert validation["vct"]["features"]["a20"]["team_specific"] is False
+    assert validation["vct"]["features"]["c"]["team_specific_check"] == {
+        "real_edge": 0.12,
+        "other_team_edge": -0.02,
+        "difference": 0.14,
+        "difference_interval": [-0.1, 0.2],
+    }
+    assert validation["vct"]["features"]["a20"]["team_specific_check"] == {
+        "real_edge": None,
+        "other_team_edge": None,
+        "difference": None,
+        "difference_interval": [None, None],
+    }
     assert validation["vct"]["use_today_features"] == ["a40", "f"]
 
 

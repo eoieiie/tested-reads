@@ -31,8 +31,8 @@ describe("URL state", () => {
   it("falls invalid values back to the default team, map, time, and tab with a notice", () => {
     const state = parseUrlState("?team=missing&map=unknown&t=bad&tab=unknown", index);
     expect(state).toEqual({
-      team: "alpha",
-      map: "abyss",
+      team: "bravo-gc",
+      map: "haven",
       t: "20-40",
       tab: "attack_plan",
       item: "",

@@ -282,7 +282,7 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
     bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
     assert result["files"] == 4
-    assert result["total_kb"] == 12.185
+    assert result["total_kb"] == 12.239
     assert result["teams"] == 2 and result["maps"] == 1
     assert result["vct_use_today_0"] == 2
     assert result["gc_use_today_0"] == 0
@@ -386,6 +386,12 @@ def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> 
         },
         "gc": {"passed": [], "features": {}},
     }
+    validation["vct"]["features"]["c"]["team_specific_check"] = {
+        "real_edge": 0.1,
+        "other_team_edge": -0.02,
+        "difference": 0.12,
+        "difference_interval": [0.04, 0.2],
+    }
 
     export_data(
         rounds,
@@ -413,6 +419,8 @@ def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> 
     assert all(item["note"] == "Also common in the league" for item in alpha["weak_spots"])
     assert index["validation"]["vct"]["use_today_features"] == []
     assert index["use_today_features"]["vct"] == []
+    assert index["data_period"] == {"start": "2026-01-01", "end": "2026-01-01"}
+    assert index["validation"]["vct"]["features"]["c"]["team_specific_check"]["difference"] == 0.12
     assert all("team_specific" not in item for item in alpha["habit_items"])
 
 
