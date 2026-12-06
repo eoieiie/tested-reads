@@ -1,0 +1,1 @@
+"""Pipeline jobs that expose only aggregate SAFE metrics."""

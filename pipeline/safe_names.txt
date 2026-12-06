@@ -1,0 +1,4 @@
+^all\.valid$
+^all\.extract\.(series_planned|series_ok|series_failed|rounds|rounds_with_t15|casts)$
+^all\.zones\.(maps_ok|maps_failed)$
+^all\.zones\.[a-z0-9_]+\.(plants|max_dist_m)$
