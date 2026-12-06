@@ -163,7 +163,7 @@ def attack_plan(
                 league_n=league_n,
                 watch=_watch_rows(
                     [
-                        (row, seconds, f"Fewest alive defenders at site {site} by 0:{seconds:02d}.")
+                        (row, seconds, f"Site {site}")
                         for row in team_rows[site]
                     ],
                     series_info,
@@ -284,7 +284,7 @@ def utility_to_clear(
                 league_n=league_n,
                 watch=_watch_rows(
                     [
-                        (row, 20, f"{name} used {display_ability} at {spot} by 0:20.")
+                        (row, 20, spot)
                         for row in team_cast_rows[(*key, spot)]
                     ],
                     series_info,
@@ -360,7 +360,7 @@ def weak_spots(
                 league_k=league_k,
                 league_n=league_n,
                 watch=_watch_rows(
-                    [(row, 0, f"{title} situation for {T}.") for row in team_rows[situation]],
+                    [(row, 0, _situation_title(situation)) for row in team_rows[situation]],
                     series_info,
                 ),
                 reverse=True,

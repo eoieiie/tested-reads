@@ -61,7 +61,10 @@ def main() -> int:
                     continue
                 if series_id:
                     series_group[series_id] = group
-                    series_info[series_id] = {"event": event, "date": str(row.get("date", ""))}
+                    series_info[series_id] = {
+                        "event": event,
+                        "date": str(row.get("scheduled_start", "")),
+                    }
 
         metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
         candidates = json.loads(candidates_path.read_text(encoding="utf-8"))

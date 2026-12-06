@@ -208,7 +208,7 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
     (work / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
     (insights_directory / "candidates.json").write_text(json.dumps(candidates), encoding="utf-8")
     (data_directory / "val" / "series.csv").write_text(
-        "series_id,event,date\nfake-series,VCT Fake Event,2026-01-01\n",
+        "series_id,event,scheduled_start\nfake-series,VCT Fake Event,2026-01-01\n",
         encoding="utf-8",
     )
     output_directory = tmp_path / "public-data"
@@ -242,6 +242,15 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
         "all.export.maps",
     }
     assert (output_directory / "index.json").is_file()
+    alpha = json.loads((output_directory / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
+    watch_rows = [
+        round_row
+        for section in ("today", "attack_plan", "utility", "weak_spots")
+        for item in alpha[section]
+        for round_row in item["watch"]
+    ]
+    assert watch_rows
+    assert all(row["date"] == "2026-01-01" for row in watch_rows)
 
 
 def test_fake_export_tool_is_deterministic(tmp_path: Path) -> None:
@@ -250,6 +259,15 @@ def test_fake_export_tool_is_deterministic(tmp_path: Path) -> None:
     first = subprocess.run(command, cwd=_ROOT, capture_output=True, text=True, check=False)
     assert first.returncode == 0, first.stderr
     first_files = {path.relative_to(output): path.read_bytes() for path in output.rglob("*.json")}
+    watch_rows = [
+        round_row
+        for path in output.glob("teams/*/*.json")
+        for section in ("today", "attack_plan", "utility", "weak_spots")
+        for item in json.loads(path.read_text(encoding="utf-8"))[section]
+        for round_row in item["watch"]
+    ]
+    assert watch_rows
+    assert all(row["date"] for row in watch_rows)
     second = subprocess.run(command, cwd=_ROOT, capture_output=True, text=True, check=False)
     assert second.returncode == 0, second.stderr
     second_files = {path.relative_to(output): path.read_bytes() for path in output.rglob("*.json")}

@@ -37,6 +37,7 @@ if (mount) {
   let selectedRecommendation: RecommendationItem | null = null;
   let selectedHabit: Habit | null = null;
   let watchPanelOpen = false;
+  let watchPanelLocation: "today" | "list" | "" = "";
   let requestNumber = 0;
   let resizeObserver: ResizeObserver | null = null;
 
@@ -96,10 +97,7 @@ if (mount) {
     return `<div class="rate-track" aria-label="${formatPercent(rate)} compared with league ${formatPercent(leagueRate)}"><span class="rate-fill" style="width:${width}%"></span><i class="league-marker" style="left:${league}%"></i></div>`;
   };
 
-  const todayCard = (item: RecommendationItem | undefined, column: number): string => {
-    if (!item) {
-      return `<article class="today-card empty-card" aria-label="No recommendation for column ${column}"><span class="feature-tag">&nbsp;</span><p>No validated item</p></article>`;
-    }
+  const todayCard = (item: RecommendationItem): string => {
     const itemKey = keyForItem(item);
     const selected = state?.item === itemKey ? " selected" : "";
     return `<article class="today-card${selected}">
@@ -108,7 +106,6 @@ if (mount) {
       <div class="today-metric"><strong>${formatKn(item.k, item.n)}</strong><span>League ${formatPercent(item.league_rate)}</span></div>
       ${rateBar(item.rate, item.league_rate)}
       <button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>
-      ${watchPanel(item)}
     </article>`;
   };
 
@@ -123,7 +120,7 @@ if (mount) {
         <div class="row-stats"><strong>${formatKn(item.k, item.n)}</strong><span>League ${formatPercent(item.league_rate)}</span>${item.validated === false ? "<span class=\"secondary-label\">Secondary · not validated</span>" : ""}</div>
         ${rateBar(item.rate, item.league_rate)}
         <button class="text-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>
-        ${watchPanel(item)}
+        ${watchPanel(item, "list")}
       </article>`;
     }).join("")}</div>`;
   };
@@ -163,12 +160,21 @@ if (mount) {
       }).join("")}</div>`;
   };
 
-  const watchPanel = (item: RecommendationItem): string => {
-    if (!watchPanelOpen || state?.item !== keyForItem(item)) return "";
+  const watchPanel = (item: RecommendationItem, location: "today" | "list"): string => {
+    if (!watchPanelOpen || watchPanelLocation !== location || state?.item !== keyForItem(item)) return "";
     const rows = item.watch ?? [];
     return `<section class="watch-panel" aria-labelledby="watch-title">
       <div class="watch-head"><h2 id="watch-title">Rounds to watch</h2><button class="text-button" data-action="close-watch">Close</button></div>
-      ${rows.length ? `<div class="table-scroll"><table class="watch-table"><thead><tr><th>Event</th><th>Date</th><th>Map</th><th>Round</th><th>Time</th><th>Note</th></tr></thead><tbody>${rows.slice(0, 12).map((round) => `<tr><td>${escapeHtml(round.event)}</td><td>${escapeHtml(round.date)}</td><td>Map ${round.map_number}</td><td>Round ${round.round_number}</td><td>${formatTime(round.t)}</td><td>${escapeHtml(round.note)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty-state">No round references are available for this item.</p>`}
+      ${rows.length ? `<div class="watch-list">${rows.slice(0, 12).map((round) => {
+        const note = round.note.trim().replace(/[.!?]+$/, "");
+        const showNote = note && !item.line.toLocaleLowerCase().includes(note.toLocaleLowerCase());
+        const eventDate = [round.event, round.date].filter(Boolean).join(" · ");
+        return `<article class="watch-row">
+          <div class="watch-row-main"><span>Map&nbsp;${round.map_number}</span><span aria-hidden="true">&nbsp;·&nbsp;</span><span>Round&nbsp;${round.round_number}</span><span aria-hidden="true">&nbsp;·&nbsp;</span><span>${formatTime(round.t)}</span></div>
+          <p class="watch-row-meta">${escapeHtml(eventDate)}</p>
+          ${showNote ? `<p class="watch-row-note">${escapeHtml(note)}</p>` : ""}
+        </article>`;
+      }).join("")}</div>` : `<p class="empty-state">No round references are available for this item.</p>`}
     </section>`;
   };
 
@@ -199,6 +205,7 @@ if (mount) {
       habits: [],
     };
     const today = teamData.today.slice(0, 3);
+    const todayPanelItem = today.find((item) => keyForItem(item) === state?.item);
     const tabs: [TabId, string][] = [
       ["attack_plan", "Attack plan"],
       ["utility", "Utility to clear"],
@@ -221,6 +228,7 @@ if (mount) {
       state.item = "";
       state.notice = [state.notice, "Invalid item; selection cleared."].filter(Boolean).join(" ");
       watchPanelOpen = false;
+      watchPanelLocation = "";
       updateUrl(false);
     }
 
@@ -237,7 +245,10 @@ if (mount) {
     <main>
       <section class="today-section" aria-labelledby="today-title">
         <div class="section-heading"><div><p class="eyebrow">${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p><h1 id="today-title">Use today</h1></div><span class="sample-count">${teamData.def_rounds} defence rounds</span></div>
-        <div class="today-grid">${[0, 1, 2].map((column) => todayCard(today[column], column + 1)).join("")}</div>
+        ${today.length
+    ? `<div class="today-grid">${today.map((item) => todayCard(item)).join("")}</div>`
+    : `<p class="empty-state today-empty-state">No edge with enough evidence on this map yet. See the tabs below.</p>`}
+        ${todayPanelItem ? watchPanel(todayPanelItem, "today") : ""}
       </section>
       <section class="workspace" aria-label="Opponent analysis">
         <div class="map-panel panel">
@@ -282,6 +293,7 @@ if (mount) {
           updateUrl(false);
         } else {
           watchPanelOpen = allItems.some((item) => keyForItem(item) === state?.item);
+          if (watchPanelOpen && !watchPanelLocation) watchPanelLocation = "list";
         }
       }
       render();
@@ -316,18 +328,21 @@ if (mount) {
       state.map = nextTeam.maps[0]?.map ?? "";
       state.item = "";
       watchPanelOpen = false;
+      watchPanelLocation = "";
       updateUrl();
       void loadView();
     } else if (target.name === "map") {
       state.map = target.value;
       state.item = "";
       watchPanelOpen = false;
+      watchPanelLocation = "";
       updateUrl();
       void loadView();
     } else if (target.name === "t" && (target.value === "0-20" || target.value === "20-40")) {
       state.t = target.value;
       state.item = "";
       watchPanelOpen = false;
+      watchPanelLocation = "";
       updateUrl();
       render();
     }
@@ -354,6 +369,7 @@ if (mount) {
         state.item = "";
         state.notice = "";
         watchPanelOpen = false;
+        watchPanelLocation = "";
         updateUrl();
         render();
       }
@@ -361,16 +377,19 @@ if (mount) {
       state.item = button.dataset.item ?? "";
       state.notice = "";
       watchPanelOpen = false;
+      watchPanelLocation = "";
       updateUrl();
       render();
     } else if (action === "watch") {
       state.item = button.dataset.item ?? "";
       state.notice = "";
       watchPanelOpen = true;
+      watchPanelLocation = button.closest(".today-card") ? "today" : "list";
       updateUrl();
       render();
     } else if (action === "close-watch") {
       watchPanelOpen = false;
+      watchPanelLocation = "";
       render();
     }
   });
@@ -379,6 +398,7 @@ if (mount) {
     if (!index) return;
     state = parseUrlState(window.location.search, index);
     watchPanelOpen = Boolean(state.item);
+    watchPanelLocation = watchPanelOpen ? "list" : "";
     void loadView();
   });
 
