@@ -361,7 +361,7 @@ if (mount) {
     const todayTitle = teamData.self_scout ? "What opponents can read about you" : "Use today";
     const onMapToday = today.filter((item) => item.scope !== "other_map");
     const otherMapToday = today.filter((item) => item.scope === "other_map");
-    const todayContent = `${onMapToday.map((item) => todayCard(item)).join("")}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2>${otherMapToday.map((item) => todayCard(item)).join("")}` : ""}`;
+    const todayContent = `${onMapToday.length ? `<div class="today-grid on-map-grid">${onMapToday.map((item) => todayCard(item)).join("")}</div>` : ""}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2><div class="today-grid other-map-grid">${otherMapToday.map((item) => todayCard(item)).join("")}</div>` : ""}`;
 
     mount.innerHTML = `<header class="topbar">
       <div class="brand"><span class="brand-mark">C9</span><strong>Opponent scouting</strong></div>
@@ -374,11 +374,12 @@ if (mount) {
     ${state.notice ? `<p class="notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
     <main>
       <div class="section-heading">
-        <div><p class="eyebrow">${escapeHtml(teamData.team)}${teamData.self_scout ? ` <span class="self-scout-tag">Self-scout</span>` : ""} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p>${matchPeriod ? `<p class="selection-period">${escapeHtml(matchPeriod)}</p>` : ""}</div>
-        ${today.length ? `<h1 id="today-title">${todayTitle}</h1>` : ""}
+        <p class="eyebrow">${escapeHtml(teamData.team)}${teamData.self_scout ? ` <span class="self-scout-tag">Self-scout</span>` : ""} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p>
+        ${matchPeriod ? `<p class="selection-period">${escapeHtml(matchPeriod)}</p>` : ""}
       </div>
       ${today.length ? `<section class="today-section" aria-labelledby="today-title">
-        <div class="today-grid">${todayContent}</div>
+        <h1 id="today-title">${todayTitle}</h1>
+        ${todayContent}
         ${todayPanelItem ? watchPanel(todayPanelItem, "today") : ""}
       </section>` : ""}
       <section class="workspace" aria-label="Opponent analysis">

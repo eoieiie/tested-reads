@@ -1,5 +1,5 @@
 import type { DataPeriod, EventCoverage, GroupName, HeadlineResult, RecommendationItem, TeamMapData } from "./data";
-import { formatPp } from "./format";
+import { formatCount, formatPp } from "./format";
 
 export function selectBriefItems(team: TeamMapData): RecommendationItem[] {
   const uniqueItems = team.today.filter((item, index) =>
@@ -31,7 +31,7 @@ export function formatGroupCoverage(group: string, coverage?: EventCoverage | nu
       ? coverage.first_match_date
       : `${coverage.first_match_date} to ${coverage.last_match_date}`
     : "—";
-  return `${group}: Events ${eventText} · ${coverage?.series ?? 0} series · ${coverage?.rounds ?? 0} rounds · Match dates ${dateRange}`;
+  return `${group}: Events ${eventText} · ${formatCount(coverage?.series ?? 0)} series · ${formatCount(coverage?.rounds ?? 0)} rounds · Match dates ${dateRange}`;
 }
 
 export function formatHeadlineResult(headline: Record<GroupName, HeadlineResult>): string {

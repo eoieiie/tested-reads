@@ -75,14 +75,14 @@ describe("brief helpers", () => {
   it("formats event, series, round, and match-date coverage", () => {
     const coverage: EventCoverage = {
       events: ["VCT Americas Kickoff", "Masters Toronto"],
-      series: 14,
-      rounds: 302,
+      series: 1_234,
+      rounds: 6_835,
       first_match_date: "2025-01-16",
       last_match_date: "2025-08-31",
     };
 
     expect(formatGroupCoverage("VCT", coverage)).toBe(
-      "VCT: Events VCT Americas Kickoff and Masters Toronto · 14 series · 302 rounds · Match dates 2025-01-16 to 2025-08-31",
+      "VCT: Events VCT Americas Kickoff and Masters Toronto · 1,234 series · 6,835 rounds · Match dates 2025-01-16 to 2025-08-31",
     );
   });
 

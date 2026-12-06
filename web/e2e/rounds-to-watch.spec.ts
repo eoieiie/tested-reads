@@ -329,9 +329,9 @@ test("Use today separates other-map standouts and prefixes their map", async ({ 
   await expect(cards.nth(0)).toContainText("On-map utility by 0:20");
   await expect(cards.nth(1)).toContainText("Breeze · Recon Bolt by 0:20");
   await expect(page.locator(".other-maps-heading")).toHaveText("From their other maps");
-  const startsOtherMapSection = await cards.nth(1).evaluate((card) => card.previousElementSibling?.classList.contains("other-maps-heading"));
+  const startsOtherMapSection = await page.locator(".other-map-grid").evaluate((grid) => grid.previousElementSibling?.classList.contains("other-maps-heading"));
   expect(startsOtherMapSection).toBe(true);
-  const cardText = (await page.locator(".today-grid").innerText()).toLowerCase();
+  const cardText = (await page.locator(".today-section").innerText()).toLowerCase();
   for (const forbidden of ["also common", "descriptive", "not validated", "not passed", "not built", "placebo"]) {
     expect(cardText).not.toContain(forbidden);
   }
@@ -588,4 +588,59 @@ test("player cards show only measured entries with at least eight rounds", async
   }
   await expect(page.locator(".player-cards")).not.toContainText("Not enough rounds");
   await expect(rows.first()).toBeVisible();
+});
+
+test("default page separates recommendation grids and formats About coverage", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+
+  const teamMap = page.locator(".section-heading .eyebrow");
+  const period = page.locator(".section-heading .selection-period");
+  const todayHeading = page.getByRole("heading", { name: "Use today" });
+  const onMapGrid = page.locator(".on-map-grid");
+  const otherMapsHeading = page.getByRole("heading", { name: "From their other maps" });
+  const otherMapGrid = page.locator(".other-map-grid");
+  await expect(teamMap).toContainText("NRG · Corrode");
+  await expect(period).toBeVisible();
+  await expect(todayHeading).toBeVisible();
+  await expect(onMapGrid).toBeVisible();
+  await expect(otherMapsHeading).toBeVisible();
+  await expect(otherMapGrid).toBeVisible();
+
+  const [teamBounds, periodBounds, titleBounds, onMapBounds, otherHeadingBounds, sectionBounds] = await Promise.all([
+    teamMap.boundingBox(),
+    period.boundingBox(),
+    todayHeading.boundingBox(),
+    onMapGrid.boundingBox(),
+    otherMapsHeading.boundingBox(),
+    page.locator(".today-section").boundingBox(),
+  ]);
+  expect(teamBounds).not.toBeNull();
+  expect(periodBounds).not.toBeNull();
+  expect(titleBounds).not.toBeNull();
+  expect(onMapBounds).not.toBeNull();
+  expect(otherHeadingBounds).not.toBeNull();
+  expect(sectionBounds).not.toBeNull();
+  expect(periodBounds!.y).toBeGreaterThanOrEqual(teamBounds!.y + teamBounds!.height);
+  expect(titleBounds!.y).toBeGreaterThanOrEqual(periodBounds!.y + periodBounds!.height);
+  expect(Math.abs(titleBounds!.x - onMapBounds!.x)).toBeLessThanOrEqual(4);
+  expect(otherHeadingBounds!.width).toBeGreaterThanOrEqual(sectionBounds!.width * 0.9);
+
+  const onMapCards = onMapGrid.locator(":scope > .today-card");
+  const otherMapCards = otherMapGrid.locator(":scope > .today-card");
+  expect(await onMapCards.count()).toBeGreaterThan(0);
+  expect(await otherMapCards.count()).toBeGreaterThan(0);
+  expect(await onMapGrid.locator(":scope > *").count()).toBe(await onMapCards.count());
+  expect(await otherMapGrid.locator(":scope > *").count()).toBe(await otherMapCards.count());
+  expect(await onMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(3);
+  expect(await otherMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(3);
+  const onMapBoundsList = await Promise.all((await onMapCards.all()).map((card) => card.boundingBox()));
+  const onMapBottom = Math.max(...onMapBoundsList.map((bounds) => bounds!.y + bounds!.height));
+  expect(otherHeadingBounds!.y).toBeGreaterThanOrEqual(onMapBottom);
+
+  const indexResponse = await page.request.get("/data/index.json");
+  const index = await indexResponse.json();
+  const vctRoundCount = Number(index.coverage.vct.rounds).toLocaleString("en-US");
+  await page.getByRole("button", { name: "About the numbers" }).click();
+  await expect(page.locator("#about-dialog .event-coverage").first()).toContainText(`${vctRoundCount} rounds`);
 });

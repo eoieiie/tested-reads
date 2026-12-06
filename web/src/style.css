@@ -156,10 +156,13 @@ main {
 }
 
 .section-heading {
-  margin-bottom: 8px;
+  margin-bottom: 0;
+  align-items: flex-start;
+  flex-direction: column;
 }
 
 .section-heading h1,
+.today-section > h1,
 .panel-heading h2,
 .watch-head h2,
 .dialog-head h2 {
@@ -189,9 +192,21 @@ main {
 
 .today-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   align-items: start;
+}
+
+.today-section > h1 {
+  margin-bottom: 8px;
+}
+
+.other-maps-heading {
+  width: 100%;
+  margin: 10px 0 8px;
+  font-size: 13px;
+  line-height: 1.25;
+  font-weight: 650;
 }
 
 .today-card {
@@ -1082,6 +1097,10 @@ dialog p {
 
   .controls {
     max-width: 620px;
+  }
+
+  .today-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   }
 
   .workspace {
