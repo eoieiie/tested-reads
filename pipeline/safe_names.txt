@@ -2,3 +2,5 @@
 ^all\.extract\.(series_planned|series_ok|series_failed|rounds|rounds_with_t15|casts)$
 ^all\.zones\.(maps_ok|maps_failed)$
 ^all\.zones\.[a-z0-9_]+\.(plants|max_dist_m)$
+^(vct|gc)\.cand\.(a20|a40|b|bop|c|d|e|f)\.(model|base|n|base_n|units|diff|diff_lo|diff_hi)$
+^(vct|gc)\.cand\.(e_model_mae|e_base_mae)$
