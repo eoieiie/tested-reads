@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 from tests.test_candidates import _CALLOUTS, _ZONES, _fixture
-from pipeline.jobs.candidates_job import _validation_group
+from pipeline.jobs.candidates_job import _baseline_audit, _validation_group
 
 _ROOT = Path(__file__).resolve().parents[1]
 
@@ -44,6 +44,31 @@ def test_candidate_validation_group_uses_feature_specific_pass_directions() -> N
     assert validation["features"]["e"]["model_rate"] == 5.0
     assert validation["features"]["f"]["difference_interval"] == [-0.2, -0.1]
     assert validation["not_built"] == ["First-duel location", "Next-round buy", "Retake timing"]
+
+
+def test_baseline_audit_uses_only_units_with_a_league_baseline() -> None:
+    results = {
+        feature: {
+            "by_unit": [
+                {"baseline_n": 4},
+                {"baseline_n": 8},
+                {"baseline_n": 0},
+            ]
+        }
+        for feature in ("a40", "c", "f")
+    }
+
+    audit = _baseline_audit(results)
+
+    assert audit["a40"] == {
+        "unit_count": 2,
+        "mean": 6.0,
+        "median": 6.0,
+        "units_total": 3,
+        "unit": "rounds",
+    }
+    assert audit["c"]["unit"] == "casts"
+    assert audit["f"]["unit"] == "rounds"
 
 
 def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Path) -> None:

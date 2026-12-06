@@ -205,19 +205,49 @@ def _fixture(
             )
             for index in range(1, 11 if game == "old1" else latest_rounds + 1)
         )
+    for row in rounds:
+        row["scheduled_start"] = (
+            "2026-01-02T00:00:00Z"
+            if row["series_id"] == "alpha-series"
+            else "2026-01-01T00:00:00Z"
+        )
     return rounds
 
 
-def test_holdout_units_select_latest_buy_end_and_exclude_all_test_games() -> None:
+def test_holdout_units_select_latest_game_order_and_exclude_all_test_games() -> None:
     rounds = _fixture()
     rounds[0]["buy_end"] = 999
+    for row in rounds:
+        row["scheduled_start"] = "2026-01-01T00:00:00Z"
     units = _make_units(rounds)
     alpha = next(unit for unit in units if unit.team == "Alpha")
-    assert _game_key(alpha.test[0]) == ("alpha-series", "old1")
+    assert _game_key(alpha.test[0]) == ("alpha-series", "new2")
     assert all(_game_key(row) != ("gamma-series", "new2") for row, _ in alpha.league)
-    assert all(_game_key(row) != ("alpha-series", "old1") for row, _ in alpha.league)
-    assert len(alpha.test) == 10
-    assert len(alpha.train) == 4
+    assert any(_game_key(row) == ("alpha-series", "old1") for row, _ in alpha.league)
+    assert len(alpha.test) == 4
+    assert len(alpha.train) == 10
+
+
+def test_date_order_beats_file_order_and_cross_series_buy_end() -> None:
+    rounds = _fixture()
+    for row in rounds:
+        row["scheduled_start"] = (
+            "2026-02-01T00:00:00Z"
+            if row["series_id"] == "alpha-series"
+            else "2026-01-01T00:00:00Z"
+        )
+        if row["series_id"] == "gamma-series":
+            row["buy_end"] += 1_000_000
+    rounds.reverse()
+
+    alpha = next(unit for unit in _make_units(rounds) if unit.team == "Alpha")
+
+    assert alpha.test_game == ("alpha-series", "new2")
+    assert {
+        row["series_id"]
+        for row, team in alpha.league
+        if _team_sides(row).get(team) == "defender"
+    } == {"gamma-series"}
     assert _team_sides(alpha.test[0]) == {"Alpha": "defender", "Bravo": "attacker"}
 
 
@@ -421,7 +451,11 @@ def test_league_reference_ignores_series_after_the_test_series() -> None:
     alpha = next(unit for unit in _make_units(rounds) if unit.team == "Alpha")
 
     assert alpha.test_game == ("alpha-series", "new2")
-    assert {row["series_id"] for row, _team in alpha.league} == {"gamma-series"}
+    assert {
+        row["series_id"]
+        for row, team in alpha.league
+        if _team_sides(row).get(team) == "defender"
+    } == {"gamma-series"}
 
 
 def test_holdout_groups_team_name_changes_by_grid_id() -> None:

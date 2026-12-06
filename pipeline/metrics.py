@@ -71,6 +71,17 @@ def _position_at(
     return None
 
 
+def _alive_at(round_data: dict[str, Any], player_id: str, offset: int) -> bool:
+    """Return whether the player has not died by the sampled window offset."""
+    deaths = round_data.get("deaths", {})
+    death_time = deaths.get(player_id) if isinstance(deaths, dict) else None
+    return not (
+        isinstance(death_time, (int, float))
+        and not isinstance(death_time, bool)
+        and death_time <= offset
+    )
+
+
 def _top_zone(counts: dict[str, int]) -> str | None:
     """Choose the most frequent zone, resolving ties alphabetically."""
     return min(counts, key=lambda zone: (-counts[zone], zone)) if counts else None
@@ -192,7 +203,7 @@ def league_default(
 def operator_preset(
     rounds: list[dict[str, Any]], zones: dict[str, dict[str, Any]]
 ) -> dict[tuple[str, str], dict[str, Any]]:
-    """Summarize Operator holders, position windows, direction, and changes."""
+    """Summarize Operator holders and per-round alive-window counts."""
     grouped: defaultdict[tuple[str, str], dict[str, Any]] = defaultdict(
         lambda: {
             "defence_n": 0,
@@ -201,7 +212,7 @@ def operator_preset(
             "holder_info": {},
             "spots": {"t10": Counter(), "t30": Counter()},
             "zones": {"t15": Counter(), "t30": Counter()},
-            "spot_n": Counter(),
+            "window_n": Counter(),
             "forward": {"0_20": Counter(), "20_40": Counter()},
             "engagement_spots": Counter(),
             "engagement_times": [],
@@ -244,59 +255,66 @@ def operator_preset(
             if identifier is not None:
                 defenders[identifier].append((str(player_id), player))
         for identifier, roster in defenders.items():
-            key = (identifier, map_name)
-            record = grouped[key]
-            record["defence_n"] += 1
             holders = sorted(
                 (item for item in roster if item[1].get("has_operator")),
                 key=lambda item: item[0],
             )
+            records = [grouped[(identifier, map_name)], grouped[(identifier, "all_maps")]]
+            for record in records:
+                record["defence_n"] += 1
             if not holders:
                 continue
             player_id, holder_data = holders[0]
             holder_name = str(holder_data.get("name") or "Unknown player")
             agent = str(holder_data.get("agent") or "unknown").lower()
-            record["holders"][player_id] += 1
-            record["holder_info"][player_id] = {"player": holder_name, "agent": agent}
-            record["operator_rounds"].append(
-                (str(round_data.get("series_id", "")), str(round_data.get("game_id", "")), int(round_data.get("round_number", 0) or 0), player_id)
-            )
+            for record in records:
+                record["holders"][player_id] += 1
+                record["holder_info"][player_id] = {"player": holder_name, "agent": agent}
+                record["operator_rounds"].append(
+                    (
+                        str(round_data.get("series_id", "")),
+                        str(round_data.get("game_id", "")),
+                        int(round_data.get("round_number", 0) or 0),
+                        player_id,
+                    )
+                )
+            early_position = _position_at(round_data, player_id, "t15", 15)
+            early_offset = 15 if early_position is not None else 10
             positions = (
-                (
-                    "t10",
-                    "0_20",
-                    _position_at(round_data, player_id, "t15", 15)
-                    or _position_at(round_data, player_id, "t10", 10),
-                ),
-                ("t30", "20_40", _position_at(round_data, player_id, "t30", 30)),
+                ("t10", "0_20", early_position or _position_at(round_data, player_id, "t10", 10), early_offset),
+                ("t30", "20_40", _position_at(round_data, player_id, "t30", 30), 30),
             )
-            for label, window, position in positions:
-                if position is None:
+            callouts = zone_data.get("callouts", [])
+            for label, window, position, offset in positions:
+                alive = _alive_at(round_data, player_id, offset)
+                if not alive:
                     continue
-                zone_label = "t15" if label == "t10" else "t30"
-                record["zones"][zone_label][zone_of(position, zone_data["sites"])] += 1
-                callouts = zone_data.get("callouts", [])
-                if callouts:
-                    spot = spot_of(position, {"callouts": callouts})
-                    record["spots"][label][spot] += 1
-                    record["spot_n"][label] += 1
-                    record["forward"][window]["n"] += 1
-                    defender_spawn = spawn_sums.get((map_name, "defender"), [0.0, 0.0, 0.0])
-                    attacker_spawn = spawn_sums.get((map_name, "attacker"), [0.0, 0.0, 0.0])
-                    if defender_spawn[2] and attacker_spawn[2]:
-                        origin = (defender_spawn[0] / defender_spawn[2], defender_spawn[1] / defender_spawn[2])
-                        destination = (attacker_spawn[0] / attacker_spawn[2], attacker_spawn[1] / attacker_spawn[2])
-                        dx, dy = destination[0] - origin[0], destination[1] - origin[1]
-                        length = (dx * dx + dy * dy) ** 0.5
-                        sites = [site for site in zone_data["sites"] if isinstance(site, dict)]
-                        if length and sites:
-                            nearest = min(
-                                sites,
-                                key=lambda site: (position[0] - site["x"]) ** 2 + (position[1] - site["y"]) ** 2,
-                            )
-                            projection = ((position[0] - origin[0]) * dx + (position[1] - origin[1]) * dy) / length
-                            site_projection = ((nearest["x"] - origin[0]) * dx + (nearest["y"] - origin[1]) * dy) / length
-                            record["forward"][window]["k"] += projection > site_projection + 1_000
+                defender_spawn = spawn_sums.get((map_name, "defender"), [0.0, 0.0, 0.0])
+                attacker_spawn = spawn_sums.get((map_name, "attacker"), [0.0, 0.0, 0.0])
+                sites = [site for site in zone_data["sites"] if isinstance(site, dict)]
+                forward_k = 0
+                if position is not None and defender_spawn[2] and attacker_spawn[2]:
+                    origin = (defender_spawn[0] / defender_spawn[2], defender_spawn[1] / defender_spawn[2])
+                    destination = (attacker_spawn[0] / attacker_spawn[2], attacker_spawn[1] / attacker_spawn[2])
+                    dx, dy = destination[0] - origin[0], destination[1] - origin[1]
+                    length = (dx * dx + dy * dy) ** 0.5
+                    if length and sites:
+                        nearest = min(
+                            sites,
+                            key=lambda site: (position[0] - site["x"]) ** 2 + (position[1] - site["y"]) ** 2,
+                        )
+                        projection = ((position[0] - origin[0]) * dx + (position[1] - origin[1]) * dy) / length
+                        site_projection = ((nearest["x"] - origin[0]) * dx + (nearest["y"] - origin[1]) * dy) / length
+                        forward_k = projection > site_projection + 1_000
+                for record in records:
+                    record["window_n"][label] += 1
+                    record["forward"][window]["k"] += forward_k
+                    if position is None:
+                        continue
+                    zone_label = "t15" if label == "t10" else "t30"
+                    record["zones"][zone_label][zone_of(position, zone_data["sites"])] += 1
+                    if callouts:
+                        record["spots"][label][spot_of(position, {"callouts": callouts})] += 1
 
             kills = round_data.get("kills", [])
             engagements = [
@@ -312,29 +330,21 @@ def operator_preset(
                 coordinates = first.get(coordinate_key)
                 callouts = zone_data.get("callouts", [])
                 if isinstance(coordinates, (list, tuple)) and len(coordinates) >= 2 and callouts:
-                    record["engagement_spots"][spot_of((coordinates[0], coordinates[1]), {"callouts": callouts})] += 1
-                    record["engagement_times"].append(float(first["t"]))
+                    for record in records:
+                        record["engagement_spots"][spot_of((coordinates[0], coordinates[1]), {"callouts": callouts})] += 1
+                        record["engagement_times"].append(float(first["t"]))
 
     result: dict[tuple[str, str], dict[str, Any]] = {}
     for key, record in grouped.items():
         operator_rounds = record["operator_rounds"]
         operator_n = len(operator_rounds)
         common_holder = min(record["holders"], key=lambda player: (-record["holders"][player], player)) if record["holders"] else None
-        common_changes = sum(player_id != common_holder for _series, _game, _number, player_id in operator_rounds)
-        by_game: defaultdict[tuple[str, str], list[tuple[int, str]]] = defaultdict(list)
-        for series, game, number, player_id in operator_rounds:
-            by_game[(series, game)].append((number, player_id))
-        previous_n = previous_changes = 0
-        for games in by_game.values():
-            ordered = sorted(games)
-            for previous, current in zip(ordered, ordered[1:]):
-                previous_n += 1
-                previous_changes += previous[1] != current[1]
+        common_k = record["holders"].get(common_holder, 0) if common_holder is not None else 0
 
         position_windows: dict[str, Any] = {}
         for label, window in (("t10", "0_20"), ("t30", "20_40")):
             spots = record["spots"][label]
-            sample_n = record["spot_n"][label]
+            sample_n = record["window_n"][label]
             ordered_spots = sorted(spots.items(), key=lambda item: (-item[1], item[0]))
             position_windows[label] = {
                 "n": sample_n,
@@ -347,11 +357,11 @@ def operator_preset(
         positions = {
             "0_20": {
                 "k": record["forward"]["0_20"]["k"],
-                "n": record["forward"]["0_20"]["n"],
+                "n": record["window_n"]["t10"],
             },
             "20_40": {
                 "k": record["forward"]["20_40"]["k"],
-                "n": record["forward"]["20_40"]["n"],
+                "n": record["window_n"]["t30"],
             },
         }
         holder_rows = [
@@ -366,18 +376,34 @@ def operator_preset(
         legacy_windows: dict[str, Any] = {}
         for label, counts in record["zones"].items():
             legacy_windows[label] = _zone_summary(counts)
+            window_label = "t10" if label == "t15" else "t30"
+            sample_n = record["window_n"][window_label]
             top_two = sum(sorted(counts.values(), reverse=True)[:2])
-            legacy_windows[label]["top_two_share"] = top_two / legacy_windows[label]["n"] if legacy_windows[label]["n"] else 0.0
+            legacy_windows[label]["n"] = sample_n
+            legacy_windows[label]["share"] = (
+                legacy_windows[label]["zones"].get(legacy_windows[label]["top_zone"], 0) / sample_n
+                if sample_n and legacy_windows[label]["top_zone"]
+                else 0.0
+            )
+            legacy_windows[label]["top_two_share"] = top_two / sample_n if sample_n else 0.0
+        main_holder = (
+            {
+                "name": record["holder_info"][common_holder]["player"],
+                "agent": record["holder_info"][common_holder]["agent"],
+                "k": common_k,
+                "n": operator_n,
+            }
+            if common_holder is not None
+            else None
+        )
         result[key] = {
             "defence_rounds": {"operator_k": operator_n, "operator_n": record["defence_n"]},
             "holders": holder_rows,
             "position_windows": position_windows,
             "forward": positions,
-            "holder_changes": {
-                "common": {"k": common_changes, "n": operator_n},
-                "previous_operator": {"k": previous_changes, "n": previous_n},
-            },
-            "note": "Descriptive, not a prediction. Holder = player with an Operator at the end of the buy phase; mid-round pickups are not visible in the data.",
+            "main_holder": main_holder,
+            "others_k": operator_n - common_k,
+            "note": "Descriptive, not a prediction. Window denominators are Operator rounds with the holder alive; mid-round pickups are not visible in the data.",
             "holder": record["holder_info"][common_holder]["player"] if common_holder is not None else None,
             "agent": record["holder_info"][common_holder]["agent"] if common_holder is not None else None,
             "holder_n": operator_n,
@@ -387,4 +413,11 @@ def operator_preset(
                 "median_time": median(times) if times else None,
             },
         }
+    for (team, map_name), item in list(result.items()):
+        if map_name == "all_maps" or item["defence_rounds"]["operator_k"] >= 8:
+            continue
+        pooled = result.get((team, "all_maps"))
+        if pooled is not None:
+            item["all_maps"] = pooled
+            item["fallback"] = "all_maps"
     return result

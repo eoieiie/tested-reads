@@ -88,6 +88,17 @@ describe("display formatting", () => {
     expect(row).toContain("Watch details");
   });
 
+  it("labels validated team patterns that are also common in the league", () => {
+    const row = formatRecommendationRow({
+      ...recommendation,
+      team_specific: false,
+    }, "a|league", false, false);
+
+    expect(row).toContain("Also common in the league");
+    const specific = formatRecommendationRow(recommendation, "a|specific", false, false);
+    expect(specific).not.toContain("Also common in the league");
+  });
+
   it("labels an unavailable held-out match as only one match", () => {
     expect(formatHeldMatch(0, 0)).toBe("Only one match");
     expect(formatHeldMatch(2, 5)).toBe("Held in latest match 2/5");

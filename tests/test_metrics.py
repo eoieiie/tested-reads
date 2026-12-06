@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pipeline.metrics import (
     ROLE,
+    _alive_at,
     _position_at,
     _top_zone,
     _window,
@@ -233,7 +234,7 @@ def test_operator_preset_counts_zones_and_first_engagement() -> None:
     assert preset["engagements"] == {"spots": {"B Site": 1}, "median_time": 12.0}
 
 
-def test_operator_preset_reports_holder_shares_windows_forward_and_changes() -> None:
+def test_operator_preset_reports_holder_shares_windows_and_main_holder() -> None:
     rounds = []
     for number, holder_id in ((1, "p1"), (2, "p1"), (3, "p2")):
         players = {
@@ -261,10 +262,15 @@ def test_operator_preset_reports_holder_shares_windows_forward_and_changes() -> 
     assert preset["position_windows"]["t10"]["top_spots"] == [{"name": "B Site", "k": 3, "n": 3}]
     assert preset["forward"]["0_20"] == {"k": 3, "n": 3}
     assert preset["forward"]["20_40"] == {"k": 3, "n": 3}
-    assert preset["holder_changes"] == {
-        "common": {"k": 1, "n": 3},
-        "previous_operator": {"k": 1, "n": 2},
+    assert preset["main_holder"] == {
+        "name": "Player One",
+        "agent": "jett",
+        "k": 2,
+        "n": 3,
     }
+    assert preset["others_k"] == 1
+    assert preset["fallback"] == "all_maps"
+    assert preset["all_maps"]["defence_rounds"] == preset["defence_rounds"]
     assert preset["note"].startswith("Descriptive, not a prediction.")
 
 
@@ -314,3 +320,61 @@ def test_operator_windows_count_one_preferred_or_fallback_sample_per_round() -> 
     assert preset["position_windows"]["t30"]["n"] == 3
     assert preset["forward"]["0_20"] == {"k": 1, "n": 3}
     assert preset["forward"]["20_40"] == {"k": 2, "n": 3}
+
+
+def test_operator_window_denominators_count_alive_holders_without_positions() -> None:
+    holder = {
+        "name": "Player One",
+        "team_id": "Alpha",
+        "side": "defender",
+        "agent": "jett",
+        "has_operator": True,
+        "spawn": [0, 0],
+    }
+    enemy = {
+        "name": "Opponent",
+        "team_id": "Bravo",
+        "side": "attacker",
+        "agent": "jett",
+        "has_operator": False,
+        "spawn": [10_000, 0],
+    }
+    dead_at_t30 = _round(players={"holder": holder, "enemy": enemy}, deaths={"holder": 25})
+    dead_at_t30["samples"] = {
+        "t10": {"holder": [50, 0]},
+        "t15": {"holder": [50, 0]},
+        "t30": {"holder": [50, 0]},
+    }
+    alive_without_early_samples = _round(players={"holder": holder, "enemy": enemy}, number=2)
+    alive_without_early_samples["samples"] = {"t10": {}, "t15": {}, "t30": {"holder": [950, 0]}}
+
+    preset = operator_preset([dead_at_t30, alive_without_early_samples], _ZONES)[("Alpha", "testmap")]
+
+    assert preset["position_windows"]["t10"]["n"] == 2
+    assert preset["position_windows"]["t10"]["top_spots"] == [{"name": "A Site", "k": 1, "n": 2}]
+    assert preset["forward"]["0_20"]["n"] == 2
+    assert preset["position_windows"]["t30"]["n"] == 1
+    assert preset["forward"]["20_40"]["n"] == 1
+
+
+def test_operator_preset_pools_all_maps_for_small_map_fallback() -> None:
+    first = _round()
+    second = _round(number=2)
+    first["players"]["p1"]["has_operator"] = True
+    second["players"]["p1"]["has_operator"] = True
+    second["map"] = "othermap"
+    zones = {**_ZONES, "othermap": _ZONES["testmap"]}
+
+    presets = operator_preset([first, second], zones)
+    preset = presets[("Alpha", "testmap")]
+
+    assert preset["fallback"] == "all_maps"
+    assert preset["all_maps"]["defence_rounds"]["operator_k"] == 2
+    assert preset["all_maps"]["position_windows"]["t10"]["n"] == 2
+    assert presets[("Alpha", "all_maps")]["main_holder"]["n"] == 2
+
+
+def test_alive_at_window_uses_death_time() -> None:
+    assert _alive_at({"deaths": {"p1": 15}}, "p1", 15) is False
+    assert _alive_at({"deaths": {"p1": 16}}, "p1", 15) is True
+    assert _alive_at({}, "p1", 30) is True

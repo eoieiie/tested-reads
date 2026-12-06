@@ -116,33 +116,35 @@ if (mount) {
 
   const operatorSection = (operator?: OperatorSummary): string => {
     if (!operator) return "";
-    const defence = operator.defence_rounds;
-    const holders = operator.holders.map((holder) => `<li>${escapeHtml(holder.player)} · ${escapeHtml(featureLabel(holder.agent))} · holder ${formatKn(holder.rounds, defence.operator_k)} rounds</li>`).join("");
+    const displayed = operator.fallback === "all_maps" && operator.all_maps ? operator.all_maps : operator;
+    const defence = displayed.defence_rounds;
+    const holders = displayed.holders.map((holder) => `<li>${escapeHtml(holder.player)} · ${escapeHtml(featureLabel(holder.agent))} · holder ${formatKn(holder.rounds, defence.operator_k)} rounds</li>`).join("");
     const positionWindows = [["0–20 s", "t10"], ["20–40 s", "t30"]] as const;
     const spots = positionWindows.map(([label, window]) => {
-      const entries = operator.position_windows[window]?.top_spots ?? [];
+      const entries = displayed.position_windows[window]?.top_spots ?? [];
       return `<section><h4>${label}</h4><ul>${entries.map((spot) => `<li>${escapeHtml(spot.name)} ${formatKn(spot.k, spot.n)}</li>`).join("") || "<li>No samples</li>"}</ul></section>`;
     }).join("");
     const forward = (["0_20", "20_40"] as const).map((window) => {
-      const value = operator.forward[window];
+      const value = displayed.forward[window];
       return value ? `<li>${window.replace("_", "–")} s forward ${formatKn(value.k, value.n)}</li>` : "";
     }).join("");
-    const changeLabels: Record<string, string> = {
-      common: "Not their usual holder",
-      previous_operator: "Different holder from their previous Operator round",
-    };
-    const changes = Object.entries(operator.holder_changes).map(([kind, value]) => `<li>${changeLabels[kind] ?? kind} ${value.k}/${value.n}</li>`).join("");
+    const mainHolder = displayed.main_holder
+      ? `<li>${escapeHtml(displayed.main_holder.name)} · ${escapeHtml(featureLabel(displayed.main_holder.agent))} ${formatKn(displayed.main_holder.k, displayed.main_holder.n)} rounds</li>`
+      : "<li>No Operator holders observed.</li>";
+    const fallbackNote = operator.fallback === "all_maps" ? " <span>Using all maps</span>" : "";
+    const layerActions = operator.fallback === "all_maps" ? "" : `<div class="operator-layer-actions">
+        <button class="text-button" data-action="operator-layer" data-window="0-20" aria-pressed="${operatorLayerActive && state?.t === "0-20"}">Show 0–20 s holder layer</button>
+        <button class="text-button" data-action="operator-layer" data-window="20-40" aria-pressed="${operatorLayerActive && state?.t === "20-40"}">Show 20–40 s holder layer</button>
+      </div>`;
     return `<section class="operator-summary" aria-label="Operator setup summary">
-      <h3>Operator setups</h3>
+      <h3>Operator setups${fallbackNote}</h3>
       <p>Operator holder in ${formatKn(defence.operator_k, defence.operator_n)} defence rounds.</p>
+      <h4>Main holder</h4><ul>${mainHolder}</ul>
+      <p>Other holders ${formatKn(displayed.others_k, displayed.main_holder?.n ?? 0)} rounds.</p>
       <h4>Holders</h4><ul>${holders || "<li>No Operator holders observed.</li>"}</ul>
       <div class="operator-window-grid">${spots}</div>
       <h4>Forward</h4><ul>${forward || "<li>No forward samples</li>"}</ul>
-      <h4>Holder changes</h4><ul>${changes || "<li>No holder-change samples</li>"}</ul>
-      <div class="operator-layer-actions">
-        <button class="text-button" data-action="operator-layer" data-window="0-20" aria-pressed="${operatorLayerActive && state?.t === "0-20"}">Show 0–20 s holder layer</button>
-        <button class="text-button" data-action="operator-layer" data-window="20-40" aria-pressed="${operatorLayerActive && state?.t === "20-40"}">Show 20–40 s holder layer</button>
-      </div>
+      ${layerActions}
       <p class="method-note">${escapeHtml(operator.note)}</p>
     </section>`;
   };
@@ -152,11 +154,17 @@ if (mount) {
     const selected = state?.item === itemKey ? " selected" : "";
     const coverage = formatMatchCoverage(item.matches_seen, item.matches_total);
     const side = item.side ? `<span class="side-tag">${item.side === "their_attack" ? "Their attack" : "Their defence"}</span>` : "";
-    return `<article class="today-card${selected}" data-feature="${escapeHtml(item.feature)}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
-      <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(formatRecommendationHeadline(item))}</button>
+    const shownItem = teamData?.self_scout
+      ? { ...item, headline: item.self_headline ?? item.headline, detail: item.self_plan ?? item.detail, plan: "" }
+      : item;
+    const scopeLabel = item.descriptive ? "Descriptive" : item.scope === "all_maps" ? "All maps" : item.scope === "other_map" ? item.map : "";
+    const commonLabel = item.team_specific === false ? "Also common in the league" : "";
+    return `<article class="today-card${selected}${item.descriptive ? " descriptive" : ""}" data-feature="${escapeHtml(item.feature)}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
+      <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(formatRecommendationHeadline(shownItem))}</button>
       <div class="today-metric">${item.stat || Number.isFinite(item.k) ? `<strong>${escapeHtml(formatRecommendationStat(item))}</strong>` : ""}${coverage ? `<span class="match-coverage">${escapeHtml(coverage)}</span>` : ""}${side}</div>
-      ${item.detail ? `<p class="recommendation-detail">${escapeHtml(item.detail)}</p>` : ""}
-      ${item.plan ? `<p class="recommendation-plan"><span class="suggestion-label">Suggestion</span><strong>Plan for it</strong> ${escapeHtml(item.plan)}</p>` : ""}
+      ${scopeLabel ? `<span class="today-scope">${escapeHtml(scopeLabel)}</span>` : ""}${commonLabel ? `<span class="team-specific-note">${commonLabel}</span>` : ""}
+      ${shownItem.detail ? `<p class="recommendation-detail">${escapeHtml(shownItem.detail)}</p>` : ""}
+      ${shownItem.plan ? `<p class="recommendation-plan"><span class="suggestion-label">Suggestion</span><strong>Plan for it</strong> ${escapeHtml(shownItem.plan)}</p>` : ""}
       <button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>
     </article>`;
   };
@@ -164,11 +172,16 @@ if (mount) {
   const recommendationList = (items: RecommendationItem[], summary = "", note = ""): string => {
     const { passing, unvalidated, insufficient } = partitionRecommendations(items);
     const first = passing[0];
+    const firstDisplay = first && teamData?.self_scout
+      ? { ...first, headline: first.self_headline ?? first.headline, detail: first.self_plan ?? first.detail, plan: "" }
+      : first;
     const primary = first
-      ? `<p class="conclusion conclusion-primary"><strong>${escapeHtml(formatRecommendationHeadline(first))}</strong><span>${escapeHtml(formatRecommendationStat(first))}</span></p>`
+      ? `<p class="conclusion conclusion-primary"><strong>${escapeHtml(formatRecommendationHeadline(firstDisplay))}</strong><span>${escapeHtml(formatRecommendationStat(first))}</span></p>`
       : summary ? `<p class="conclusion">${escapeHtml(summary)}</p>` : "";
     const remaining = passing.slice(1).map((item) => formatRecommendationRow(
-      item,
+      teamData?.self_scout
+        ? { ...item, headline: item.self_headline ?? item.headline, detail: item.self_plan ?? item.detail, plan: "" }
+        : item,
       keyForItem(item),
       state?.item === keyForItem(item),
       false,
@@ -176,7 +189,9 @@ if (mount) {
     )).join("");
     const unvalidatedGroup = state?.tab !== "attack_plan" && unvalidated.length
       ? `<section class="unvalidated-group"><h3>Not validated for this league</h3>${unvalidated.map((item) => formatRecommendationRow(
-        item,
+        teamData?.self_scout
+          ? { ...item, headline: item.self_headline ?? item.headline, detail: item.self_plan ?? item.detail, plan: "" }
+          : item,
         keyForItem(item),
         state?.item === keyForItem(item),
         true,
@@ -185,7 +200,9 @@ if (mount) {
       : "";
     const insufficientGroup = insufficient.length
       ? `<section class="unvalidated-group"><h3>Insufficient league baseline</h3>${insufficient.map((item) => formatRecommendationRow(
-        item,
+        teamData?.self_scout
+          ? { ...item, headline: item.self_headline ?? item.headline, detail: item.self_plan ?? item.detail, plan: "" }
+          : item,
         keyForItem(item),
         state?.item === keyForItem(item),
         false,

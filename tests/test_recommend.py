@@ -20,6 +20,7 @@ from pipeline.recommend import (
     today_top3,
     utility_to_clear,
     weak_spots,
+    weak_spots_all_maps,
     wilson,
 )
 from pipeline.names import ability_name, agent_name, map_name, possessive_name
@@ -485,7 +486,7 @@ def test_today_top3_selects_a_passed_attack_plan() -> None:
     assert invalid_feature["use_today"] is False
 
 
-def test_today_top3_caps_two_of_a_kind_and_never_fills_with_habits() -> None:
+def test_today_top3_prioritizes_three_of_a_kind_and_never_fills_with_habits() -> None:
     items = [
         {"feature": "c", "kind": "utility", "title": "Utility 1", "score": 8, "passes": True, "validated": True},
         {"feature": "c", "kind": "utility", "title": "Utility 2", "score": 7, "passes": True, "validated": True},
@@ -499,8 +500,86 @@ def test_today_top3_caps_two_of_a_kind_and_never_fills_with_habits() -> None:
 
     selected = today_top3(items)
 
-    assert [item["title"] for item in selected] == ["Utility 1", "Utility 2"]
-    assert [item["use_today"] for item in items] == [True, True, False, False, False, False, False, False]
+    assert [item["title"] for item in selected] == ["Utility 1", "Utility 2", "Utility 3"]
+    assert [item["use_today"] for item in items] == [True, True, True, False, False, False, False, False]
+
+
+def test_today_top3_fills_in_on_map_all_maps_other_map_then_descriptive_order() -> None:
+    on_map = {
+        "feature": "a40", "kind": "attack_plan", "title": "On map", "score": 1,
+        "passes": True, "validated": True, "baseline": "available",
+    }
+    all_maps = {
+        "feature": "f", "kind": "weak_spot", "title": "All maps", "score": 4,
+        "passes": True, "validated": True, "baseline": "available", "scope": "all_maps",
+    }
+    other_map = {
+        "feature": "c", "kind": "utility", "title": "Other map", "score": 8,
+        "passes": True, "validated": True, "baseline": "available", "map": "Lotus",
+    }
+    descriptive = {
+        "feature": "f", "kind": "weak_spot", "title": "Descriptive", "score": 9,
+        "passes": False, "validated": False, "baseline": "available", "n": 8,
+        "rate": 0.3, "league_rate": 0.6, "league_n": 25,
+    }
+
+    selected = today_top3(
+        [on_map, descriptive], all_maps_items=[all_maps], other_map_items=[other_map]
+    )
+
+    assert [item["title"] for item in selected] == ["On map", "All maps", "Other map"]
+    assert [item["scope"] for item in selected] == ["on_map", "all_maps", "other_map"]
+    assert descriptive["use_today"] is False
+
+
+def test_today_top3_uses_the_largest_supported_nonpassing_gap_as_descriptive() -> None:
+    items = [
+        {
+            "feature": "a40", "kind": "attack_plan", "title": "Thin site", "score": -1,
+            "passes": False, "validated": True, "baseline": "available", "n": 8,
+            "rate": 0.2, "league_rate": 0.7, "league_n": 25,
+        },
+        {
+            "feature": "f", "kind": "weak_spot", "title": "Small gap", "score": 1,
+            "passes": False, "validated": True, "baseline": "available", "n": 8,
+            "rate": 0.4, "league_rate": 0.5, "league_n": 25,
+        },
+    ]
+
+    selected = today_top3(items)
+
+    assert [item["title"] for item in selected] == ["Thin site"]
+    assert selected[0]["descriptive"] is True
+
+
+def test_weak_spots_all_maps_weights_each_league_map_by_team_rounds() -> None:
+    rounds = []
+    for index in range(10):
+        row = _round(number=index + 1, defender="Alpha", attacker="Bravo", winner="attacker")
+        row["map"] = "testmap"
+        row["series_id"] = "alpha-lotus"
+        rounds.append(row)
+    for index in range(10):
+        row = _round(number=index + 1, defender="Alpha", attacker="Bravo", winner="attacker")
+        row["map"] = "othermap"
+        row["series_id"] = "alpha-abyss"
+        rounds.append(row)
+    for index in range(10):
+        row = _round(number=index + 1, defender="Gamma", attacker="Delta", winner="defender")
+        row["map"] = "testmap"
+        row["series_id"] = "league-lotus"
+        rounds.append(row)
+    for index in range(30):
+        row = _round(number=index + 1, defender="Gamma", attacker="Delta", winner="defender")
+        row["map"] = "othermap"
+        row["series_id"] = "league-abyss"
+        rounds.append(row)
+
+    items = weak_spots_all_maps(rounds, "Alpha", ["testmap", "othermap"])
+
+    assert items
+    assert all(item["scope"] == "all_maps" for item in items)
+    assert all(item["league_n"] == 20 for item in items)
 
 
 def test_wilson_match_support_and_habit_item_apply_card_evidence_rules() -> None:

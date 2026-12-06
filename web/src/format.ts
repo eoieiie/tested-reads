@@ -60,12 +60,21 @@ export function formatRecommendationRow(
 ): string {
   const selectedClass = selected ? " selected" : "";
   const validationClass = unvalidated ? " unvalidated-item" : "";
+  const descriptiveClass = item.descriptive ? " descriptive" : "";
   const side = item.side ? `<span>${item.side === "their_attack" ? "Their attack" : "Their defence"}</span>` : "";
   const baseline = item.baseline === "insufficient" ? `<span class="baseline-status">Baseline insufficient</span>` : "";
+  const scope = item.descriptive
+    ? "Descriptive"
+    : item.scope === "all_maps"
+      ? "All maps"
+      : item.scope === "other_map"
+        ? item.map ?? "Other map"
+        : "";
+  const common = item.team_specific === false ? "Also common in the league" : "";
   const detail = item.detail || item.line ? `<p class="recommendation-detail">${escapeHtml(item.detail ?? item.line)}</p>` : "";
-  return `<article class="recommendation-row${validationClass}${selectedClass}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
+  return `<article class="recommendation-row${validationClass}${selectedClass}${descriptiveClass}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
     <button class="line-button item-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(formatRecommendationHeadline(item))}</button>
-    <div class="row-stats"><strong>${escapeHtml(formatRecommendationStat(item))}</strong>${side}${baseline}</div>
+    <div class="row-stats"><strong>${escapeHtml(formatRecommendationStat(item))}</strong>${side}${baseline}${scope ? `<span>${escapeHtml(scope)}</span>` : ""}${common ? `<span>${common}</span>` : ""}</div>
     ${item.plan ? `<p class="recommendation-plan">${escapeHtml(item.plan)}</p>` : ""}
     ${detail}
     <button class="text-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>

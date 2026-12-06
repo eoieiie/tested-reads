@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from statistics import median
 from typing import Any
 
+from pipeline.chronology import game_order, game_precedes_test, parse_scheduled_start
 from pipeline.metrics import economy_class
 from pipeline.team_names import team_id as team_identity
 from pipeline.zones import spot_of, zone_of
@@ -115,8 +116,8 @@ def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
     team_games: defaultdict[tuple[str, str], defaultdict[tuple[str, str], list[dict[str, Any]]]] = defaultdict(
         lambda: defaultdict(list)
     )
-    latest_buy: dict[tuple[str, str, tuple[str, str]], float] = {}
-    series_starts: dict[str, str] = {}
+    game_orders: dict[tuple[str, str], tuple[int, int, str]] = {}
+    series_starts: dict[str, Any] = {}
     for round_data in rounds:
         map_name = str(round_data.get("map", "")).lower()
         if not map_name:
@@ -124,18 +125,17 @@ def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
         rows_by_map[map_name].append(round_data)
         game_key = _game_key(round_data)
         series_id = game_key[0]
-        scheduled_start = round_data.get("scheduled_start")
-        if isinstance(scheduled_start, str) and scheduled_start:
+        scheduled_start = parse_scheduled_start(round_data.get("scheduled_start"))
+        if scheduled_start is not None:
             previous_start = series_starts.get(series_id)
             if previous_start is None or scheduled_start < previous_start:
                 series_starts[series_id] = scheduled_start
-        buy_end = round_data.get("buy_end")
-        buy_time = float(buy_end) if isinstance(buy_end, (int, float)) else 0.0
+        game_orders[game_key] = min(
+            game_orders.get(game_key, game_order(round_data)), game_order(round_data)
+        )
         for team in _team_sides(round_data):
             group_key = (team, map_name)
             team_games[group_key][game_key].append(round_data)
-            latest_key = (team, map_name, game_key)
-            latest_buy[latest_key] = max(latest_buy.get(latest_key, buy_time), buy_time)
 
     test_games: dict[tuple[str, str], tuple[str, str]] = {}
     excluded: defaultdict[str, set[tuple[str, str]]] = defaultdict(set)
@@ -145,8 +145,10 @@ def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
         selected = max(
             games,
             key=lambda game: (
-                series_starts.get(game[0], ""),
-                latest_buy.get((team, map_name, game), 0.0),
+                series_starts.get(game[0]) is not None,
+                series_starts.get(game[0]) or parse_scheduled_start("1970-01-01T00:00:00Z"),
+                game[0],
+                game_orders.get(game, (1, 0, game[1])),
                 game,
             ),
         )
@@ -156,26 +158,22 @@ def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
     units: list[_Unit] = []
     for (team, map_name), test_game in sorted(test_games.items()):
         games = team_games[(team, map_name)]
-        test_start = series_starts.get(test_game[0])
+
+        def precedes(game: tuple[str, str]) -> bool:
+            """Return whether a game is strictly earlier than this unit's test game."""
+            return game_precedes_test(game, test_game, series_starts, game_orders)
+
         train = [
             row
             for key, game_rows in games.items()
-            if key != test_game
-            and (
-                test_start is None
-                or series_starts.get(key[0], "") < test_start
-            )
+            if key != test_game and precedes(key)
             for row in game_rows
         ]
         test = list(games[test_game])
         league: list[tuple[dict[str, Any], str]] = []
         for row in rows_by_map[map_name]:
             row_game = _game_key(row)
-            row_start = series_starts.get(row_game[0])
-            if (
-                test_start is None and row_game in excluded[map_name]
-                or test_start is not None and (row_start is None or row_start >= test_start)
-            ):
+            if row_game in excluded[map_name] or not precedes(row_game):
                 continue
             league.extend((row, other_team) for other_team in _team_sides(row) if other_team != team)
         units.append(_Unit(team, map_name, test_game, train, test, league))
@@ -287,7 +285,14 @@ def _mae_summary(scores: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _unit_counts(unit: _Unit, model_k: int, model_n: int, base_k: int, base_n: int) -> dict[str, Any]:
+def _unit_counts(
+    unit: _Unit,
+    model_k: int,
+    model_n: int,
+    base_k: int,
+    base_n: int,
+    baseline_n: int = 0,
+) -> dict[str, Any]:
     """Return aggregate-only scores for one team-map unit."""
     return {
         "team": unit.team,
@@ -296,6 +301,7 @@ def _unit_counts(unit: _Unit, model_k: int, model_n: int, base_k: int, base_n: i
         "model_n": model_n,
         "base_k": base_k,
         "base_n": base_n,
+        "baseline_n": baseline_n,
         "series_id": unit.test_game[0],
     }
 
@@ -400,6 +406,7 @@ def thin_site(
         test = [(row, unit.team) for row in unit.test if _team_sides(row).get(unit.team) == "defender"]
         league = [(row, team) for row, team in unit.league if _team_sides(row).get(team) == "defender"]
         base_prediction = _thin_prediction(league, zones, label)
+        _, baseline_n = _site_counts(league, zones, label)
         model_prediction = _thin_prediction(train, zones, label) or base_prediction
         model_k = model_n = base_k = base_n = 0
         if model_prediction is not None and base_prediction is not None:
@@ -412,7 +419,7 @@ def thin_site(
                 base_k += base_prediction == actual
                 model_n += 1
                 base_n += 1
-        scores.append(_unit_counts(unit, model_k, model_n, base_k, base_n))
+        scores.append(_unit_counts(unit, model_k, model_n, base_k, base_n, baseline_n))
     return {**_pooled_rate_summary(scores), "by_unit": _public_unit_scores(scores)}
 
 
@@ -708,7 +715,7 @@ def utility_spot(
                 base_k += spot == base_prediction[0]
                 model_n += 1
                 base_n += 1
-        scores.append(_unit_counts(unit, model_k, model_n, base_k, base_n))
+        scores.append(_unit_counts(unit, model_k, model_n, base_k, base_n, len(league)))
     return {**_pooled_rate_summary(scores), "by_unit": _public_unit_scores(scores)}
 
 
@@ -947,7 +954,7 @@ def weak_situation(rounds: list[dict[str, Any]], *, _units: list[_Unit] | None =
             if weakest in situation_result:
                 league_wins += situation_result[weakest]
                 league_n += 1
-        scores.append(_unit_counts(unit, test_wins, test_n, league_wins, league_n))
+        scores.append(_unit_counts(unit, test_wins, test_n, league_wins, league_n, league_n))
         if test_n and league_n:
             negative_n += 1
             negative_k += test_wins / test_n < league_wins / league_n

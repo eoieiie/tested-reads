@@ -201,6 +201,22 @@ main {
   cursor: pointer;
 }
 
+.today-card.descriptive,
+.recommendation-row.descriptive {
+  border-color: #d7d9d9;
+  background: #f0f1f1;
+  color: #70797d;
+}
+
+.today-scope,
+.team-specific-note {
+  align-self: flex-start;
+  padding: 2px 5px;
+  background: #eef2f2;
+  color: #546267;
+  font-size: 10px;
+}
+
 .today-card.selected,
 .recommendation-row.selected,
 .habit-row.selected {

@@ -16,7 +16,10 @@ from pipeline.export import (
     _map_layer,
     _operator_layers,
     _recommendation_summary,
+    _self_scout_copy,
+    _coverage_stats,
     _spot_marker,
+    _today_scopes,
     assign_slugs,
     export_data,
     map_document,
@@ -274,20 +277,15 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
     alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
     bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
-    assert result == {
-        "files": 4,
-        "total_kb": 10.539,
-        "teams": 2,
-        "maps": 1,
-        "vct_use_today_0": 2,
-        "vct_use_today_1": 0,
-        "vct_use_today_2": 0,
-        "vct_use_today_3": 0,
-        "gc_use_today_0": 0,
-        "gc_use_today_1": 0,
-        "gc_use_today_2": 0,
-        "gc_use_today_3": 0,
-    }
+    assert result["files"] == 4
+    assert result["total_kb"] == 12.099
+    assert result["teams"] == 2 and result["maps"] == 1
+    assert result["vct_use_today_0"] == 2
+    assert result["gc_use_today_0"] == 0
+    assert result["vct_coverage_all_team_maps"] == 2
+    assert result["vct_coverage_all_on_map_validated"] == 0
+    assert result["vct_coverage_cloud9_opponents_team_maps"] == 0
+    assert result["gc_coverage_all_team_maps"] == 0
     assert [item["team"] for item in index["groups"]["vct"]] == ["Alpha", "Bravo"]
     assert index["validation"]["vct"]["a40"]["n"] == 8
     assert index["validation"]["vct"]["not_built"] == ["First-duel location", "Next-round buy", "Retake timing"]
@@ -296,8 +294,149 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     assert all(card["window"] in {"t15", "t30"} for card in alpha["players"])
     assert all("vs_league_pp" in card and "held_k" in card and "held_n" in card for card in alpha["players"])
     assert alpha["habits"] and alpha["operator"]["holder"] == "Alpha Player 0"
+    assert alpha["self_scout"] is False
+    assert alpha["today"] and alpha["today"][0]["kind"] == "notice"
     assert all(item["k"] >= 0 and f"{item['k']}/{item['n']}" in item["line"] for item in alpha["attack_plan"])
     assert all(card["player"].startswith("Bravo") for card in bravo["players"])
+
+
+def test_self_scout_copy_uses_second_person_for_each_card_kind() -> None:
+    utility_headline, utility_plan = _self_scout_copy(
+        {"kind": "utility", "ability": "turret", "spot": "A Main", "k": 4, "n": 8, "league_rate": 0.5}
+    )
+    attack_headline, attack_plan = _self_scout_copy(
+        {"kind": "attack_plan", "site": "B", "k": 4, "n": 8, "league_rate": 0.5}
+    )
+    weak_headline, weak_plan = _self_scout_copy(
+        {"kind": "weak_spot", "title": "lost opening duel", "k": 2, "n": 8, "league_rate": 0.5}
+    )
+
+    assert utility_headline.startswith("Your ") and "opponents can plan" in utility_headline
+    assert utility_plan.startswith("Consider varying")
+    assert attack_headline.startswith("Your lighter site") and attack_plan.startswith("Review these rounds")
+    assert weak_headline.startswith("You won 2/8 rounds") and weak_plan.startswith("Review these rounds")
+
+
+def test_coverage_stats_count_team_maps_and_each_fill_source() -> None:
+    team_maps = {
+        ("vct", "Alpha", "ascent"),
+        ("vct", "Bravo", "lotus"),
+    }
+    scopes = {
+        ("vct", "Alpha", "ascent"): {"on_map", "other_map"},
+        ("vct", "Bravo", "lotus"): {"all_maps", "descriptive"},
+    }
+
+    result = _coverage_stats(scopes, team_maps)
+
+    assert result == {
+        "team_maps": 2,
+        "on_map_validated": 1,
+        "on_map_share": 0.5,
+        "all_maps_needed": 1,
+        "other_map_needed": 1,
+        "descriptive_needed": 1,
+    }
+
+
+def test_descriptive_on_map_item_is_not_counted_as_validated_coverage() -> None:
+    assert _today_scopes(
+        [
+            {"scope": "on_map", "descriptive": True},
+            {"scope": "all_maps"},
+            {"scope": "other_map"},
+        ]
+    ) == {"descriptive", "all_maps", "other_map"}
+
+
+def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> None:
+    rounds, zones, callouts, metrics, candidates = _export_inputs()
+    validation = {
+        "vct": {
+            "passed": ["a40", "c", "f"],
+            "features": {
+                feature: {"team_specific": False}
+                for feature in ("a40", "c", "f")
+            },
+        },
+        "gc": {"passed": [], "features": {}},
+    }
+
+    export_data(
+        rounds,
+        zones,
+        callouts,
+        metrics,
+        candidates,
+        {"fake-series": "vct"},
+        {"fake-series": {"event": "VCT Fake Event", "date": "2026-01-01"}},
+        tmp_path,
+        validation_data=validation,
+    )
+
+    alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
+    assert alpha["attack_plan"]
+    assert all(item["team_specific"] is False for item in alpha["attack_plan"])
+    assert all("team_specific" not in item for item in alpha["habit_items"])
+
+
+def test_cloud9_default_and_opponents_use_scheduled_series_order(tmp_path: Path) -> None:
+    rounds, zones, callouts, metrics, candidates = _export_inputs()
+    for row in rounds:
+        series_id = "old-series" if row["game_index"] == 0 else "latest-series"
+        row["series_id"] = series_id
+        row["scheduled_start"] = (
+            "2026-01-01T00:00:00Z" if series_id == "old-series" else "2026-02-01T00:00:00Z"
+        )
+        for player in row["players"].values():
+            if player["team_name"] == "Alpha":
+                player["team_id"] = "cloud9"
+                player["team_name"] = "Cloud9"
+            else:
+                player["team_id"] = "opponent"
+                player["team_name"] = "Opponent"
+    latest_extra = [_round(1, number, "Alpha" if number % 2 else "Bravo") for number in range(1, 7)]
+    for row in latest_extra:
+        row["series_id"] = "latest-series"
+        row["scheduled_start"] = "2026-02-01T00:00:00Z"
+        row["map"] = "secondmap"
+        for player in row["players"].values():
+            if player["team_name"] == "Alpha":
+                player["team_id"] = "cloud9"
+                player["team_name"] = "Cloud9"
+            else:
+                player["team_id"] = "opponent"
+                player["team_name"] = "Opponent"
+    zones = {**zones, "secondmap": zones["testmap"]}
+    callouts = {**callouts, "secondmap": callouts["testmap"]}
+
+    export_data(
+        rounds + latest_extra,
+        zones,
+        callouts,
+        metrics,
+        candidates,
+        {"old-series": "vct", "latest-series": "vct"},
+        {
+            "old-series": {
+                "event": "VCT Americas Old Event",
+                "scheduled_start": "2026-01-01T00:00:00Z",
+            },
+            "latest-series": {
+                "event": "VCT Americas Latest Event",
+                "scheduled_start": "2026-02-01T00:00:00Z",
+            },
+        },
+        tmp_path,
+        team_metadata_names={"cloud9": "Cloud9", "opponent": "Opponent"},
+    )
+
+    index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
+    opponent = json.loads((tmp_path / "teams" / "opponent" / "secondmap.json").read_text(encoding="utf-8"))
+
+    assert index["default"] == {"team": "opponent", "map": "secondmap"}
+    assert index["cloud9_opponents"] == ["opponent"]
+    assert opponent["self_scout"] is False
 
 
 def test_export_prunes_stale_teams_and_maps_without_touching_outside_output(tmp_path: Path) -> None:
@@ -438,8 +577,7 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
 
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
-    assert len(lines) == 12
-    assert {line.split("\t")[1] for line in lines} == {
+    expected_reports = {
         "all.export.files",
         "all.export.total_kb",
         "all.export.teams",
@@ -453,6 +591,21 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
         "all.gc.use_today_2",
         "all.gc.use_today_3",
     }
+    expected_reports |= {
+        f"all.{group}.coverage.{subset}.{metric}"
+        for group in ("vct", "gc")
+        for subset in ("all", "cloud9_opponents")
+        for metric in (
+            "team_maps",
+            "on_map_validated",
+            "on_map_share",
+            "all_maps_needed",
+            "other_map_needed",
+            "descriptive_needed",
+        )
+    }
+    assert len(lines) == 36
+    assert {line.split("\t")[1] for line in lines} == expected_reports
     assert (output_directory / "index.json").is_file()
     alpha = json.loads((output_directory / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
     watch_rows = [

@@ -9,11 +9,12 @@ const index: IndexData = {
     gc: [{ team: "Bravo GC", slug: "bravo-gc", maps: [{ map: "haven", def_rounds: 12 }] }],
   },
   validation: { vct: {}, gc: {} },
+  default: { team: "bravo-gc", map: "haven" },
 };
 
 describe("URL state", () => {
   it("defaults to the 0–20 s time window when no time is present", () => {
-    expect(parseUrlState("", index)).toMatchObject({ t: "0-20", notice: "" });
+    expect(parseUrlState("", index)).toMatchObject({ team: "bravo-gc", map: "haven", t: "0-20", notice: "" });
   });
 
   it("parses valid team, map, time, tab, and item values", () => {

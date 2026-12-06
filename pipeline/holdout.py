@@ -7,6 +7,7 @@ import random
 from collections import Counter, defaultdict
 from typing import Any
 
+from pipeline.chronology import game_order, game_precedes_test, parse_scheduled_start
 from pipeline.metrics import ROLE, _position_at, _top_zone
 from pipeline.team_names import team_id as team_identity
 from pipeline.zones import zone_of
@@ -62,21 +63,25 @@ def evaluate(
     if window not in {"t15", "t30"}:
         raise ValueError("window must be t15 or t30")
     offset = int(window[1:])
-    team_games: defaultdict[tuple[str, str], dict[tuple[str, str], float]] = defaultdict(dict)
+    team_games: defaultdict[tuple[str, str], dict[tuple[str, str], tuple[int, int, str]]] = defaultdict(dict)
     team_rounds: defaultdict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     game_tokens: dict[int, tuple[str, str]] = {}
-    series_starts: dict[str, str] = {}
+    series_starts: dict[str, Any] = {}
+    game_orders: dict[tuple[str, str], tuple[int, int, str]] = {}
     for round_index, round_data in enumerate(rounds):
         game_key = (
             str(round_data.get("series_id", "")),
             str(round_data.get("game_id", round_data.get("game_index", ""))),
         )
         game_tokens[round_index] = game_key
-        scheduled_start = round_data.get("scheduled_start")
-        if isinstance(scheduled_start, str) and scheduled_start:
+        scheduled_start = parse_scheduled_start(round_data.get("scheduled_start"))
+        if scheduled_start is not None:
             previous_start = series_starts.get(game_key[0])
             if previous_start is None or scheduled_start < previous_start:
                 series_starts[game_key[0]] = scheduled_start
+        game_orders[game_key] = min(
+            game_orders.get(game_key, game_order(round_data)), game_order(round_data)
+        )
         map_name = str(round_data.get("map", "")).lower()
         players = round_data.get("players", {})
         if not isinstance(players, dict):
@@ -92,21 +97,23 @@ def evaluate(
         ):
             group_key = (team_name, map_name)
             team_rounds[group_key].append(round_data)
-            previous = team_games[group_key].get(game_key)
-            buy_end = float(round_data.get("buy_end") or 0)
-            team_games[group_key][game_key] = max(previous or buy_end, buy_end)
+            team_games[group_key][game_key] = game_orders[game_key]
 
     test_games: dict[tuple[str, str], tuple[str, str]] = {}
-    excluded_test_games: set[tuple[str, tuple[str, str]]] = set()
     for group_key, games in team_games.items():
         if len(games) < 2:
             continue
         test_game = max(
             games,
-            key=lambda game: (series_starts.get(game[0], ""), games[game], game),
+            key=lambda game: (
+                series_starts.get(game[0]) is not None,
+                series_starts.get(game[0]) or parse_scheduled_start("1970-01-01T00:00:00Z"),
+                game[0],
+                games[game],
+                game,
+            ),
         )
         test_games[group_key] = test_game
-        excluded_test_games.add((group_key[1], test_game))
 
     counts_train: defaultdict[tuple[str, str, str, str], Counter[str]] = defaultdict(Counter)
     for group_key, group_rounds in team_rounds.items():
@@ -116,10 +123,9 @@ def evaluate(
                 str(round_data.get("series_id", "")),
                 str(round_data.get("game_id", round_data.get("game_index", ""))),
             )
-            if own_test_game is not None and game_key == own_test_game:
-                continue
-            test_start = series_starts.get(own_test_game[0]) if own_test_game else None
-            if test_start is not None and series_starts.get(game_key[0], "") >= test_start:
+            if own_test_game is not None and not game_precedes_test(
+                game_key, own_test_game, series_starts, game_orders
+            ):
                 continue
             map_name = str(round_data.get("map", "")).lower()
             zone_data = zones.get(map_name)
@@ -195,7 +201,6 @@ def evaluate(
             all_agent_zones[(map_name, agent, player_team)][zone_of(position, zone_data["sites"])] += 1
 
     for group_key, test_game in test_games.items():
-        target_start = series_starts.get(test_game[0])
         group_league: defaultdict[tuple[str, str, str], Counter[str]] = defaultdict(Counter)
         group_role: defaultdict[tuple[str, str, str, str], Counter[str]] = defaultdict(Counter)
         group_map: Counter[str] = Counter()
@@ -203,10 +208,7 @@ def evaluate(
             if str(row.get("map", "")).lower() != group_key[1]:
                 continue
             row_game = game_tokens[round_index]
-            if target_start is not None:
-                if series_starts.get(row_game[0], "") >= target_start:
-                    continue
-            elif (group_key[1], row_game) in excluded_test_games:
+            if not game_precedes_test(row_game, test_game, series_starts, game_orders):
                 continue
             players = row.get("players", {})
             zone_data = zones.get(group_key[1])

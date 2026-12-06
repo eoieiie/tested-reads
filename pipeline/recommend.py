@@ -582,6 +582,104 @@ def weak_spots(
     return recommendations
 
 
+def weak_spots_all_maps(
+    rounds: list[dict[str, Any]],
+    T: str,
+    maps: list[str],
+    *,
+    series_info: dict[str, dict[str, Any]] | None = None,
+    validated: bool = True,
+    team_display_name: str | None = None,
+) -> list[dict[str, Any]]:
+    """Pool weak situations across maps and weight league rates by team rounds."""
+    selected_maps = {map_name.lower() for map_name in maps}
+    selected_rounds = _resolve_winners(
+        [row for row in rounds if str(row.get("map", "")).lower() in selected_maps]
+    )
+    team_counts: defaultdict[str, Counter[str]] = defaultdict(Counter)
+    team_rows: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
+    team_match_counts: defaultdict[str, defaultdict[str, Counter[str]]] = defaultdict(
+        lambda: defaultdict(Counter)
+    )
+    team_rounds_by_map: Counter[str] = Counter()
+    league_counts_by_map: defaultdict[str, defaultdict[str, Counter[str]]] = defaultdict(
+        lambda: defaultdict(Counter)
+    )
+    for row in selected_rounds:
+        map_name = str(row.get("map", "")).lower()
+        sides = _team_sides(row)
+        if T in sides:
+            team_rounds_by_map[map_name] += 1
+            for situation, won in _situation_records(row, T).items():
+                team_counts[situation]["n"] += 1
+                team_counts[situation]["k"] += int(won)
+                team_rows[situation].append(row)
+                series_id = str(row.get("series_id", ""))
+                team_match_counts[situation][series_id]["n"] += 1
+                team_match_counts[situation][series_id]["k"] += int(won)
+        for team in sides:
+            if team == T:
+                continue
+            for situation, won in _situation_records(row, team).items():
+                league_counts_by_map[map_name][situation]["n"] += 1
+                league_counts_by_map[map_name][situation]["k"] += int(won)
+
+    weighted_league: defaultdict[str, list[float]] = defaultdict(lambda: [0.0, 0.0])
+    for map_name, team_round_n in team_rounds_by_map.items():
+        for situation, counts in league_counts_by_map[map_name].items():
+            if counts["n"]:
+                rate = counts["k"] / counts["n"]
+                weighted_league[situation][0] += rate * team_round_n
+                weighted_league[situation][1] += team_round_n
+
+    recommendations: list[dict[str, Any]] = []
+    for situation in sorted(team_counts):
+        counts = team_counts[situation]
+        weighted = weighted_league[situation]
+        n = counts["n"]
+        league_n = int(weighted[1])
+        league_rate = weighted[0] / weighted[1] if weighted[1] else 0.0
+        league_k = league_rate * league_n
+        k = counts["k"]
+        if not n or not league_n or _rate(k, n) >= league_rate:
+            continue
+        match_counts = {
+            series_id: (match["k"], match["n"])
+            for series_id, match in team_match_counts[situation].items()
+        }
+        matches_seen, matches_total = _match_support(match_counts, league_rate, reverse=True)
+        headline, plan = _weak_spot_copy(situation, k, n, league_rate)
+        recommendations.append(
+            _item(
+                feature="f",
+                kind="weak_spot",
+                title=_situation_title(situation).capitalize(),
+                line=(
+                    f"{team_display_name or T} won {k}/{n} rounds {_situation_title(situation)} "
+                    f"across maps (league {100 * league_rate:.0f}%)."
+                ),
+                k=k,
+                n=n,
+                league_k=league_k,
+                league_n=league_n,
+                watch=_watch_rows(
+                    [(row, 0, _situation_title(situation)) for row in team_rows[situation]],
+                    series_info,
+                ),
+                reverse=True,
+                validated=validated,
+                side="their_attack" if situation.split(":", 1)[0] == "attacker" else "their_defence",
+                headline=headline,
+                plan=plan,
+                matches_seen=matches_seen,
+                matches_total=matches_total,
+            )
+        )
+        recommendations[-1]["scope"] = "all_maps"
+    recommendations.sort(key=lambda item: (-item["score"], -item["n"], item["title"].casefold()))
+    return recommendations
+
+
 def habit_item(
     habit: dict[str, Any],
     rounds: list[dict[str, Any]],
@@ -653,13 +751,18 @@ def habit_item(
     return item
 
 
-def today_top3(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Select passing items from features validated for their competition group."""
-    for item in items:
+def today_top3(
+    items: list[dict[str, Any]],
+    *,
+    all_maps_items: list[dict[str, Any]] | None = None,
+    other_map_items: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Fill Use today in map, pooled, other-map, and descriptive priority order."""
+    all_sources = items + (all_maps_items or []) + (other_map_items or [])
+    for item in all_sources:
         item["use_today"] = False
 
     result: list[dict[str, Any]] = []
-    kind_count: Counter[str] = Counter()
     candidates = [
         item
         for item in items
@@ -674,18 +777,68 @@ def today_top3(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         )
     )
     for item in ordered:
-        kind = str(item.get("kind", ""))
         if (
             item.get("passes") is not True
             or item.get("validated") is not True
             or item.get("baseline") == "insufficient"
         ):
             continue
-        if kind_count[kind] >= 2:
-            continue
         result.append(item)
+        item["scope"] = "on_map"
         item["use_today"] = True
-        kind_count[kind] += 1
         if len(result) == 3:
             return result
+    for item in sorted(
+        all_maps_items or [],
+        key=lambda value: (-float(value.get("score", 0.0)), -int(value.get("n", 0)), str(value.get("title", ""))),
+    ):
+        if not _is_passing_item(item):
+            continue
+        item["scope"] = "all_maps"
+        item["use_today"] = True
+        result.append(item)
+        if len(result) == 3:
+            return result
+    other_candidates = sorted(
+        (item for item in (other_map_items or []) if _is_passing_item(item)),
+        key=lambda value: (-float(value.get("score", 0.0)), -int(value.get("n", 0)), str(value.get("title", ""))),
+    )[:2]
+    for item in other_candidates:
+        item["scope"] = "other_map"
+        item["use_today"] = True
+        result.append(item)
+        if len(result) == 3:
+            return result
+    descriptive = [
+        item
+        for item in candidates
+        if item.get("feature") in {"a40", "c", "f"}
+        and item.get("passes") is not True
+        and int(item.get("n", 0)) >= 8
+        and item.get("baseline") == "available"
+        and int(item.get("league_n", 0)) > 0
+    ]
+    if descriptive:
+        item = max(
+            descriptive,
+            key=lambda value: (
+                abs(float(value.get("rate", 0.0)) - float(value.get("league_rate", 0.0))),
+                float(value.get("score", 0.0)),
+                int(value.get("n", 0)),
+            ),
+        )
+        item["descriptive"] = True
+        item["scope"] = "on_map"
+        item["use_today"] = True
+        result.append(item)
     return result
+
+
+def _is_passing_item(item: dict[str, Any]) -> bool:
+    """Return whether an item meets every existing validation and baseline gate."""
+    return (
+        item.get("feature") in {"a40", "c", "f"}
+        and item.get("passes") is True
+        and item.get("validated") is True
+        and item.get("baseline") != "insufficient"
+    )

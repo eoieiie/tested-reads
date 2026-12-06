@@ -39,6 +39,8 @@ export interface IndexData {
   generated_at: string;
   groups: Record<GroupName, TeamEntry[]>;
   validation: Record<GroupName, ValidationGroup>;
+  default?: { team: string; map: string } | null;
+  cloud9_opponents?: string[];
   method?: string[];
 }
 
@@ -77,6 +79,12 @@ export interface RecommendationItem {
   watch: WatchRound[];
   layer?: MapLayer | null;
   site?: string;
+  scope?: "on_map" | "all_maps" | "other_map" | string;
+  map?: string;
+  descriptive?: boolean;
+  team_specific?: boolean;
+  self_headline?: string;
+  self_plan?: string;
   site_attack_stats?: {
     team_k: number;
     team_n: number;
@@ -131,6 +139,7 @@ export interface TeamMapData {
   map: string;
   group: GroupName;
   def_rounds: number;
+  self_scout?: boolean;
   today: RecommendationItem[];
   attack_plan_summary?: string;
   attack_plan_t20_note?: string;
@@ -150,7 +159,10 @@ export interface OperatorSummary {
   holders: { player: string; agent: string; rounds: number; share: number }[];
   position_windows: Record<string, { n: number; top_spots: { name: string; k: number; n: number }[] }>;
   forward: Record<string, { k: number; n: number }>;
-  holder_changes: Record<string, { k: number; n: number }>;
+  main_holder: { name: string; agent: string; k: number; n: number } | null;
+  others_k: number;
+  fallback?: "all_maps";
+  all_maps?: OperatorSummary;
   note: string;
   layers?: Record<string, MapLayer>;
 }

@@ -95,6 +95,13 @@ def _fixture() -> list[dict[str, object]]:
         _round("Bravo", "b2", "reyna", (950, 0), "only", 0, index + 10, 50 + index)
         for index in range(1, 11)
     )
+    for row in rounds:
+        game = row["game_id"]
+        row["scheduled_start"] = {
+            "early": "2026-01-03T00:00:00Z",
+            "only": "2026-01-02T00:00:00Z",
+            "latest": "2026-01-03T00:00:00Z",
+        }[game]
     return rounds
 
 
@@ -161,7 +168,11 @@ def test_evaluate_skips_dead_sample_and_games_without_training_history() -> None
 def test_evaluate_uses_per_team_league_baseline_and_excludes_heldout_games() -> None:
     rounds = _fixture()
     rounds.extend(
-        _round("Bravo", "b3", "jett", (50, 0), "bravo-latest", 1, index, 300 + index)
+        {
+            **_round("Bravo", "b3", "jett", (50, 0), "bravo-latest", 1, index, 300 + index),
+            "series_id": "bravo-latest-series",
+            "scheduled_start": "2026-01-04T00:00:00Z",
+        }
         for index in range(1, 22)
     )
 
@@ -198,6 +209,17 @@ def test_future_series_does_not_change_holdout_league_reference() -> None:
 
     assert after["league_zones"] == before["league_zones"] == {"B": 10}
     assert after["league_share"] == before["league_share"]
+
+
+def test_undated_cross_series_is_not_used_for_holdout_league_baseline() -> None:
+    rounds = _fixture()
+    for row in rounds:
+        if next(iter(row["players"].values()))["team_name"] == "Bravo":
+            row.pop("scheduled_start")
+
+    result = evaluate(rounds, _ZONES, boot=20)
+
+    assert result["by_card"][("Alpha", "testmap", "p1", "jett")]["league_zones"] == {}
 
 
 def test_habit_league_baseline_uses_other_teams_even_when_their_series_is_later() -> None:

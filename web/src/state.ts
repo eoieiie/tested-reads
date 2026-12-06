@@ -17,7 +17,9 @@ const tabs: TabId[] = ["attack_plan", "utility", "weak_spots", "habits"];
 export function parseUrlState(search: string, index: IndexData): AppState {
   const params = new URLSearchParams(search);
   const teams = [...index.groups.vct, ...index.groups.gc];
-  const preferred = index.groups.vct[0] ?? index.groups.gc[0];
+  const preferred = teams.find((entry) => entry.slug === index.default?.team)
+    ?? index.groups.vct[0]
+    ?? index.groups.gc[0];
   const requestedTeam = params.get("team");
   const teamEntry = teams.find((entry) => entry.slug === requestedTeam) ?? preferred;
   const notices: string[] = [];
@@ -27,7 +29,10 @@ export function parseUrlState(search: string, index: IndexData): AppState {
   }
 
   const requestedMap = params.get("map");
-  const mapEntry = teamEntry?.maps.find((entry) => entry.map === requestedMap) ?? teamEntry?.maps[0];
+  const defaultMap = teamEntry?.slug === index.default?.team ? index.default?.map : undefined;
+  const mapEntry = teamEntry?.maps.find((entry) => entry.map === requestedMap)
+    ?? teamEntry?.maps.find((entry) => entry.map === defaultMap)
+    ?? teamEntry?.maps[0];
   if (requestedMap && !teamEntry?.maps.some((entry) => entry.map === requestedMap)) {
     notices.push("Invalid map; showing the default map for this team.");
   }

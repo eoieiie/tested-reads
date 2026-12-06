@@ -7,6 +7,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 if __package__ in {None, ""}:
@@ -79,6 +80,25 @@ def _validation_group(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _baseline_audit(results: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Summarize per-unit league training sizes for the audited features."""
+    audit: dict[str, dict[str, Any]] = {}
+    for feature in ("a40", "c", "f"):
+        sizes = [
+            int(unit.get("baseline_n", 0))
+            for unit in results.get(feature, {}).get("by_unit", [])
+            if int(unit.get("baseline_n", 0)) > 0
+        ]
+        audit[feature] = {
+            "unit_count": len(sizes),
+            "mean": sum(sizes) / len(sizes) if sizes else None,
+            "median": median(sizes) if sizes else None,
+            "units_total": len(results.get(feature, {}).get("by_unit", [])),
+            "unit": "casts" if feature == "c" else "rounds",
+        }
+    return audit
+
+
 def main() -> int:
     """Read private rounds and write VCT/Game Changers candidate aggregates."""
     try:
@@ -140,6 +160,7 @@ def main() -> int:
                 if series_group.get(str(row.get("series_id", ""))) == group
             ]
             results = evaluate_all(group_rounds, zones, callouts)
+            baseline_audit = _baseline_audit(results)
             validation_output[group] = _validation_group(results)
             unit_pairs = sorted(
                 {
@@ -153,6 +174,7 @@ def main() -> int:
                     unit["team"] = display_names.get(str(unit.get("team", "")), str(unit.get("team", "")))
             output[group] = {
                 "candidates": results,
+                "baseline_audit": baseline_audit,
                 "details": [
                     {
                         "team": display_names.get(team, team),
@@ -164,6 +186,11 @@ def main() -> int:
                 ],
             }
             _report_group(group, results)
+            for feature, summary in baseline_audit.items():
+                prefix = f"{group}.baseline.{feature}"
+                report(f"{prefix}.units", int(summary["unit_count"]))
+                report(f"{prefix}.mean", _safe_value(summary.get("mean")))
+                report(f"{prefix}.median", _safe_value(summary.get("median")))
 
         output_path = work_directory / "insights" / "candidates.json"
         output_path.parent.mkdir(parents=True, exist_ok=True)

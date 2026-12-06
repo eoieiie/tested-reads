@@ -80,6 +80,7 @@ def main() -> int:
                     series_info[series_id] = {
                         "event": event,
                         "date": scheduled_start or str(row.get("date", "")),
+                        "scheduled_start": scheduled_start,
                     }
         for row in rounds:
             scheduled_start = series_starts.get(str(row.get("series_id", "")))
@@ -115,6 +116,17 @@ def main() -> int:
         for group in ("vct", "gc"):
             for count in range(4):
                 report(f"all.{group}.use_today_{count}", int(result[f"{group}_use_today_{count}"]))
+            for subset in ("all", "cloud9_opponents"):
+                for metric in (
+                    "team_maps",
+                    "on_map_validated",
+                    "on_map_share",
+                    "all_maps_needed",
+                    "other_map_needed",
+                    "descriptive_needed",
+                ):
+                    value = result[f"{group}_coverage_{subset}_{metric}"]
+                    report(f"all.{group}.coverage.{subset}.{metric}", float(value))
         return 0
     except Exception as exc:
         report_error(exc)

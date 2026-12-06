@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 from collections import Counter, defaultdict
+from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -14,13 +15,17 @@ from pipeline.callouts import to_minimap
 from pipeline.holdout import evaluate
 from pipeline.metrics import _position_at, player_cards
 from pipeline.recommend import (
+    _is_passing_item,
     attack_plan,
     attack_plan_t20_note,
     habit_item,
     today_top3,
     utility_to_clear,
     weak_spots,
+    weak_spots_all_maps,
 )
+from pipeline.chronology import parse_scheduled_start
+from pipeline.names import ability_name, map_name as display_map
 from pipeline.team_names import display_team_names, team_id as team_identity
 from pipeline.zones import spot_of, zone_of
 
@@ -496,6 +501,124 @@ def _recommendation_summary(team: str, items: list[dict[str, Any]]) -> str:
     return ""
 
 
+def _self_scout_copy(item: dict[str, Any]) -> tuple[str, str]:
+    """Write second-person, effect-free text for a Cloud9 scouting item."""
+    kind = item.get("kind")
+    k, n = int(item.get("k", 0)), int(item.get("n", 0))
+    league = round(100 * float(item.get("league_rate", 0.0)))
+    if kind == "utility":
+        ability = ability_name(str(item.get("ability", "utility")))
+        spot = str(item.get("spot", "the same spot"))
+        return (
+            f"Your {ability} from {spot} by 0:20 shows up in {k}/{n} rounds "
+            f"(league {league}%): opponents can plan for it.",
+            "Consider varying this setup.",
+        )
+    if kind == "attack_plan":
+        site = str(item.get("site", "unknown"))
+        return (
+            f"Your lighter site at 0:40 is {site} in {k}/{n} rounds (league {league}%).",
+            "Review these rounds and vary your holds.",
+        )
+    if kind == "weak_spot":
+        situation = str(item.get("title", "this situation")).lower()
+        return (
+            f"You won {k}/{n} rounds {situation} (league {league}%).",
+            "Review these rounds and plan a different setup.",
+        )
+    if kind == "habit":
+        zone = str(item.get("zone", "a zone"))
+        return (
+            f"You held {zone} in {k}/{n} rounds (league {league}%).",
+            "Consider varying your setup.",
+        )
+    return (
+        f"Your {str(item.get('title', 'pattern')).lower()} appears in {k}/{n} rounds (league {league}%).",
+        "Review these rounds and consider varying your approach.",
+    )
+
+
+def _cloud9_series_opponents(
+    grouped_rounds: dict[str, list[dict[str, Any]]],
+    display_names: dict[str, dict[str, str]],
+    series_info: dict[str, dict[str, Any]],
+    team_slugs: dict[tuple[str, str], str],
+) -> tuple[list[str], dict[str, list[tuple[datetime, str, str]]], dict[str, set[str]]]:
+    """Return recent opponent slugs and Cloud9 series opponent records."""
+    recent: list[tuple[datetime, str, str]] = []
+    vct_series: dict[str, list[tuple[datetime, str, str]]] = defaultdict(list)
+    cloud9_opponents_by_event: defaultdict[str, set[str]] = defaultdict(set)
+    for group, rows in grouped_rounds.items():
+        cloud_name = "Cloud9" if group == "vct" else "Cloud9 GC"
+        series_teams: defaultdict[str, set[str]] = defaultdict(set)
+        for row in rows:
+            series_id = str(row.get("series_id", ""))
+            series_teams[series_id].update(_defending_teams(row))
+        for series_id, teams in series_teams.items():
+            metadata = series_info.get(series_id, {})
+            event = str(metadata.get("event", ""))
+            start = parse_scheduled_start(metadata.get("scheduled_start"))
+            if start is None or not any(display_names[group].get(team, team) == cloud_name for team in teams):
+                continue
+            if group == "vct" and not event.startswith("VCT"):
+                continue
+            if group == "gc" and not event.startswith("Game Changers"):
+                continue
+            opponents = sorted(
+                team for team in teams if display_names[group].get(team, team) != cloud_name
+            )
+            for opponent in opponents:
+                name = display_names[group].get(opponent, opponent)
+                slug = team_slugs.get((f"{group}:{opponent}", name))
+                if slug is None:
+                    continue
+                record = (start, series_id, slug)
+                recent.append(record)
+                if group == "vct":
+                    vct_series[series_id].append((start, series_id, opponent))
+                    if event.startswith("VCT Americas"):
+                        cloud9_opponents_by_event["vct_americas"].add(opponent)
+                elif event.startswith("Game Changers NA"):
+                    cloud9_opponents_by_event["gc_na"].add(opponent)
+    recent.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    opponents: list[str] = []
+    for _start, _series, slug in recent:
+        if slug not in opponents:
+            opponents.append(slug)
+    return opponents, vct_series, dict(cloud9_opponents_by_event)
+
+
+def _coverage_stats(
+    scope_by_map: dict[tuple[str, str, str], set[str]],
+    team_maps: set[tuple[str, str, str]],
+) -> dict[str, int | float]:
+    """Count team-map coverage and filler stages for a selected subset."""
+    total = len(team_maps)
+    on_map = sum("on_map" in scope_by_map.get(key, set()) for key in team_maps)
+    all_maps = sum("all_maps" in scope_by_map.get(key, set()) for key in team_maps)
+    other_map = sum("other_map" in scope_by_map.get(key, set()) for key in team_maps)
+    descriptive = sum("descriptive" in scope_by_map.get(key, set()) for key in team_maps)
+    return {
+        "team_maps": total,
+        "on_map_validated": on_map,
+        "on_map_share": on_map / total if total else 0.0,
+        "all_maps_needed": all_maps,
+        "other_map_needed": other_map,
+        "descriptive_needed": descriptive,
+    }
+
+
+def _today_scopes(items: list[dict[str, Any]]) -> set[str]:
+    """Return validated filler stages, keeping descriptive cards out of on-map coverage."""
+    scopes: set[str] = set()
+    for item in items:
+        if item.get("descriptive") is True:
+            scopes.add("descriptive")
+        elif item.get("scope") in {"on_map", "all_maps", "other_map"}:
+            scopes.add(str(item["scope"]))
+    return scopes
+
+
 def _prune_stale_exports(root: Path, files: dict[str, bytes]) -> None:
     """Remove stale team folders and map JSON files from the export root only."""
     parts = {name: Path(name).parts for name in files}
@@ -572,6 +695,7 @@ def export_data(
     index_groups: dict[str, list[dict[str, Any]]] = {"vct": [], "gc": []}
     documents: dict[str, Any] = {}
     use_today_counts: dict[str, Counter[int]] = {"vct": Counter(), "gc": Counter()}
+    scope_by_map: dict[tuple[str, str, str], set[str]] = {}
     generated = generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
     for group in ("vct", "gc"):
@@ -590,14 +714,14 @@ def export_data(
             window: evaluate(group_rounds, zones, window=window)
             for window in ("t15", "t30")
         }
-        for team, map_name in sorted(
+        feature_validation = group_validation.get("features", {})
+        recommendation_cache: dict[tuple[str, str], dict[str, list[dict[str, Any]]]] = {}
+        all_maps_cache: dict[str, list[dict[str, Any]]] = {}
+        group_team_maps = sorted(
             ((team, map_name) for current_group, team, map_name in team_maps if current_group == group),
             key=lambda pair: (pair[0].casefold(), pair[1]),
-        ):
-            rows = team_maps[(group, team, map_name)]
-            team_display = display_names[group].get(team, team)
-            slug = team_slugs[(f"{group}:{team}", team_display)]
-            def_rounds = len(rows)
+        )
+        for team, map_name in group_team_maps:
             recommendation_rounds = [row for row in group_rounds if str(row.get("map", "")).lower() == map_name]
             callout_data = callouts.get(map_name)
             if callout_data is None:
@@ -625,10 +749,56 @@ def export_data(
                 map_name,
                 series_info=series_info,
                 validated="f" in passed_features,
-                team_display_name=team_display,
+                team_display_name=display_names[group].get(team, team),
             )
             for item in attacks + utility + weak:
+                feature = item.get("feature")
+                if feature in passed_features and feature in {"a40", "c", "f"}:
+                    specificity = feature_validation.get(feature, {}).get("team_specific")
+                    if isinstance(specificity, bool):
+                        item["team_specific"] = specificity
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
+                if display_names[group].get(team, team) in {"Cloud9", "Cloud9 GC"}:
+                    item["self_headline"], item["self_plan"] = _self_scout_copy(item)
+            recommendation_cache[(team, map_name)] = {
+                "attacks": attacks,
+                "utility": utility,
+                "weak": weak,
+            }
+        for team in sorted({team for team, _map in group_team_maps}):
+            maps = sorted({map_name for current_team, map_name in group_team_maps if current_team == team})
+            all_map_weak = weak_spots_all_maps(
+                group_rounds,
+                team,
+                maps,
+                series_info=series_info,
+                validated="f" in passed_features,
+                team_display_name=display_names[group].get(team, team),
+            )
+            for item in all_map_weak:
+                specificity = feature_validation.get("f", {}).get("team_specific")
+                if "f" in passed_features and isinstance(specificity, bool):
+                    item["team_specific"] = specificity
+                if display_names[group].get(team, team) in {"Cloud9", "Cloud9 GC"}:
+                    item["self_headline"], item["self_plan"] = _self_scout_copy(item)
+            all_maps_cache[team] = all_map_weak
+
+        for team, map_name in sorted(
+            group_team_maps,
+            key=lambda pair: (pair[0].casefold(), pair[1]),
+        ):
+            rows = team_maps[(group, team, map_name)]
+            team_display = display_names[group].get(team, team)
+            slug = team_slugs[(f"{group}:{team}", team_display)]
+            def_rounds = len(rows)
+            callout_data = callouts.get(map_name)
+            if callout_data is None:
+                raise ExportError(f"missing callouts for map: {map_name}")
+            recommendation_rounds = [row for row in group_rounds if str(row.get("map", "")).lower() == map_name]
+            cached = recommendation_cache[(team, map_name)]
+            attacks = cached["attacks"]
+            utility = cached["utility"]
+            weak = cached["weak"]
             recommendations = attacks + utility + weak
             metric_record = group_metrics
             cards = _player_cards(recommendation_rounds, zones, holdouts["t15"], "t15", team)
@@ -644,6 +814,8 @@ def export_data(
             ]
             for item in habit_items:
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
+                if team_display in {"Cloud9", "Cloud9 GC"}:
+                    item["self_headline"], item["self_plan"] = _self_scout_copy(item)
             recommendations.extend(habit_items)
             operator = next(
                 (
@@ -657,13 +829,61 @@ def export_data(
                 operator["layers"] = _operator_layers(recommendation_rounds, team, map_name, callout_data)
             slug_name = slug
             map_slug = map_slugs[("map", map_name)]
-            today_items = today_top3(recommendations)
+            other_map_items = [
+                {
+                    **deepcopy(item),
+                    "scope": "other_map",
+                    "map": display_map(other_map),
+                    "layer": None,
+                }
+                for other_map in sorted({candidate_map for current_team, candidate_map in group_team_maps if current_team == team and candidate_map != map_name})
+                for item in recommendation_cache[(team, other_map)]["attacks"]
+                + recommendation_cache[(team, other_map)]["utility"]
+                + recommendation_cache[(team, other_map)]["weak"]
+                if _is_passing_item(item)
+            ]
+            other_map_items.sort(key=lambda item: (-float(item.get("score", 0.0)), -int(item.get("n", 0)), str(item.get("title", ""))))
+            today_items = today_top3(
+                recommendations,
+                all_maps_items=deepcopy(all_maps_cache.get(team, [])),
+                other_map_items=other_map_items[:2],
+            )
             use_today_counts[group][len(today_items)] += 1
+            if def_rounds and not today_items:
+                today_items = [{
+                    "feature": "notice",
+                    "kind": "notice",
+                    "title": "No supported pattern yet",
+                    "headline": "No tendency met the current evidence thresholds",
+                    "line": "This map has rounds, but no tendency met the current evidence thresholds (0/0).",
+                    "detail": "This map has rounds, but no tendency met the current evidence thresholds.",
+                    "stat": "Evidence threshold not met",
+                    "passes": False,
+                    "validated": False,
+                    "use_today": True,
+                    "k": 0,
+                    "n": 0,
+                    "rate": 0.0,
+                    "league_k": 0,
+                    "league_n": 0,
+                    "league_rate": 0.0,
+                    "score": 0.0,
+                    "watch": [],
+                }]
+                if team_display in {"Cloud9", "Cloud9 GC"}:
+                    today_items[0]["self_headline"] = (
+                        "Your rounds on this map have not established a supported tendency."
+                    )
+                    today_items[0]["self_plan"] = (
+                        "Keep reviewing rounds as more evidence becomes available."
+                    )
+            scope_by_map[(group, team, map_name)] = _today_scopes(today_items)
             documents[f"teams/{slug_name}/{map_slug}.json"] = {
                 "team": team_display,
                 "map": map_name,
                 "group": group,
                 "def_rounds": def_rounds,
+                "self_scout": team_display in {"Cloud9", "Cloud9 GC"},
                 "today": today_items,
                 "attack_plan_summary": _recommendation_summary(team_display, attacks),
                 "attack_plan_t20_note": attack_plan_t20_note(recommendation_rounds, zones, team, map_name),
@@ -687,9 +907,53 @@ def export_data(
             team["maps"].sort(key=lambda entry: entry["map"])
         index_groups[group].sort(key=lambda entry: entry["team"].casefold())
 
+    cloud9_opponents, cloud9_vct_series, cloud9_opponents_by_event = _cloud9_series_opponents(
+        grouped_rounds,
+        display_names,
+        series_info,
+        team_slugs,
+    )
+    default_entry: dict[str, str] | None = None
+    latest_vct_series = max(
+        (record for records in cloud9_vct_series.values() for record in records),
+        key=lambda record: (record[0], record[1]),
+        default=None,
+    )
+    if latest_vct_series is not None:
+        _start, latest_series_id, opponent = latest_vct_series
+        map_rounds: list[tuple[str, int, bool]] = []
+        for (group, team, map_name), rows in team_maps.items():
+            if group != "vct" or team != opponent:
+                continue
+            rounds_in_latest = sum(str(row.get("series_id", "")) == latest_series_id for row in rows)
+            if rounds_in_latest:
+                has_on_map = "on_map" in scope_by_map.get((group, team, map_name), set())
+                map_rounds.append((map_name, rounds_in_latest, has_on_map))
+        if map_rounds:
+            map_rounds.sort(key=lambda item: (-item[1], item[0]))
+            selected_map = next((name for name, _count, on_map in map_rounds if on_map), map_rounds[0][0])
+            display_name = display_names["vct"].get(opponent, opponent)
+            default_entry = {
+                "team": team_slugs[(f"vct:{opponent}", display_name)],
+                "map": selected_map,
+            }
+
+    coverage: dict[str, dict[str, dict[str, int | float]]] = {}
+    for group in ("vct", "gc"):
+        all_team_maps = {key for key in team_maps if key[0] == group}
+        opponents = cloud9_opponents_by_event.get("vct_americas" if group == "vct" else "gc_na", set())
+        opponent_team_maps = {key for key in all_team_maps if key[1] in opponents}
+        coverage[group] = {
+            "all": _coverage_stats(scope_by_map, all_team_maps),
+            "cloud9_opponents": _coverage_stats(scope_by_map, opponent_team_maps),
+        }
+
     index = {
         "generated_at": generated,
         "groups": index_groups,
+        "default": default_entry,
+        "cloud9_opponents": cloud9_opponents,
+        "coverage": coverage,
         "validation": {group: (validation_data or {}).get(group) or _validation(metrics.get(group, {}), candidates.get(group, {})) for group in ("vct", "gc")},
         "method": [
             "Held-out latest match per team and map.",
@@ -734,6 +998,12 @@ def export_data(
         "total_kb": round(total_size / 1024, 3),
         "teams": team_files,
         "maps": map_files,
+        **{
+            f"{group}_coverage_{subset}_{metric}": value
+            for group in ("vct", "gc")
+            for subset in ("all", "cloud9_opponents")
+            for metric, value in coverage[group][subset].items()
+        },
         **{
             f"{group}_use_today_{count}": use_today_counts[group][count]
             for group in ("vct", "gc")
