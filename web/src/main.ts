@@ -321,7 +321,13 @@ if (mount) {
       const layerKey = state.t === "0-20" ? "0_20" : "20_40";
       activeMapHighlight = { feature: "operator", text: "Operator holder positions", layer: teamData.operator.layers[layerKey] };
     } else {
-      activeMapHighlight = null;
+      const mapItem = today.find((item) => item.layer) ?? mainList.find((item) => item.layer);
+      activeMapHighlight = mapItem?.layer ? {
+        feature: mapItem.feature,
+        text: `${formatRecommendationHeadline(mapItem)} ${mapItem.line}`,
+        site: mapItem.site,
+        layer: mapItem.layer,
+      } : null;
     }
 
     const densityCells = activeMapHighlight?.layer?.cells ?? mapData.cells;
@@ -330,7 +336,7 @@ if (mount) {
     const legendTitle = activeMapHighlight?.layer?.name
       ?? activeMapHighlight?.layer?.spot?.name
       ?? (operatorLayerActive ? "Operator holder positions" : activeMapHighlight?.text ?? teamData.map);
-    const legendUnit = selectedRecommendation?.feature === "c" ? "casts" : "rounds";
+    const legendUnit = activeMapHighlight?.feature === "c" ? "casts" : "rounds";
     const mapLegend = `<div class="map-legend" aria-label="${legendUnit === "casts" ? "Casts" : "Rounds"} density legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><span class="legend-label">${legendUnit}</span><div class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}</div></div>`;
 
     mount.innerHTML = `<header class="topbar">

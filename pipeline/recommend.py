@@ -437,6 +437,63 @@ def _situation_title(situation: str) -> str:
     return f"on {side_name} in {own_buy} vs {opponent_buy} rounds"
 
 
+def _weak_spot_copy(situation: str, k: int, n: int, league_rate: float) -> tuple[str, str]:
+    """Describe the opponent's situation and suggest a Cloud9 response."""
+    side, kind, value = situation.split(":")
+    side_name = "defence" if side == "defender" else "attack"
+    league = f"{100 * league_rate:.0f}%"
+    if kind == "opening":
+        if side == "defender":
+            if value == "won":
+                return (
+                    "Their defence after winning the first duel",
+                    f"Down a player on attack? Keep playing the round: they won only {k}/{n} of these (league {league}).",
+                )
+            return (
+                "Their defence after losing the first duel",
+                f"After an early pick on attack, push the advantage: they won only {k}/{n} of these (league {league}).",
+            )
+        if value == "won":
+            return (
+                "Their attack after winning the first duel",
+                f"Down a player on defence? Keep your positions: they won only {k}/{n} of these (league {league}).",
+            )
+        return (
+            "Their attack after losing the first duel",
+            f"After an early pick on defence, hold your positions: they won only {k}/{n} of these (league {league}).",
+        )
+
+    their_buy, our_buy = value.split("_vs_")
+    their_buy_name = "full-buy" if their_buy == "full" else "eco/force"
+    our_buy_name = (
+        "a full buy"
+        if their_buy == "eco_force" and our_buy == "full"
+        else "full buy"
+        if our_buy == "full"
+        else "your eco/force"
+    )
+    headline = f"Their {their_buy_name} {side_name} vs {our_buy_name}"
+    if side == "defender":
+        if their_buy == "eco_force" and our_buy == "full":
+            plan = f"When they save on defence, take fights with your full buy: they won only {k}/{n} (league {league})."
+        elif their_buy == "full" and our_buy == "eco_force":
+            plan = f"Force buys can work here: they won only {k}/{n} of these (league {league})."
+        elif their_buy == "full" and our_buy == "full":
+            plan = f"In full-buy rounds, they won only {k}/{n} on defence (league {league})."
+        else:
+            plan = f"In eco/force rounds, take fights on your terms: they won only {k}/{n} (league {league})."
+    else:
+        if their_buy == "eco_force" and our_buy == "full":
+            plan = f"When they save on attack, contest space with your full buy: they won only {k}/{n} (league {league})."
+        elif their_buy == "full" and our_buy == "eco_force":
+            plan = f"On defence against their full buy, keep your setup disciplined: they won only {k}/{n} on attack (league {league})."
+        elif their_buy == "full" and our_buy == "full":
+            plan = f"In full-buy rounds, they won only {k}/{n} on attack (league {league})."
+        else:
+            plan = f"Against their eco/force attack, hold defensive positions: they won only {k}/{n} on attack (league {league})."
+    return headline, plan
+
+
 def weak_spots(
     rounds: list[dict[str, Any]],
     T: str,
@@ -444,6 +501,7 @@ def weak_spots(
     *,
     series_info: dict[str, dict[str, Any]] | None = None,
     validated: bool = True,
+    team_display_name: str | None = None,
 ) -> list[dict[str, Any]]:
     """Find A3 opening and buy situations where the opponent trails league."""
     map_name = M.lower()
@@ -492,21 +550,9 @@ def weak_spots(
         )
         side_name, condition, outcome = situation.split(":")
         side = "their_attack" if side_name == "attacker" else "their_defence"
-        if condition == "opening":
-            if side_name == "attacker":
-                headline = "Attack after losing the first duel" if outcome == "lost" else "Attack after winning the first duel"
-                verb = "losing" if outcome == "lost" else "winning"
-                plan = f"Fight for the first duel on defence: they won {k}/{n} attack rounds after {verb} it."
-            else:
-                headline = "Defence after losing the first duel" if outcome == "lost" else "Defence after winning the first duel"
-                verb = "losing" if outcome == "lost" else "winning"
-                plan = f"Take the opening duel on attack: they won {k}/{n} defence rounds after {verb} it."
-        else:
-            own, opponent = outcome.split("_vs_")
-            headline = f"{side_name.capitalize()} in {own.replace('_', '/')} vs {opponent.replace('_', '/')} buys"
-            plan = f"Pressure their {side_name} in {own.replace('_', '/')} vs {opponent.replace('_', '/')} buys: they won {k}/{n} rounds."
+        headline, plan = _weak_spot_copy(situation, k, n, _rate(league_k, league_n))
         line = (
-            f"{T} won {k}/{n} rounds {_situation_title(situation)} on {display_map(M)} "
+            f"{team_display_name or T} won {k}/{n} rounds {_situation_title(situation)} on {display_map(M)} "
             f"(league {100 * _rate(league_k, league_n):.0f}%)."
         )
         recommendations.append(

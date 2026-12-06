@@ -26,6 +26,12 @@ from pipeline.zones import spot_of, zone_of
 
 _UUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
 _LONG_NUMBER = re.compile(r"(?<!\d)\d{6,}(?!\d)")
+_PUBLIC_TEXT_NUMBER = re.compile(r"(?<![\w])\d{4,}(?![\w])")
+_PUBLIC_TEXT_KN = re.compile(r"(?<!\d)\d+/\d+(?!\d)")
+_PUBLIC_TEXT_PERCENT = re.compile(r"(?<!\d)\d+(?:\.\d+)?%")
+_PUBLIC_TEXT_YEAR = re.compile(r"(?<!\d)(?:1\d{3}|2\d{3})(?!\d)")
+_PUBLIC_TEXT_TIME = re.compile(r"(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)")
+_PUBLIC_TEXT_KEYS = {"headline", "stat", "detail", "plan", "line", "note"}
 
 
 class ExportError(ValueError):
@@ -133,7 +139,7 @@ def map_document(
 
 
 def validate_files(files: dict[str, bytes]) -> int:
-    """Validate serialized file size, identifier privacy, and recommendation k/n lines."""
+    """Validate export size, identifier privacy, recommendation k/n, and public text."""
     total_size = sum(len(content) for content in files.values())
     if total_size >= 20 * 1024 * 1024:
         raise ExportError("export exceeds 20 MB")
@@ -180,8 +186,37 @@ def validate_files(files: dict[str, bytes]) -> int:
                 for child in value:
                     check_lines(child)
 
+        def check_public_text(value: Any, key: str = "") -> None:
+            """Reject standalone long numbers from copy shown to users."""
+            if isinstance(value, dict):
+                for child_key, child in value.items():
+                    check_public_text(child, str(child_key).casefold())
+            elif isinstance(value, list):
+                for child in value:
+                    check_public_text(child, key)
+            elif isinstance(value, str) and (
+                key in _PUBLIC_TEXT_KEYS or "summary" in key or "summaries" in key
+            ):
+                allowed_spans = [
+                    match.span()
+                    for pattern in (
+                        _PUBLIC_TEXT_KN,
+                        _PUBLIC_TEXT_PERCENT,
+                        _PUBLIC_TEXT_YEAR,
+                        _PUBLIC_TEXT_TIME,
+                    )
+                    for match in pattern.finditer(value)
+                ]
+                for number in _PUBLIC_TEXT_NUMBER.finditer(value):
+                    if not any(
+                        start <= number.start() and number.end() <= end
+                        for start, end in allowed_spans
+                    ):
+                        raise ExportError(f"export contains a long number in public text: {filename}")
+
         check_identifiers(document)
         check_lines(document)
+        check_public_text(document)
     return total_size
 
 
@@ -585,6 +620,7 @@ def export_data(
                 map_name,
                 series_info=series_info,
                 validated="f" in passed_features,
+                team_display_name=team_display,
             )
             for item in attacks + utility + weak:
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)

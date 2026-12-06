@@ -11,6 +11,7 @@ from pipeline.recommend import (
     _recent_key,
     _score,
     _situation_title,
+    _weak_spot_copy,
     _utility_casts,
     _watch_rows,
     attack_plan,
@@ -123,6 +124,57 @@ def test_score_rate_item_and_situation_title_signs() -> None:
     assert item["rate"] == 0.25
     assert item["score"] > 0
     assert _situation_title("defender:opening:lost") == "on defence after losing the opening duel"
+
+
+def test_weak_spot_copy_covers_sides_opening_and_buy_situations() -> None:
+    cases = (
+        ("defender:opening:won", "Their defence after winning the first duel", "Down a player on attack? Keep playing the round: they won only 3/8 of these (league 42%)."),
+        ("defender:opening:lost", "Their defence after losing the first duel", "After an early pick on attack, push the advantage: they won only 3/8 of these (league 42%)."),
+        ("attacker:opening:won", "Their attack after winning the first duel", "Down a player on defence? Keep your positions: they won only 3/8 of these (league 42%)."),
+        ("attacker:opening:lost", "Their attack after losing the first duel", "After an early pick on defence, hold your positions: they won only 3/8 of these (league 42%)."),
+        ("defender:buy:eco_force_vs_full", "Their eco/force defence vs a full buy", "When they save on defence, take fights with your full buy: they won only 3/8 (league 42%)."),
+        ("defender:buy:full_vs_eco_force", "Their full-buy defence vs your eco/force", "Force buys can work here: they won only 3/8 of these (league 42%)."),
+        ("defender:buy:full_vs_full", "Their full-buy defence vs full buy", "In full-buy rounds, they won only 3/8 on defence (league 42%)."),
+        ("attacker:buy:eco_force_vs_full", "Their eco/force attack vs a full buy", "When they save on attack, contest space with your full buy: they won only 3/8 (league 42%)."),
+        ("attacker:buy:full_vs_eco_force", "Their full-buy attack vs your eco/force", "On defence against their full buy, keep your setup disciplined: they won only 3/8 on attack (league 42%)."),
+        ("attacker:buy:full_vs_full", "Their full-buy attack vs full buy", "In full-buy rounds, they won only 3/8 on attack (league 42%)."),
+        ("defender:buy:eco_force_vs_eco_force", "Their eco/force defence vs your eco/force", "In eco/force rounds, take fights on your terms: they won only 3/8 (league 42%)."),
+        ("attacker:buy:eco_force_vs_eco_force", "Their eco/force attack vs your eco/force", "Against their eco/force attack, hold defensive positions: they won only 3/8 on attack (league 42%)."),
+    )
+
+    for situation, expected_headline, expected_plan in cases:
+        headline, plan = _weak_spot_copy(situation, 3, 8, 0.42)
+
+        assert headline == expected_headline
+        assert plan == expected_plan
+        assert "they won only 3/8" in plan
+        assert headline.startswith("Their ")
+        if situation.startswith("defender:"):
+            assert " defence " in headline
+            assert "on attack: they won" not in plan
+        else:
+            assert " attack " in headline
+            assert "on defence: they won" not in plan
+
+
+def test_weak_spot_detail_uses_the_team_display_name() -> None:
+    alpha_defends = _round(number=1, defender="Alpha", attacker="Bravo", winner="attacker", opening_winner="attacker")
+    for player in alpha_defends["players"].values():
+        player["team_id"] = "53367" if player["team_name"] == "Alpha" else "fake-bravo-id"
+    bravo_defends = _round(number=2, defender="Charlie", attacker="Alpha", winner="defender", opening_winner="attacker")
+    for player in bravo_defends["players"].values():
+        player["team_id"] = "fake-charlie-id" if player["team_name"] == "Charlie" else "53367"
+
+    items = weak_spots(
+        [alpha_defends, bravo_defends],
+        "53367",
+        "testmap",
+        team_display_name="2GAME eSports",
+    )
+
+    defensive_opening_loss = next(item for item in items if item["headline"] == "Their defence after losing the first duel")
+    assert defensive_opening_loss["detail"].startswith("2GAME eSports won 0/1 rounds")
+    assert "53367" not in defensive_opening_loss["detail"]
 
 
 def test_recommendation_pass_requires_a_sufficient_feature_baseline_and_habit_share() -> None:

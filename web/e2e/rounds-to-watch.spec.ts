@@ -36,10 +36,11 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
       },
       site: "A",
     };
+    data.team = "2GAME eSports";
     data.today = [
+      { ...sample, feature: "f", title: "Synthetic fake weak spot", headline: "Their defence after losing the first duel", line: "2GAME eSports won 13/26 rounds.", detail: "2GAME eSports won 13/26 rounds.", side: "their_defence", layer: null },
       sample,
       { ...sample, feature: "c", title: "Synthetic fake utility", headline: "Synthetic B Main utility", layer: { ...sample.layer, spot: { u: 0.7, v: 0.65, name: "Synthetic B Main spot" }, site: "B" }, site: "B" },
-      { ...sample, feature: "f", title: "Synthetic fake weak spot", headline: "Synthetic weak spot", side: "their_attack", layer: null },
     ];
     await route.fulfill({ response, json: data });
   });
@@ -50,6 +51,8 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   await expect(cards).toHaveCount(3);
   await expect(page.locator(".legend-title")).toHaveText("Synthetic A Main layer");
   await expect(page.locator(".legend-label")).toHaveText("rounds");
+  const todayText = await page.locator(".today-section").innerText();
+  expect(todayText).not.toMatch(/(?<![A-Za-z0-9_])\d{4,}(?![A-Za-z0-9_])/);
   for (const card of await cards.all()) await expect(card).not.toContainText("league 0%");
   await expect(page.locator('.today-card[data-feature="habit"]')).toHaveCount(0);
   const otherCardHeights = await Promise.all([
@@ -82,6 +85,31 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
 
   await panel.getByRole("button", { name: "Close" }).click();
   await expect(panel).toHaveCount(0);
+});
+
+test("map falls back to the first layered active-tab item when Use today has no layers", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const layeredItem = {
+      feature: "a40", title: "Synthetic tab layer", headline: "Synthetic tab layer", line: "Fake aggregate",
+      detail: "Fake aggregate", stat: "2/3", side: "their_defence", plan: "Fake suggestion", use_today: false,
+      matches_seen: 2, matches_total: 3, passes: true, validated: true, k: 2, n: 3, rate: 2 / 3,
+      league_k: 1, league_n: 3, league_rate: 1 / 3, score: 1, watch: [],
+      layer: { name: "Synthetic tab layer", grid: 64, cells: [[1, 2, 1]], spot: null, site: null },
+    };
+    data.today = [{ ...layeredItem, feature: "f", title: "Synthetic weak spot", headline: "Their defence weak spot", layer: null }];
+    data.attack_plan = [layeredItem];
+    await route.fulfill({ response, json: data });
+  });
+
+  await page.goto("/?data=fake&team=fake-bravo");
+
+  await expect(page.locator(".legend-title")).toHaveText("Synthetic tab layer");
+  await expect(page.locator(".today-card")).toHaveClass(/selected/);
+  await page.locator(".today-card").click();
+  await expect(page.locator(".today-card")).toHaveClass(/selected/);
+  await expect(page.locator(".legend-title")).toHaveText("Synthetic tab layer");
 });
 
 test("Use today is hidden when a fake team-map has no items", async ({ page }) => {

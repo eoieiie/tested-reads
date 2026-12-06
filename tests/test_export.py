@@ -154,6 +154,23 @@ def test_export_safety_rejects_uuid_long_id_and_lines_without_k_n() -> None:
     assert validate_files({"aggregate.json": b'{"rate":0.123456}'}) > 0
 
 
+def test_export_safety_rejects_standalone_long_numbers_in_public_text() -> None:
+    for field in ("headline", "stat", "detail", "plan", "line", "note", "summary", "summaries"):
+        document = json.dumps({"k": 13, "n": 26, field: "53367 won 13/26 rounds."}).encode("utf-8")
+        with pytest.raises(ExportError, match="long number in public text"):
+            validate_files({"bad.json": document})
+
+    assert validate_files(
+        {
+            "ok.json": (
+                '{"headline":"2026 season at 12:45",'
+                '"stat":"1234/5678 · 42%",'
+                '"detail":"Won 13/26 rounds."}'
+            ).encode("utf-8")
+        }
+    ) > 0
+
+
 def test_export_safety_enforces_per_file_and_total_size_limits() -> None:
     with pytest.raises(ExportError, match="300 KB"):
         validate_files({"large.json": b"x" * (300 * 1024 + 1)})
