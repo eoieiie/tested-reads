@@ -139,6 +139,35 @@ describe("coach profile", () => {
       .toContain("Down · 1");
   });
 
+  it("distinguishes score, direct rating, pins and profile weights in today reasons", () => {
+    const trap = item("Trap", 2, { ability: "turret" });
+    const team = "Fake Team";
+    const map = "fakemapa";
+    const trapProfile = COACH_PRESETS[3].profile;
+    expect(positionReason(trap, team, map, trapProfile, true, { position: "new", profileMoved: true }))
+      .toBe("New in Use today · your profile weights placed traps up");
+    expect(positionReason(trap, team, map, trapProfile, false, { position: "top", profileMoved: false }))
+      .toBe("Top · strong score from this read's rate against the league");
+    expect(positionReason(trap, team, map, togglePin(trapProfile, cardKey(team, map, trap)), true, { position: "up", profileMoved: true }))
+      .toBe("Up · you pinned this read");
+    const rated = rateCard(emptyProfile(), cardKey(team, map, trap), cardFacets(trap, map), "useful", 1);
+    expect(positionReason(trap, team, map, rated, true, { position: "up", profileMoved: true }))
+      .toBe("Up · you rated this read useful");
+    const recon = item("Recon", 1, { ability: "recon-bolt" });
+    expect(positionReason(recon, team, map, trapProfile, true, { position: "out", profileMoved: true }))
+      .toBe("your profile weights info reads down");
+    expect(positionReason(trap, team, map, setPrepFirst(emptyProfile(), "utility"), true, { position: "up", profileMoved: true }))
+      .toBe("Up · your profile weights utility reads up");
+    const ratings = ["recon-bolt", "turret", "zero-point"].reduce((profile, ability, index) => {
+      const read = item(`Rated ${index}`, 1, { ability });
+      return rateCard(profile, cardKey(team, map, read), cardFacets(read, map), "useful", index);
+    }, emptyProfile());
+    expect(positionReason(trap, team, map, ratings, true, { position: "up", profileMoved: true }))
+      .toBe("Up · you rated 3 utility reads useful");
+    expect(positionReason(trap, team, map, ratings, true, { position: "out", profileMoved: true }))
+      .toBe("your profile weights other reads higher");
+  });
+
   it("supports immutable ratings, prep preferences, pins, and notes", () => {
     const original = emptyProfile();
     const rated = rateCard(original, "card", facets, "useful", 1);

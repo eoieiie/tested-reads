@@ -78,7 +78,11 @@ if (mount) {
   let watchPanelLocation: "today" | "list" | "" = "";
   let operatorLayerActive = false;
   let habitView: "players" | "operator" = "players";
+  let allOpponentHabitMaps = false;
+  let otherOpponentHabits: Habit[] = [];
+  let loadingOpponentHabits = false;
   const openPlayerHabits = new Set<string>();
+  const allMapPlayerHabits = new Set<string>();
   const habitDates = new Map<string, string>();
   const goalDates = new Map<string, string>();
   const coachStore = createCoachStore();
@@ -89,6 +93,10 @@ if (mount) {
   let lastTodayContext = "";
   let lastTodayOrder = "";
   let lastTodayProfile = coachProfile;
+  let beforeProfile: typeof coachProfile | null = null;
+  let lastTodayItems: RecommendationItem[] = [];
+  let beforeProfileItems: RecommendationItem[] = [];
+  let movedOutItems: RecommendationItem[] = [];
   let requestNumber = 0;
   let resizeObserver: ResizeObserver | null = null;
 
@@ -207,6 +215,7 @@ if (mount) {
     item: RecommendationItem,
     location: "today" | "list" = "today",
     positionChanged = false,
+    reasonContext?: Parameters<typeof positionReason>[5],
   ): string => {
     const itemKey = keyForItem(item);
     const key = coachKeyFor(item);
@@ -216,7 +225,7 @@ if (mount) {
       ? { ...item, headline: item.kind === "utility" ? item.headline : item.self_headline ?? item.headline, detail: item.self_headline ?? item.detail, plan: item.self_plan ?? item.plan }
       : item;
     const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${formatRecommendationHeadline(shownItem)}`;
-    const reason = positionReason(item, teamData?.team ?? "", state?.map ?? "", coachProfile, positionChanged);
+    const reason = positionReason(item, teamData?.team ?? "", state?.map ?? "", coachProfile, positionChanged, reasonContext);
     const note = coachProfile.notes[key];
     const noteEditor = noteEditorKey === key
       ? `<textarea class="coach-note-input" data-action="coach-note-field" data-card-key="${escapeHtml(key)}" aria-label="Note for ${escapeHtml(item.title)}" maxlength="280">${escapeHtml(note ?? "")}</textarea>`
@@ -280,24 +289,26 @@ if (mount) {
   const habitSection = (data: TeamMapData): string => {
     const viewSwitch = `<div class="habit-switch" aria-label="Opponent habits view"><button class="${habitView === "players" ? "active" : ""}" data-action="habit-view" data-view="players" aria-pressed="${habitView === "players"}">Players</button><button class="${habitView === "operator" ? "active" : ""}" data-action="habit-view" data-view="operator" aria-pressed="${habitView === "operator"}">Operator</button></div>`;
     if (habitView === "operator") return `${viewSwitch}${operatorSection(data.operator)}`;
-    const habits = data.habits ?? [];
+    const habits = (data.habits ?? []).filter((habit) => !habit.map || habit.map.toLowerCase() === data.map.toLowerCase());
+    const otherHabits = allOpponentHabitMaps ? [...(data.habits ?? []).filter((habit) => habit.map && habit.map.toLowerCase() !== data.map.toLowerCase()), ...otherOpponentHabits] : [];
     const top = habits[0];
     const conclusion = top
       ? `<p class="conclusion">${escapeHtml(`${top.player} (${top.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(top.agent)}) most often held ${top.zone} in ${formatKn(top.k, top.n)} defence rounds with a position sample 15 s after barriers drop.`)}</p>`
       : "";
-    const habitRows = habits.map((habit) => {
+    const habitRows = [...habits, ...otherHabits].map((habit) => {
       const key = keyForHabit(habit);
-      const selected = state?.item === key ? " selected" : "";
+      const otherMap = habit.map && habit.map.toLowerCase() !== data.map.toLowerCase() ? habit.map : "";
+      const selected = !otherMap && state?.item === key ? " selected" : "";
       const status = habit.label === "Strong" ? "strong" : habit.label === "Lean" ? "lean" : "changing";
       const agent = habit.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(habit.agent);
       return `<article class="habit-row${selected}">
-        <button class="line-button habit-select" data-action="select-item" data-item="${escapeHtml(key)}"><strong>${escapeHtml(habit.player)}</strong> <span>(${escapeHtml(agent)}) · ${escapeHtml(habit.zone)}</span></button>
+        <button class="line-button habit-select" data-action="${otherMap ? "select-habit-map" : "select-item"}" data-item="${escapeHtml(key)}" ${otherMap ? `data-map="${escapeHtml(otherMap)}"` : ""}><strong>${escapeHtml(habit.player)}</strong> <span>(${escapeHtml(agent)}) · ${escapeHtml(habit.zone)}${otherMap ? ` · ${escapeHtml(featureLabel(otherMap))}` : ""}</span></button>
         <span>${formatKn(habit.k, habit.n)}</span><span class="status-chip ${status}">${escapeHtml(habit.label)}</span>
         <span>${formatPp(habit.vs_league_pp)}</span><span>${formatHeldMatch(habit.held_k, habit.held_n)}</span>
       </article>`;
     }).join("");
     const cards: PlayerCard[] = data.players.slice(0, 5);
-    return `${viewSwitch}${conclusion}
+    return `${viewSwitch}<button class="outline-button" data-action="toggle-opponent-habit-maps" aria-pressed="${allOpponentHabitMaps}">All maps</button>${loadingOpponentHabits ? "<p>Loading other maps…</p>" : ""}${conclusion}
       ${habitRows ? `<div class="habit-list">${habitRows}</div>` : ""}
       <h3 class="player-cards-title">Player cards</h3><p>Counts are defence rounds with the player's position sampled at the indicated time after barriers drop.</p>
       <div class="player-cards">${cards.map((card) => {
@@ -336,24 +347,40 @@ if (mount) {
     </section>`;
   };
 
-  const rosterSection = (roster: PlayerRoster, map: string): string => `<div class="roster-cards">${roster.roster.map((player, index) => {
+  const rosterSection = (roster: PlayerRoster, map: string): string => {
+    const rosterLines = roster.roster.map((player) => playerLines(player, map, opponentMaps));
+    const operatorGroups = new Map<string, { line: Extract<ReturnType<typeof playerLines>[number], { kind: "operator" }>; players: string[] }>();
+    rosterLines.forEach((lines, index) => {
+      const line = lines.find((entry) => entry.kind === "operator");
+      if (!line || line.kind !== "operator") return;
+      const key = JSON.stringify(line);
+      const group = operatorGroups.get(key) ?? { line, players: [] };
+      group.players.push(roster.roster[index].player);
+      operatorGroups.set(key, group);
+    });
+    const shared = [...operatorGroups.entries()].filter(([, group]) => group.players.length > 1);
+    const sharedKeys = new Set(shared.map(([key]) => key));
+    const operatorText = (line: Extract<ReturnType<typeof playerLines>[number], { kind: "operator" }>): string =>
+      `Operator at ${line.spot} · ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop${line.map !== map ? ` · ${featureLabel(line.map)}` : ""}`;
+    return `${shared.map(([, group]) => `<p class="shared-operator"><strong>Their Operator</strong> · ${escapeHtml(operatorText(group.line))} · ${escapeHtml(group.players.join(", "))}</p>`).join("")}<div class="roster-cards">${roster.roster.map((player, index) => {
     const chosenMap = playerMap(player, map);
     const lane = chosenMap ? player.lanes[chosenMap] : null;
-    const lines = playerLines(player, map, opponentMaps);
+    const lines = rosterLines[index];
     return `<article class="roster-card" data-player-card="${index}">
       <div class="roster-card-head"><h3>${escapeHtml(player.player)}</h3><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button></div>
       <p class="roster-meta">${escapeHtml([roster.team, player.agents.map((agent) => agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent)).join(", "), chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : ""].filter(Boolean).join(" · "))}</p>
       ${lane ? `<p><strong>Lane</strong> · Attack at ${escapeHtml(lane.site)} 30 s after barriers drop in ${formatPercent(lane.share)} of ${lane.n} attack rounds with a position sample</p>` : ""}
       ${lines.map((line) => {
         if (line.kind === "utility") return `<p><strong>Their utility</strong> · ${escapeHtml(line.item.agent!.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(line.item.agent!))} ${escapeHtml(line.item.ability!.toLowerCase() === "zero-point" ? "ZERO/POINT" : featureLabel(line.item.ability!))} cast from ${escapeHtml(line.item.spot!)} · ${line.item.k} of ${line.item.n} defence rounds where the player used it before or within 20 s after barriers drop${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}${line.item.plan ? ` · ${escapeHtml(line.item.plan)}` : ""}</p>`;
-        if (line.kind === "operator") return `<p><strong>Their Operator</strong> · Operator at ${escapeHtml(line.spot)} · ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
+        if (line.kind === "operator") return sharedKeys.has(JSON.stringify(line)) ? `<p><strong>Their Operator</strong> · See shared line above</p>` : `<p><strong>Their Operator</strong> · ${escapeHtml(operatorText(line))}</p>`;
         const habit = line.habit;
         return `<p><strong>Your habit</strong> · ${escapeHtml(formatHabitLine(habit, map))}</p>`;
       }).join("")}
       <button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>
-      ${openPlayerHabits.has(player.player) ? `<div class="player-habits">${player.habits.map((habit, habitIndex) => habit.n >= 8 ? playerHabit(player, habit, habitIndex) : "").join("") || "<p>No measured habits yet.</p>"}</div>` : ""}
+      ${openPlayerHabits.has(player.player) ? `<div class="player-habits"><button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>${player.habits.map((habit, habitIndex) => habit.n >= 8 && (allMapPlayerHabits.has(player.player) || habit.map.toLowerCase() === map.toLowerCase()) ? playerHabit(player, habit, habitIndex) : "").join("") || "<p>No measured habits on this map.</p>"}</div>` : ""}
     </article>`;
-  }).join("")}</div>`;
+    }).join("")}</div>`;
+  };
 
   const selectedPlayer = (element: Element): RosterPlayer | undefined => {
     const card = element.closest<HTMLElement>("[data-player-card]");
@@ -410,6 +437,20 @@ if (mount) {
     const today = selectExportedUseToday(teamData.today, teamData.team, state.map, coachProfile, [...teamData.utility, ...teamData.weak_spots, ...teamData.attack_plan]);
     const todayContext = `${teamData.team}|${state.map}`;
     const todayOrder = JSON.stringify(today.map(keyForItem));
+    if (todayContext !== lastTodayContext) {
+      movedOutItems = [];
+      beforeProfileItems = teamData.today;
+      beforeProfile = null;
+      allMapPlayerHabits.clear();
+      allOpponentHabitMaps = false;
+      otherOpponentHabits = [];
+      loadingOpponentHabits = false;
+    } else if (JSON.stringify([coachProfile.prep_first, coachProfile.events, coachProfile.pins]) !== JSON.stringify([lastTodayProfile.prep_first, lastTodayProfile.events, lastTodayProfile.pins])) {
+      const currentKeys = new Set(today.map(keyForItem));
+      movedOutItems = lastTodayItems.filter((item) => !currentKeys.has(keyForItem(item)));
+      beforeProfileItems = lastTodayItems;
+      beforeProfile = lastTodayProfile;
+    }
     if (todayContext === lastTodayContext && coachProfile !== lastTodayProfile && todayOrder !== lastTodayOrder) {
       state.item = today[0] ? keyForItem(today[0]) : "";
       operatorLayerActive = false;
@@ -420,6 +461,7 @@ if (mount) {
     lastTodayContext = todayContext;
     lastTodayOrder = todayOrder;
     lastTodayProfile = coachProfile;
+    lastTodayItems = today;
     const originalToday = teamData.today;
     const todayPanelItem = today.find((item) => keyForItem(item) === state?.item);
     const tabs: [TabId, string][] = [
@@ -533,18 +575,20 @@ if (mount) {
         const plan = isSelfScout ? item.self_plan ?? item.plan : item.plan;
         const coverage = formatMatchCoverage(item.matches_seen);
         const note = coachProfile.notes[coachKeyFor(item)];
+        const evidence = (item.watch ?? []).slice(0, 2).map((round) => `${round.opponent ? `vs ${round.opponent}` : "Opponent unavailable"} · ${round.event || "Event unavailable"} · Map ${round.map_number} · Round ${round.round_number}`);
         return `<article class="brief-card">
           <h3>${escapeHtml(headline)}</h3>
           <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</p>
           <p>${escapeHtml(isSelfScout ? item.self_headline ?? item.detail ?? item.line : item.detail ?? item.line)}</p>
           ${plan ? `<p>${escapeHtml(plan)}</p>` : ""}
+          <p class="brief-evidence">Evidence: ${escapeHtml(evidence.length ? evidence.join("; ") : "No round references available")}</p>
           ${note ? `<p class="brief-coach-note">Note · ${escapeHtml(note)}</p>` : ""}
         </article>`;
       }).join("");
       mount.innerHTML = `<main class="brief-page">
         <header class="brief-header"><div><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1><p class="selection-period">${escapeHtml(matchPeriod)}</p></div><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}</section>
-          <section class="brief-map"><h2>Top item map layer</h2><canvas id="brief-map" data-render="${briefRenderMode}" aria-label="Map layer for the strongest item" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p></section>
+          <section class="brief-map"><h2>Top item map layer</h2><canvas id="brief-map" data-render="${briefRenderMode}" aria-label="Map layer for the strongest item" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">◎ marked spot · heat: relative density · letters: sites</p></section>
         </div>
         <footer class="brief-notice">Official GRID esports data is provided for this hackathon and shown only as aggregates. Raw data is not included. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</footer>
       </main>`;
@@ -563,7 +607,22 @@ if (mount) {
     const todayTitle = teamData.self_scout ? "What opponents can read about you" : "Use today";
     const onMapToday = today.filter((item) => item.scope !== "other_map");
     const otherMapToday = today.filter((item) => item.scope === "other_map");
-    const todayContent = `${onMapToday.length ? `<div class="today-grid on-map-grid">${onMapToday.map((item) => todayCard(item, "today", originalToday.indexOf(item) !== today.indexOf(item))).join("")}</div>` : ""}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2><div class="today-grid other-map-grid">${otherMapToday.map((item) => todayCard(item, "today", originalToday.indexOf(item) !== today.indexOf(item))).join("")}</div>` : ""}`;
+    const profileActive = Boolean(coachProfile.prep_first || coachProfile.events.length || coachProfile.pins.length);
+    const comparison = [...new Map([...beforeProfileItems, ...today, ...movedOutItems].map((item) => [keyForItem(item), item])).values()];
+    const neutralProfile = { ...coachProfile, prep_first: null, events: [], pins: [] };
+    const scoreOrder = rankCards(comparison, teamData.team, state.map, beforeProfile ?? neutralProfile).map(keyForItem);
+    const weightedOrder = rankCards(comparison, teamData.team, state.map, coachProfile).map(keyForItem);
+    const reasonForToday = (item: RecommendationItem): Parameters<typeof positionReason>[5] => {
+      if (!profileActive) return undefined;
+      const key = keyForItem(item);
+      const before = beforeProfileItems.findIndex((entry) => keyForItem(entry) === key);
+      const after = today.findIndex((entry) => keyForItem(entry) === key);
+      const position = before < 0 ? "new" : after < before ? "up" : after > before ? "down" : after === 0 ? "top" : "steady";
+      return { position, profileMoved: scoreOrder.indexOf(key) !== weightedOrder.indexOf(key) };
+    };
+    const renderTodayCard = (item: RecommendationItem): string => todayCard(item, "today", originalToday.indexOf(item) !== today.indexOf(item), reasonForToday(item));
+    const todayContent = `${onMapToday.length ? `<div class="today-grid on-map-grid">${onMapToday.map(renderTodayCard).join("")}</div>` : ""}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2><div class="today-grid other-map-grid">${otherMapToday.map(renderTodayCard).join("")}</div>` : ""}`;
+    const movedOut = movedOutItems.map((item) => `<p class="moved-out">Moved out of Use today: ${escapeHtml(formatRecommendationHeadline(item))} · ${escapeHtml(profileActive ? positionReason(item, teamData!.team, state!.map, coachProfile, true, { position: "out", profileMoved: scoreOrder.indexOf(keyForItem(item)) !== weightedOrder.indexOf(keyForItem(item)) }) : "the original selection was restored")}</p>`).join("");
 
     mount.innerHTML = `<header class="topbar">
       <div class="brand"><span class="brand-mark">C9</span><strong>Opponent scouting</strong></div>
@@ -584,6 +643,7 @@ if (mount) {
         ${firstVisitQuestion()}
         <h1 id="today-title">${todayTitle}</h1>
         ${todayContent}
+        ${movedOut}
         ${todayPanelItem ? watchPanel(todayPanelItem, "today") : ""}
       </section>` : ""}
       <section class="workspace" aria-label="Opponent analysis">
@@ -778,6 +838,34 @@ if (mount) {
       if (openPlayerHabits.has(player.player)) openPlayerHabits.delete(player.player);
       else openPlayerHabits.add(player.player);
       render();
+    } else if (action === "toggle-all-maps") {
+      const player = selectedPlayer(button);
+      if (!player) return;
+      if (allMapPlayerHabits.has(player.player)) allMapPlayerHabits.delete(player.player);
+      else allMapPlayerHabits.add(player.player);
+      render();
+    } else if (action === "toggle-opponent-habit-maps") {
+      allOpponentHabitMaps = !allOpponentHabitMaps;
+      if (allOpponentHabitMaps && teamData) {
+        const team = state.team;
+        const map = state.map;
+        const maps = (visibleTeam()?.maps ?? []).filter((entry) => entry.map !== map);
+        loadingOpponentHabits = true;
+        void Promise.all(maps.map((entry) => loadTeamMap(dataRoot, team, entry.map).catch(() => null))).then((results) => {
+          if (!state || state.team !== team || state.map !== map) return;
+          otherOpponentHabits = results.flatMap((result) => result ? (result.habits ?? []).map((habit) => ({ ...habit, map: result.map })) : []);
+          loadingOpponentHabits = false;
+          render();
+        });
+      }
+      render();
+    } else if (action === "select-habit-map") {
+      const map = button.dataset.map;
+      if (!map || !visibleTeam()?.maps.some((entry) => entry.map === map)) return;
+      state.map = map;
+      state.item = button.dataset.item ?? "";
+      updateUrl();
+      void loadView();
     } else if (action === "set-goal" || action === "remove-goal") {
       const selection = selectedPlayerHabit(button);
       if (!selection) return;

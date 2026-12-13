@@ -477,7 +477,10 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
       feature: "a40", title: "Synthetic brief top", headline: "Synthetic brief headline", line: "Fake aggregate",
       stat: "6/8 · league 4/8", plan: "Check A Main for Trapwire before you commit there.", use_today: true, matches_seen: 4,
       passes: true, validated: true, k: 6, n: 8, rate: 0.75, league_k: 4, league_n: 8,
-      league_rate: 1 / 3, score: 4, watch: [], scope: "on_map",
+      league_rate: 1 / 3, score: 4, watch: [
+        { opponent: "Fake Opponent", event: "Fake Event", date: "2026-01-01", map_number: 2, round_number: 14 },
+        { opponent: "Fake Other", event: "Fake Stage", date: "2026-01-02", map_number: 1, round_number: 5 },
+      ], scope: "on_map",
       layer: { name: "Synthetic brief layer", grid: 10, cells: [[1, 2, 1]], spot: null, site: null },
     };
     const otherMap = { ...top, title: "Synthetic brief other map", headline: "Synthetic brief other map", scope: "other_map", map: "Sunset", layer: null, plan: "Synthetic other-map plan" };
@@ -497,6 +500,9 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
   await expect(brief.locator(".brief-card")).toHaveCount(2);
   await expect(brief.locator(".brief-card").first().locator(".brief-stat")).toContainText("seen in 4 matches");
   await expect(brief.locator(".brief-card").first()).toContainText("Check A Main for Trapwire before you commit there.");
+  await expect(brief.locator(".brief-card").first().locator(".brief-evidence")).toContainText("vs Fake Opponent · Fake Event · Map 2 · Round 14");
+  await expect(brief.locator(".brief-card").first().locator(".brief-evidence")).toContainText("vs Fake Other · Fake Stage · Map 1 · Round 5");
+  await expect(brief.locator(".brief-map")).toContainText("◎ marked spot");
   await expect(brief.locator(".brief-card").nth(1).locator("h3")).toHaveText("Sunset · Synthetic brief other map");
   await expect(brief.locator(".brief-map .legend-title")).toHaveText("Synthetic brief layer");
   await expect(brief.locator(".brief-notice")).toContainText("Official GRID esports data");

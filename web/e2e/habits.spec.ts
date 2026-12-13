@@ -16,6 +16,7 @@ test("player habit history and goals persist, reset, and round-trip", async ({ p
   await page.route("**/data-fake/players/habit-test.json", (route) => route.fulfill({ json: {
     group: "vct", team: "Cloud9", roster: [{ player: "Fake One", agents: ["Sova"], lanes: {}, habits: [
       fakeHabit, { ...fakeHabit, key: "small-fake", n: 7, label: "Too few rounds" },
+      { ...fakeHabit, key: "other-map", map: "other", zone: "B Main" },
     ] }],
   } }));
 
@@ -23,6 +24,11 @@ test("player habit history and goals persist, reset, and round-trip", async ({ p
   const player = page.locator(".roster-card").first();
   await player.getByRole("button", { name: "Habits", exact: true }).click();
   const habit = player.locator(".player-habit").first();
+  await expect(player.locator(".player-habit")).toHaveCount(1);
+  await expect(player.locator(".player-habits")).not.toContainText("B Main");
+  await player.getByRole("button", { name: "All maps" }).click();
+  await expect(player.locator(".player-habit")).toHaveCount(2);
+  await player.getByRole("button", { name: "All maps" }).click();
   await expect(player).not.toContainText("Too few rounds");
   await expect(habit.locator(".habit-event-name")).toHaveText(["Fake Stage 1", "Fake Stage 2"]);
   await expect(habit.locator(".habit-total")).toHaveText("45/60 · 75%");
@@ -69,4 +75,29 @@ test("player habit history and goals persist, reset, and round-trip", async ({ p
   await habit.getByRole("button", { name: "Remove goal" }).click();
   await expect(habit.getByRole("button", { name: "Change this habit" })).toBeVisible();
   await expect(habit.getByLabel("Goal start")).toHaveValue(today);
+});
+
+test("opponent habits default to the selected map and reveal other maps on request", async ({ page }) => {
+  await page.route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.groups.vct.find((team: { slug: string }) => team.slug === "fake-bravo").maps.push({ map: "other" });
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/data-fake/teams/fake-bravo/other.json", async (route) => {
+    const response = await page.request.get("/data-fake/teams/fake-bravo/fakemapa.json");
+    const data = await response.json();
+    data.map = "other";
+    data.habits = [{ player: "Other Map Player", agent: "Sova", zone: "B Main", map: "other", k: 7, n: 10, share: 0.7, label: "Strong", held_k: 5, held_n: 8, vs_league_pp: 10 }];
+    await route.fulfill({ json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=habits");
+  const panel = page.locator(".tab-content");
+  await expect(panel.getByRole("button", { name: "All maps" })).toHaveAttribute("aria-pressed", "false");
+  await expect(panel).not.toContainText("Other Map Player");
+  await panel.getByRole("button", { name: "All maps" }).click();
+  await expect(panel).toContainText("Other Map Player");
+  await expect(panel).toContainText("Other");
+  await panel.getByRole("button", { name: "All maps" }).click();
+  await expect(panel).not.toContainText("Other Map Player");
 });

@@ -8,6 +8,7 @@ const classes: Record<string, AbilityClass> = {
   "stealth-drone": "recon",
   spycam: "recon",
   alarmbot: "trap",
+  turret: "trap",
   trapwire: "trap",
   nanoswarm: "trap",
   razorvine: "trap",

@@ -9,6 +9,7 @@ describe("public ability classes", () => {
     for (const ability of ["alarmbot", "trapwire", "nanoswarm", "razorvine", "gravnet"]) {
       expect(abilityClass(ability)).toBe("trap");
     }
+    expect(abilityClass("turret")).toBe("trap");
     expect(abilityClass("zero-point")).toBe("suppress");
     expect(abilityClass("arc-rose")).toBe("suppress");
   });

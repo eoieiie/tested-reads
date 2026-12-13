@@ -163,6 +163,55 @@ test("the demo team-map navigation brings in a fake read and draws the first car
   await expect(page.locator(".today-section .today-card").first().getByText("On map", { exact: true })).toBeVisible();
 });
 
+test("Trap-first explains incoming and displaced reads in the FlyQuest Red Pearl demo", async ({ page }) => {
+  await page.route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const team = data.groups.vct.find((entry: { slug: string }) => entry.slug === "fake-bravo");
+    team.slug = "flyquest-red";
+    team.team = "FlyQuest Red";
+    team.maps = [{ map: "pearl" }];
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/data-fake/maps/pearl.json", async (route) => {
+    const response = await page.request.get("/data-fake/maps/fakemapa.json");
+    await route.fulfill({ response });
+  });
+  await page.route("**/data-fake/teams/flyquest-red/pearl.json", async (route) => {
+    const response = await page.request.get("/data-fake/teams/fake-bravo/fakemapa.json");
+    const data = await response.json();
+    const first = fakeCard("Fake first trap", "utility", "c", 1.2, { ability: "nanoswarm" });
+    const second = fakeCard("Fake second trap", "utility", "c", 1.1, { ability: "alarmbot" });
+    const info = fakeCard("Fake info read", "utility", "c", 1, { ability: "haunt" });
+    const turret = fakeCard("B Hall · Turret", "utility", "c", 0.9, { ability: "turret" });
+    data.team = "FlyQuest Red";
+    data.map = "pearl";
+    data.today = [first, second, info];
+    data.utility = [first, second, info, turret];
+    data.weak_spots = [];
+    data.attack_plan = [];
+    await route.fulfill({ json: data });
+  });
+  await page.goto("/?data=fake&team=flyquest-red&map=pearl");
+  await expect(page.locator(".today-section .today-card")).toHaveCount(3);
+  const before = await visibleTitles(page);
+  await page.getByRole("button", { name: "Coach", exact: true }).click();
+  await page.getByRole("button", { name: "Trap-first", exact: true }).click();
+  const incoming = page.locator(".today-section .today-card").filter({ hasText: "B Hall · Turret" });
+  await expect(incoming).toHaveCount(1);
+  await expect(incoming.locator(".coach-reason")).toContainText("New in Use today");
+  for (const card of await page.locator(".today-section .today-card").all()) await expect(card.locator(".coach-reason")).not.toBeEmpty();
+  const after = await visibleTitles(page);
+  const displaced = before.filter((title) => !after.includes(title));
+  expect(displaced.length).toBeGreaterThan(0);
+  for (const title of displaced) await expect(page.locator(".moved-out")).toContainText(title);
+  await expect(page.locator(".moved-out")).toContainText("profile weights");
+  await page.getByRole("button", { name: "Info-first", exact: true }).click();
+  await expect(incoming).toHaveCount(0);
+  await page.getByRole("button", { name: "Trap-first", exact: true }).click();
+  await expect(incoming.locator(".coach-reason")).toContainText("New in Use today · your profile weights");
+});
+
 test("first-visit prep choice changes the default analysis tab", async ({ page }) => {
   await installFakeCoachCards(page);
   await page.goto("/?data=fake&team=fake-bravo");

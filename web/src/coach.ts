@@ -303,7 +303,50 @@ export function positionReason(
   map: string,
   profile: CoachProfile,
   positionChanged: boolean,
+  context?: { position: "new" | "up" | "down" | "top" | "steady" | "out"; profileMoved: boolean },
 ): string {
+  if (context) {
+    const prefix = { new: "New in Use today", up: "Up", down: "Down", top: "Top", steady: "In Use today", out: "" }[context.position];
+    const label = prefix ? `${prefix} · ` : "";
+    const key = cardKey(team, map, item);
+    if (context.profileMoved && profile.pins.includes(key)) return `${label}you pinned this read`;
+    const rating = latestRating(profile, key);
+    if (context.profileMoved && rating) {
+      const description = { useful: "you rated this read useful", not_useful: "you rated this read not useful", known: "you marked this read as known" }[rating];
+      return `${label}${description}`;
+    }
+    if (context.profileMoved) {
+      const facets = cardFacets(item, map);
+      const influence = (Object.keys(facetStrength) as (keyof CoachFacets)[])
+        .map((facet) => {
+          const value = facets[facet];
+          return typeof value === "string" ? { facet, value, change: Math.log(factorForFacet(profile, facet, value)) } : null;
+        })
+        .filter((entry): entry is NonNullable<typeof entry> => entry !== null && entry.change !== 0)
+        .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))[0];
+      if (influence) {
+        if ((context.position === "out" || context.position === "down") && influence.change > 0) return `${label}your profile weights other reads higher`;
+        if ((context.position === "new" || context.position === "up") && influence.change < 0) return `${label}your profile weights other reads lower`;
+        const direction = influence.change > 0 ? "up" : "down";
+        const names: Record<keyof CoachFacets, string> = {
+          kind: `${influence.value.replace(/_/g, " ")} reads`,
+          ability_class: influence.value === "recon" ? "info reads" : influence.value === "trap" ? "traps" : `${influence.value} reads`,
+          window: `${influence.value.replace("-", "–")} reads`,
+          side: `${influence.value === "their_defence" ? "defence" : "attack"} reads`,
+          scope: `${influence.value === "other_map" ? "other-map" : "on-map"} reads`,
+          map: `${influence.value} reads`,
+        };
+        const matching = profile.events.filter((event) => !event.key.startsWith("preset:") && event.facets[influence.facet] === influence.value && event.verdict === (influence.change > 0 ? "useful" : "not_useful"));
+        if (matching.length && !profile.prep_first && !profile.events.some((event) => event.key.startsWith("preset:"))) {
+          return `${label}you rated ${matching.length} ${names[influence.facet]} ${influence.change > 0 ? "useful" : "not useful"}`;
+        }
+        const placed = context.position === "new" ? " placed" : "";
+        return `${label}your profile weights${placed} ${names[influence.facet]} ${direction}`;
+      }
+      return `${label}your profile weights other reads higher`;
+    }
+    return `${label}strong score from this read's rate against the league`;
+  }
   if (!positionChanged) return "";
   const key = cardKey(team, map, item);
   if (profile.pins.includes(key)) return "Pinned";

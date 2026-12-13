@@ -64,6 +64,8 @@ test("player cards use the group roster, fall back by map and print one card", a
   await expect(cards.nth(1)).toContainText("Your habit · Holds B Main on defence · 8/20 defence rounds with a position sample · Other");
   await expect(cards.nth(1)).not.toContainText("league");
   await cards.nth(1).getByRole("button", { name: "Habits", exact: true }).click();
+  await expect(cards.nth(1).locator(".player-habit")).toHaveCount(0);
+  await cards.nth(1).getByRole("button", { name: "All maps" }).click();
   await expect(cards.nth(1).locator(".player-habit h4")).toHaveText("Jett · Holds B Main on defence · 8/20 defence rounds with a position sample · Other");
   await page.setViewportSize({ width: 1280, height: 720 });
   const widths = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth, body: document.body.scrollWidth }));
@@ -76,6 +78,38 @@ test("player cards use the group roster, fall back by map and print one card", a
   await expect(page.locator("body")).toHaveAttribute("data-print-habit", "Jett · Holds B Main on defence · 8/20 defence rounds with a position sample · Other");
   await page.emulateMedia({ media: "screen" });
   await expect(cards).toHaveCount(2);
+});
+
+test("shared Operator lines appear once while each player's lane has utility", async ({ page }) => {
+  await page.route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.players = { vct: "players/shared-test.json" };
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/data-fake/players/shared-test.json", (route) => route.fulfill({ json: {
+    group: "vct", team: "Cloud9", roster: ["Fake One", "Fake Two"].map((player) => ({
+      player, agents: [], lanes: { fakemapa: { site: "A", share: 0.6, n: 10 } }, habits: [],
+    })),
+  } }));
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.utility = [{ feature: "c", kind: "utility", title: "Fake utility", spot: "A Main", agent: "sova", ability: "recon-bolt", side: "their_defence", score: 2, k: 6, n: 10 }];
+    data.today = [];
+    data.operator.position_windows.t10 = { n: 10, spots: { "A Main": 5 } };
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo&tab=players");
+  const cards = page.locator(".roster-card");
+  await expect(page.locator(".shared-operator")).toContainText("Operator at A Main");
+  await expect(cards).toHaveCount(2);
+  for (const card of await cards.all()) {
+    await expect(card).toContainText("See shared line above");
+    await expect(card).not.toContainText("Operator at A Main");
+    await expect(card).toContainText("Their utility");
+    await expect(card).toContainText("A Main");
+  }
 });
 
 test("the default team and map show readable measured player lines", async ({ page }) => {

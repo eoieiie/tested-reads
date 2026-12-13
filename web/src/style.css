@@ -380,6 +380,15 @@ main {
   color: #273238;
 }
 
+.moved-out,
+.shared-operator,
+.brief-evidence,
+.brief-legend {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .coach-note-input {
   width: 100%;
   min-height: 54px;
