@@ -11,6 +11,7 @@ import {
   formatRecommendationHeadline,
   formatRecommendationStat,
   formatTime,
+  formatWatchRound,
   hasTodayItems,
   isBelowRoundThreshold,
 } from "./format";
@@ -158,6 +159,17 @@ describe("display formatting", () => {
     expect(formatTime(0)).toBe("0:00");
     expect(formatTime(65)).toBe("1:05");
     expect(formatTime(-3)).toBe("0:00");
+  });
+
+  it("formats watch references with actual UTC clocks and window wording", () => {
+    const round = { opponent: "Fake Bravo", event: "Fake Event", date: "2026-01-01", map: "Lotus", map_number: 2, round_number: 14, t: 20, round_start_utc: "21:14" };
+    expect(formatWatchRound(round, "c")).toEqual({
+      main: "Lotus · Map 2 · Round 14 · 0:20 (by 20 s after barriers drop)",
+      meta: "vs Fake Bravo · Fake Event · 2026-01-01 · round start 21:14 UTC",
+    });
+    expect(formatWatchRound({ ...round, round_start_utc: undefined }, "a40").main).toContain("20 s after barriers drop");
+    expect(formatWatchRound({ ...round, round_start_utc: undefined }, "a40").meta).not.toContain("round start");
+    expect(formatWatchRound({ ...round, date: "2026-01-01T22:00:00Z" }, "c").meta).toContain("2026-01-01 · round start");
   });
 
   it("labels recommendation features and readable unknown IDs", () => {

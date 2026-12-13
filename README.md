@@ -2,6 +2,10 @@
 
 VALORANT opponent scouting for Cloud9 and Game Changers coaches
 
+## A preparation case
+
+On Ascent, NRG's skuba (Vyse) cast Razorvine from Mid Market in 10 of 20 defence rounds in which he used it by 20 s after barriers drop; the comparable league rate was 12%. Evidence includes Map 3 Rounds 7 and 4 against G2 Esports and Map 1 Round 12 against Leviatán Esports, both at VCT Americas - Stage 2 2025. A coach can prepare players to check for Razorvine set from Mid Market by 20 s after barriers drop.
+
 ## What it does
 
 - Use today cards show the signal, its k/n sample count, and the league rate.

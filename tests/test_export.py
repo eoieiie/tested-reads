@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from pipeline.extract import extract_series
+
 from pipeline.export import (
     ExportError,
     _choose_default_map,
@@ -28,6 +30,7 @@ from pipeline.export import (
     _spot_marker,
     _today_scopes,
     _utility_headline,
+    _watch_context,
     assign_slugs,
     export_data,
     map_document,
@@ -35,8 +38,20 @@ from pipeline.export import (
     validate_files,
 )
 from pipeline.recommend import stands_out
+from tools.make_fake_series import make_fake_series
 
 _ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_watch_context_uses_only_safe_opponent_names(tmp_path: Path) -> None:
+    """Resolve opposing IDs through the public name mapping, never as a fallback."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=1, rounds_per_game=1)
+    row = extract_series(source)[0]
+    result = _watch_context(row, "fake-t1", {"fake-t1": "Fake Alpha", "fake-t2": "Fake Bravo"})
+    assert result["watch_opponent"] == "Fake Bravo"
+    assert _watch_context(row, "fake-t1", {"fake-t2": "fake-t2"})["watch_opponent"] == "Unknown opponent"
+    assert _watch_context(row, "fake-t1", {})["watch_opponent"] == "Unknown opponent"
 
 
 @pytest.mark.parametrize(

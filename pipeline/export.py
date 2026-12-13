@@ -19,6 +19,7 @@ from pipeline.history import DEFAULT_HISTORY, history_for_group, team_map_histor
 from pipeline.metrics import _position_at, player_cards
 from pipeline.recommend import (
     _is_passing_item,
+    _watch_context,
     attack_plan,
     candidate_signal_items,
     habit_item,
@@ -1051,6 +1052,7 @@ def export_data(
                 recommendation_rounds = [
                     row for row in group_rounds if str(row.get("map", "")).lower() == map_name
                 ]
+            recommendation_rounds = [_watch_context(row, team, display_names[group]) for row in recommendation_rounds]
             recommendation_round_cache[(team, map_name)] = recommendation_rounds
             callout_data = callouts.get(map_name)
             if callout_data is None:
@@ -1096,6 +1098,7 @@ def export_data(
                 series_info=series_info,
                 history=history if group == "gc" else None,
                 reference_time=reference_time,
+                team_names=display_names[group],
             )
             attacks.extend(signal_items["attacks"])
             utility.extend(signal_items["utility"])

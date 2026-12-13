@@ -1,4 +1,4 @@
-import type { RecommendationItem } from "./data";
+import type { RecommendationItem, WatchRound } from "./data";
 
 const featureLabels: Record<string, string> = {
   a: "Attack plan",
@@ -64,6 +64,14 @@ export function formatTime(seconds: number): string {
   const minutes = Math.floor(safeSeconds / 60);
   const remainder = String(safeSeconds % 60).padStart(2, "0");
   return `${minutes}:${remainder}`;
+}
+
+export function formatWatchRound(round: WatchRound, feature: string): { main: string; meta: string } {
+  const moment = `${["c", "p_util"].includes(feature) ? "by " : ""}${round.t} s after barriers drop`;
+  return {
+    main: [round.map, `Map ${round.map_number}`, `Round ${round.round_number}`, `${formatTime(round.t)} (${moment})`].filter(Boolean).join(" · "),
+    meta: [round.opponent ? `vs ${round.opponent}` : "", round.event, round.date.replace(/^(\d{4}-\d{2}-\d{2})T.*/, "$1"), round.round_start_utc ? `round start ${round.round_start_utc} UTC` : ""].filter(Boolean).join(" · "),
+  };
 }
 
 export function featureLabel(feature: string): string {

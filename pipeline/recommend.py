@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from typing import Any
 
 from pipeline.candidates import (
@@ -115,6 +116,19 @@ def _recent_key(round_data: dict[str, Any]) -> tuple[float, str, int, int]:
     )
 
 
+def _watch_context(row: dict[str, Any], team: str, names: dict[str, str]) -> dict[str, Any]:
+    """Attach the safe public name of the other team to an internal round."""
+    players = row.get("players", {})
+    opponents = {
+        identity
+        for player in players.values() if isinstance(player, dict)
+        if (identity := team_identity(player)) is not None and identity != team
+    } if isinstance(players, dict) else set()
+    identifier = next(iter(opponents)) if len(opponents) == 1 else ""
+    name = names.get(identifier, "")
+    return {**row, "watch_opponent": name if name and name != identifier else "Unknown opponent"}
+
+
 def _watch_rows(
     rows: list[tuple[dict[str, Any], int, str]],
     series_info: dict[str, dict[str, Any]] | None = None,
@@ -124,16 +138,25 @@ def _watch_rows(
     result: list[dict[str, Any]] = []
     for round_data, time, note in ordered[:12]:
         metadata = (series_info or {}).get(str(round_data.get("series_id", "")), {})
-        result.append(
-            {
-                "event": str(metadata.get("event", round_data.get("event", ""))),
-                "date": str(metadata.get("date", round_data.get("date", ""))),
-                "map_number": int(round_data.get("game_index", 0) or 0) + 1,
-                "round_number": int(round_data.get("round_number", 0) or 0),
-                "t": time,
-                "note": note,
-            }
-        )
+        reference = {
+            "event": str(metadata.get("event", round_data.get("event", ""))),
+            "date": str(metadata.get("date", round_data.get("date", ""))),
+            "map_number": int(round_data.get("game_index", 0) or 0) + 1,
+            "round_number": int(round_data.get("round_number", 0) or 0),
+            "t": time,
+            "note": note,
+        }
+        if round_data.get("watch_opponent"):
+            reference["opponent"] = str(round_data["watch_opponent"])
+        if round_data.get("map"):
+            reference["map"] = display_map(str(round_data["map"]))
+        try:
+            started = datetime.fromisoformat(str(round_data.get("started_at", "")).replace("Z", "+00:00"))
+            if started.tzinfo is not None and started.utcoffset() is not None:
+                reference["round_start_utc"] = started.astimezone(timezone.utc).strftime("%H:%M")
+        except ValueError:
+            pass
+        result.append(reference)
     return result
 
 
@@ -813,6 +836,7 @@ def candidate_signal_items(
     series_info: dict[str, dict[str, Any]] | None = None,
     history: str | None = None,
     reference_time: Any = None,
+    team_names: dict[str, str] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Build map-level recommendation items for validated candidate signals."""
     result: dict[str, list[dict[str, Any]]] = {"attacks": [], "utility": []}
@@ -884,6 +908,8 @@ def candidate_signal_items(
                 series: (values[0], values[1]) for series, values in match_counts.items()
             }
             matches_seen, matches_total = _match_support(match_summary, league_rate)
+            if team_names is not None:
+                watch_matches = [(_watch_context(row, T, team_names), time, note) for row, time, note in watch_matches]
             watch = _watch_rows(watch_matches, series_info)
             label = str(selected)
             title = headline = ""

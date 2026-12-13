@@ -34,6 +34,7 @@ import {
   formatRecommendationHeadline,
   formatRecommendationStat,
   formatTime,
+  formatWatchRound,
 } from "./format";
 import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, type MapHighlight } from "./map";
 import { parseUrlState, serializeUrlState, type AppState, type TabId } from "./state";
@@ -234,9 +235,12 @@ if (mount) {
     </article>`;
   };
 
-  const recommendationList = (items: RecommendationItem[]): string => {
+  const recommendationList = (items: RecommendationItem[], today: RecommendationItem[]): string => {
     const ranked = teamData && state ? rankCards(items, teamData.team, state.map, coachProfile) : items;
-    return `${ranked.map((item, index) => todayCard(item, "list", items.indexOf(item) !== index)).join("")}${selectedRecommendation ? watchPanel(selectedRecommendation, "list") : ""}`;
+    const todayKeys = new Set(today.map(keyForItem));
+    return `${ranked.map((item, index) => state?.tab === "utility" && todayKeys.has(keyForItem(item))
+      ? `<button class="today-pointer${state.item === keyForItem(item) ? " selected" : ""}" data-action="select-item" data-item="${escapeHtml(keyForItem(item))}">${escapeHtml(formatRecommendationHeadline(item))} · In Use today above</button>`
+      : todayCard(item, "list", items.indexOf(item) !== index)).join("")}${selectedRecommendation ? watchPanel(selectedRecommendation, "list") : ""}`;
   };
 
   const prepOptions: [PrepFirst, string][] = [
@@ -373,10 +377,10 @@ if (mount) {
       <div class="watch-list">${rows.slice(0, 12).map((round) => {
         const note = (round.note ?? "").trim().replace(/[.!?]+$/, "");
         const showNote = note && !item.line.toLocaleLowerCase().includes(note.toLocaleLowerCase());
-        const eventDate = [round.event, round.date].filter(Boolean).join(" · ");
+        const reference = formatWatchRound(round, item.feature);
         return `<article class="watch-row">
-          <div class="watch-row-main"><span>Map&nbsp;${round.map_number}</span><span aria-hidden="true">&nbsp;·&nbsp;</span><span>Round&nbsp;${round.round_number}</span><span aria-hidden="true">&nbsp;·&nbsp;</span><span>${formatTime(round.t)} after barriers drop</span></div>
-          <p class="watch-row-meta">${escapeHtml(eventDate)}</p>
+          <div class="watch-row-main">${escapeHtml(reference.main)}</div>
+          <p class="watch-row-meta">${escapeHtml(reference.meta)}</p>
           ${showNote ? `<p class="watch-row-note">${escapeHtml(note)}</p>` : ""}
         </article>`;
       }).join("")}</div>
@@ -496,7 +500,18 @@ if (mount) {
       ?? activeMapHighlight?.layer?.spot?.name
       ?? (operatorLayerActive ? "Operator holder positions" : activeMapHighlight?.text ?? "All player positions");
     const legendUnit = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") ? "casts" : "rounds";
-    const mapLegend = `<div class="map-legend" aria-label="${legendUnit === "casts" ? "Casts" : "Rounds"} density legend"><span class="legend-title">${escapeHtml(legendTitle)}</span>${isCastSpot ? `<span class="legend-label">Cast spot: ${escapeHtml(activeMapHighlight!.layer!.spot!.name)}</span>` : ""}<span class="legend-label">${legendUnit}</span><div class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}</div></div>`;
+    const heatDescription: Record<string, string> = {
+      c: "Heat: selected player's early defence utility cast locations",
+      p_util: "Heat: selected player's early pistol defence utility cast locations",
+      a40: "Heat: opponent defence positions at 40 s in rounds with this light site",
+      habit: "Heat: selected opponent's defence positions at 15 s",
+      operator: "Heat: opponent Operator holder defence positions at 10–15 s or 30 s",
+      p_def: "Heat: opponent defence positions at this site at 20 s in pistol rounds",
+      p_att: "Heat: opponent pistol attack plant locations at this site",
+      s: "Heat: opponent attack plant locations at this site and buy",
+      q: "Heat: selected opponent's positions 10 s after planting at this site",
+    };
+    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span>${isCastSpot ? `<span class="legend-label">Cast spot: ${escapeHtml(activeMapHighlight!.layer!.spot!.name)}</span>` : ""}<span class="legend-label">${legendUnit}</span><span class="map-key">◎ Selected read's cast spot (when available)</span><span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="map-key">● A / B / C: site markers</span><div class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}</div></div>`;
     const ringLabel = activeMapHighlight?.layer?.spot?.name
       ?? (activeMapHighlight?.site ? `Site ${activeMapHighlight.site}` : activeMapHighlight?.zone ?? "");
     const mapLayerName = activeMapHighlight?.layer?.name ?? activeMapHighlight?.feature ?? "";
@@ -575,7 +590,7 @@ if (mount) {
         </div>
         <section class="detail-panel panel" aria-label="Recommendation details">
           ${availableTabs.length ? `<nav class="tabs" aria-label="Analysis tabs">${availableTabs.map(([id, label]) => `<button class="tab-button${id === state?.tab ? " active" : ""}" data-action="tab" data-tab="${id}" aria-current="${id === state?.tab ? "page" : "false"}"><span>${label}</span></button>`).join("")}</nav>` : ""}
-          <div class="tab-content">${activeTab ? `<h2 class="visually-hidden">${activeTab}</h2>` : ""}${state.tab === "players" && rosterData ? rosterSection(rosterData, state.map) : isHabits ? habitSection(teamData) : recommendationList(mainList)}</div>
+          <div class="tab-content">${activeTab ? `<h2 class="visually-hidden">${activeTab}</h2>` : ""}${state.tab === "players" && rosterData ? rosterSection(rosterData, state.map) : isHabits ? habitSection(teamData) : recommendationList(mainList, today)}</div>
         </section>
       </section>
     </main>

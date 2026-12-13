@@ -5,6 +5,36 @@ test.afterEach(async ({ page }) => {
   expect(pageText).not.toMatch(/\bof\s+\d+\s+matches\b/i);
 });
 
+for (const width of [1280, 390]) {
+  test(`NRG Lotus watch reference and map legend are readable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/?team=nrg&map=lotus");
+    await page.locator(".today-section .today-card").first().getByRole("button", { name: "Rounds to watch" }).click();
+    const row = page.locator(".today-section .watch-row").first();
+    await expect(row.locator(".watch-row-meta")).toContainText(/vs .+ · .+ · \d{4}-\d{2}-\d{2}/);
+    await expect(row.locator(".watch-row-main")).toContainText(/\w+ · Map \d+ · Round \d+/);
+    await expect(row).toContainText(/\d+ s after barriers drop/);
+    await expect(row).toContainText(/round start \d{2}:\d{2} UTC/);
+    await expect(page.getByLabel("Map legend")).toBeVisible();
+    await expect(page.getByLabel("Map legend")).toContainText("site markers");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test("utility pointers avoid duplicate cards and select their map layer", async ({ page }) => {
+  await page.goto("/?team=nrg&map=ascent&tab=utility");
+  await expect(page.locator(".today-section .today-card")).toHaveCount(3);
+  await expect(page.locator(".tab-content .today-pointer")).toHaveCount(3);
+  await expect(page.locator(".tab-content .today-card")).toHaveCount(1);
+  const pointer = page.locator(".today-pointer").nth(2);
+  await expect(pointer).toContainText("In Use today above");
+  await pointer.click();
+  await expect(pointer).toHaveClass(/selected/);
+  await expect(page.locator(".today-section .today-card").nth(2)).toHaveClass(/selected/);
+  await expect(page.locator("#map-canvas")).toHaveAttribute("data-layer", await page.locator(".today-section .today-card").nth(2).getAttribute("data-layer-name") ?? "");
+  await expect(page.getByLabel("Map legend")).toContainText("utility cast locations");
+});
+
 test("Use today rounds open inline and stay visible at 1280x720", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {

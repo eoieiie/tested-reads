@@ -54,7 +54,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   const cellSizeX = width / grid;
   const cellSizeY = height / grid;
   for (const [x, y] of data.cells) {
-    context.fillStyle = "rgba(211, 216, 218, 0.25)";
+    context.fillStyle = "rgba(105, 121, 127, 0.58)";
     context.fillRect(x * cellSizeX, y * cellSizeY, Math.max(1, cellSizeX), Math.max(1, cellSizeY));
   }
 
@@ -96,7 +96,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       }
       if (layerContext && layer.cells.length) {
         context.save();
-        context.globalAlpha = 0.72;
+        context.globalAlpha = 0.95;
         context.filter = `blur(${Math.min(layerCellX, layerCellY) * 1.2}px)`;
         context.drawImage(layerCanvas, 0, 0, width, height);
         context.restore();
@@ -107,6 +107,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       const spotY = layer.spot.v * height;
       context.beginPath();
       context.arc(spotX, spotY, 8, 0, Math.PI * 2);
+      context.fillStyle = "#ffffff";
+      context.fill();
       context.strokeStyle = "#7d251e";
       context.lineWidth = 3;
       context.stroke();

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
+from pipeline.extract import extract_series
 
 from pipeline.recommend import (
     _item,
@@ -25,6 +28,7 @@ from pipeline.recommend import (
     wilson,
 )
 from pipeline.names import ability_name, agent_name, map_name, possessive_name
+from tools.make_fake_series import make_fake_series
 
 
 _ZONES = {
@@ -239,6 +243,25 @@ def test_watch_rows_are_recent_id_free_round_references() -> None:
     assert "private-id" not in serialized
     assert "uuid" not in serialized.lower()
     assert "coordinates" not in serialized.lower()
+
+
+def test_watch_rows_include_public_match_context_and_only_real_start_clocks(tmp_path: Path) -> None:
+    """Show a safe match reference and an actual timezone-aware round start."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=1, rounds_per_game=2, maps=("lotus",))
+    old, new = extract_series(source)
+    old.update(watch_opponent="Fake Bravo", started_at="2026-01-01T22:14:30+01:00")
+    new.update(watch_opponent="Fake Bravo", started_at="not a timestamp")
+    rows = [
+        (old, 20, ""),
+        (new, 40, ""),
+    ]
+    watch = _watch_rows(rows, {"fake-series-01": {"event": "Fake Event", "date": "2026-01-01"}})
+    assert watch[0]["opponent"] == "Fake Bravo"
+    assert watch[0]["map"] == "Lotus"
+    assert "round_start_utc" not in watch[0]
+    assert watch[1]["round_start_utc"] == "21:14"
+    assert "fake-series-01" not in json.dumps(watch)
 
 
 def test_attack_plan_builds_validated_items_at_040_only() -> None:

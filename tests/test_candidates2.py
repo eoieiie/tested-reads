@@ -446,9 +446,15 @@ def test_candidate_signal_items_build_only_requested_features() -> None:
         usable_features=set(_FEATURES),
         history="na2026",
         reference_time="2026-07-01T00:00:00Z",
+        team_names={"Alpha": "Fake Alpha", "Bravo": "Fake Bravo"},
     )
     assert {item["feature"] for item in history_result["attacks"] + history_result["utility"]} == set(
         _FEATURES
+    )
+    assert all(
+        row["opponent"] == "Fake Bravo"
+        for item in history_result["attacks"] + history_result["utility"]
+        for row in item["watch"]
     )
     eco_items = candidate_signal_items(
         rows,
