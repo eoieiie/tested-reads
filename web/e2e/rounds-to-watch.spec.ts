@@ -120,7 +120,7 @@ test("map shows all player positions when Use today has no layered items", async
       league_k: 1, league_n: 3, league_rate: 1 / 3, score: 1, watch: [],
       layer: { name: "Synthetic tab layer", grid: 64, cells: [[1, 2, 1]], spot: null, site: null },
     };
-    data.today = [{ ...layeredItem, feature: "f", title: "Synthetic weak spot", headline: "Their defence weak spot", layer: null }];
+    data.today = [{ ...layeredItem, feature: "f", title: "Synthetic weak spot", headline: "Their defence weak spot", use_today: true, layer: null }];
     data.attack_plan = [layeredItem];
     await route.fulfill({ response, json: data });
   });

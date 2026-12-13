@@ -111,6 +111,108 @@ select:focus-visible {
   font-size: 12px;
 }
 
+.coach-open,
+.coach-choice,
+.coach-skip {
+  min-height: 27px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: #273238;
+  font-size: 11px;
+}
+
+.coach-open {
+  color: var(--accent);
+}
+
+.coach-open[aria-expanded="true"],
+.coach-choice.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.coach-question {
+  display: flex;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+}
+
+.coach-question h2,
+.coach-panel h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.coach-question p,
+.coach-panel p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.coach-choices,
+.coach-presets,
+.coach-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.coach-skip {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.coach-panel {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  width: min(360px, calc(100vw - 24px));
+  height: 100vh;
+  padding: 16px;
+  overflow: auto;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.coach-panel-head {
+  display: flex;
+  margin-bottom: 16px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.coach-panel-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.coach-panel > section {
+  margin-bottom: 18px;
+}
+
+.coach-panel .coach-choices,
+.coach-panel .coach-presets,
+.coach-panel .coach-panel-actions {
+  margin-top: 7px;
+}
+
+.coach-profile-status {
+  font-weight: 650;
+}
+
 .about-link,
 .brief-link,
 .text-button,
@@ -221,6 +323,58 @@ main {
   border-radius: 3px;
   background: var(--surface);
   cursor: pointer;
+}
+
+.coach-card-actions {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  align-items: center;
+}
+
+.coach-icon-button {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: #546267;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.coach-icon-button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.coach-reason,
+.coach-note,
+.brief-coach-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.coach-note {
+  color: #273238;
+}
+
+.coach-note-input {
+  width: 100%;
+  min-height: 54px;
+  padding: 5px 6px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 11px;
 }
 
 .today-card.descriptive,
@@ -781,6 +935,13 @@ footer {
   text-align: center;
 }
 
+.storage-note {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: center;
+}
+
 dialog {
   width: min(850px, calc(100vw - 28px));
   max-height: 88vh;
@@ -1118,6 +1279,11 @@ dialog p {
 }
 
 @media (max-width: 700px) {
+  .coach-question {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
   .topbar-actions {
     gap: 6px;
     align-items: flex-end;

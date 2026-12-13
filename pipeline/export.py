@@ -767,7 +767,25 @@ def _public_recommendation(item: dict[str, Any]) -> dict[str, Any] | None:
             return [sanitize(child) for child in value]
         return value
 
-    return sanitize(deepcopy(item))
+    public_item = sanitize(deepcopy(item))
+    window = _recommendation_window(item)
+    if window is not None:
+        public_item["window"] = window
+    return public_item
+
+
+def _recommendation_window(item: dict[str, Any]) -> str | None:
+    """Return the supported time window named in a recommendation headline or title."""
+    for text in (item.get("headline"), item.get("title")):
+        match = re.search(r"(?<![\d:])0:(\d{2})(?!\d)", str(text or ""))
+        if match is None:
+            continue
+        seconds = int(match.group(1))
+        if seconds <= 20:
+            return "0-20"
+        if seconds <= 40:
+            return "20-40"
+    return None
 
 
 def _without_match_totals(value: Any) -> Any:

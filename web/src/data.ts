@@ -117,6 +117,8 @@ export interface RecommendationItem {
   descriptive?: boolean;
   team_specific?: boolean;
   note?: string;
+  ability?: string;
+  window?: "0-20" | "20-40";
   self_headline?: string;
   self_plan?: string;
   site_attack_stats?: {

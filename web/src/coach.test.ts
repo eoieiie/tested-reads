@@ -1,0 +1,203 @@
+import { describe, expect, it } from "vitest";
+import type { RecommendationItem } from "./data";
+import {
+  COACH_STORAGE_KEY,
+  cardFacets,
+  cardKey,
+  coachWeight,
+  createCoachStore,
+  exportCoachProfile,
+  latestRating,
+  parseCoachProfile,
+  positionReason,
+  rankCards,
+  rateCard,
+  selectUseToday,
+  setNote,
+  setPrepFirst,
+  togglePin,
+  type CoachFacets,
+  type CoachProfile,
+  type CoachStorageLike,
+} from "./coach";
+import { COACH_PRESETS } from "./coachPresets";
+
+const facets: CoachFacets = {
+  kind: "utility",
+  ability_class: "recon",
+  side: "their_defence",
+  window: "0-20",
+  scope: "on_map",
+  map: "fakemapa",
+};
+
+const emptyProfile = (): CoachProfile => ({
+  version: 1,
+  prep_first: null,
+  events: [],
+  pins: [],
+  notes: {},
+  goals: [],
+});
+
+const item = (title: string, score: number, options: Partial<RecommendationItem> = {}): RecommendationItem => ({
+  feature: "c",
+  kind: "utility",
+  title,
+  line: title,
+  use_today: true,
+  k: 8,
+  n: 10,
+  rate: 0.8,
+  league_k: 2,
+  league_n: 10,
+  league_rate: 0.2,
+  score,
+  watch: [],
+  ...options,
+});
+
+class MemoryStorage implements CoachStorageLike {
+  values = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.values.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.values.set(key, value);
+  }
+
+  removeItem(key: string): void {
+    this.values.delete(key);
+  }
+}
+
+describe("coach profile", () => {
+  it("builds card keys and the selected-map facets", () => {
+    const card = item("Fake recon read", 1, { ability: "recon-bolt", window: "0-20", side: "their_defence" });
+    expect(cardKey("Fake Team", "fakemapa", card)).toBe("Fake Team|fakemapa|utility|Fake recon read");
+    expect(cardFacets(card, "fakemapa")).toEqual(facets);
+    expect(cardFacets(item("Other map read", 1, { scope: "other_map", map: "Sunset" }), "fakemapa")).toEqual({
+      kind: "utility",
+      ability_class: "other",
+      scope: "other_map",
+    });
+  });
+
+  it("combines facet weights, applies prep-first ratings, and clamps the result", () => {
+    const utility = COACH_PRESETS[0].profile;
+    expect(coachWeight(emptyProfile(), facets)).toBe(1);
+    expect(coachWeight(utility, facets)).toBeGreaterThan(1);
+    expect(coachWeight(COACH_PRESETS[1].profile, { ...facets, kind: "habit" })).toBeGreaterThan(1);
+
+    const manyUseful = Array.from({ length: 500 }, (_value, index) => ({
+      key: `useful-${index}`,
+      verdict: "useful" as const,
+      facets,
+      t: index,
+    }));
+    const manyNotUseful = manyUseful.map((event) => ({ ...event, verdict: "not_useful" as const }));
+    expect(coachWeight({ ...emptyProfile(), events: manyUseful }, facets)).toBe(2);
+    expect(coachWeight({ ...emptyProfile(), events: manyNotUseful }, facets)).toBe(0.5);
+  });
+
+  it("does not let known ratings change facet weights and explains changed positions", () => {
+    const read = item("Recon read", 1, { ability: "owl-drone", side: "their_defence" });
+    const key = cardKey("Fake Team", "fakemapa", read);
+    const knownProfile = rateCard(emptyProfile(), key, facets, "known", 1);
+    expect(coachWeight(knownProfile, facets)).toBe(1);
+    expect(latestRating(knownProfile, key)).toBe("known");
+    expect(positionReason(read, "Fake Team", "fakemapa", knownProfile, true)).toBe("You know this one");
+    expect(positionReason(read, "Fake Team", "fakemapa", knownProfile, false)).toBe("");
+
+    const usefulProfile = {
+      ...emptyProfile(),
+      events: [
+        rateCard(emptyProfile(), "one", { ...facets, kind: "weak_spot" }, "useful", 1).events[0],
+        rateCard(emptyProfile(), "two", { ...facets, kind: "habit" }, "useful", 2).events[0],
+        rateCard(emptyProfile(), "three", facets, "useful", 3).events[0],
+      ],
+    };
+    expect(positionReason(read, "Fake Team", "fakemapa", usefulProfile, true)).toBe("Up · you rated 3 recon reads useful");
+    expect(positionReason(read, "Fake Team", "fakemapa", rateCard(emptyProfile(), key, facets, "not_useful", 1), true))
+      .toContain("Down · 1");
+  });
+
+  it("supports immutable ratings, prep preferences, pins, and notes", () => {
+    const original = emptyProfile();
+    const rated = rateCard(original, "card", facets, "useful", 1);
+    expect(original.events).toHaveLength(0);
+    expect(rated.events).toHaveLength(1);
+    expect(setPrepFirst(rated, "operator").prep_first).toBe("operator");
+    expect(togglePin(rated, "card").pins).toEqual(["card"]);
+    expect(togglePin(togglePin(rated, "card"), "card").pins).toEqual([]);
+    expect(setNote(rated, "card", "  review this  ").notes.card).toBe("review this");
+    expect(setNote(setNote(rated, "card", "review"), "card", " ").notes).toEqual({});
+  });
+
+  it("ranks pinned cards in pin order and stable scores for validated Use today only", () => {
+    const first = item("First", 1);
+    const second = item("Second", 3);
+    const invalid = item("Not in today", 99, { use_today: false, validated: true });
+    const profile = { ...emptyProfile(), pins: [cardKey("Fake Team", "fakemapa", first)] };
+    expect(rankCards([first, second], "Fake Team", "fakemapa", profile).map((card) => card.title))
+      .toEqual(["First", "Second"]);
+    expect(selectUseToday([first, second, invalid], "Fake Team", "fakemapa", profile).map((card) => card.title))
+      .toEqual(["First", "Second"]);
+    expect(selectUseToday([invalid], "Fake Team", "fakemapa", profile)).toEqual([]);
+
+    const equal = [item("Earlier", 1), item("Later", 1)];
+    expect(rankCards(equal, "Fake Team", "fakemapa", emptyProfile()).map((card) => card.title))
+      .toEqual(["Earlier", "Later"]);
+  });
+
+  it("keeps at most one other-map card while selecting three cards", () => {
+    const profile = emptyProfile();
+    const onMapOne = item("On map 1", 4);
+    const otherOne = item("Other map 1", 3, { scope: "other_map" });
+    const otherTwo = item("Other map 2", 2, { scope: "other_map" });
+    const onMapTwo = item("On map 2", 1);
+    expect(selectUseToday([onMapOne, otherOne, otherTwo, onMapTwo], "Fake Team", "fakemapa", profile)
+      .map((card) => card.title)).toEqual(["On map 1", "Other map 1", "On map 2"]);
+  });
+
+  it("exports and validates versioned profiles and round-trips ranking", () => {
+    const cards = [item("A", 3), item("B", 2), item("C", 1)];
+    const before = rateCard(emptyProfile(), cardKey("Fake Team", "fakemapa", cards[2]), facets, "useful", 1);
+    const serialized = exportCoachProfile(before);
+    const imported = parseCoachProfile(serialized);
+    expect(imported.version).toBe(1);
+    expect(rankCards(cards, "Fake Team", "fakemapa", imported).map((card) => card.title))
+      .toEqual(rankCards(cards, "Fake Team", "fakemapa", before).map((card) => card.title));
+    expect(() => parseCoachProfile("{")).toThrow("not a Tested Reads coach file");
+    expect(() => parseCoachProfile(JSON.stringify({ ...before, version: 2 }))).toThrow("not a Tested Reads coach file");
+    expect(() => parseCoachProfile(JSON.stringify({ ...before, pins: [4] }))).toThrow("not a Tested Reads coach file");
+  });
+
+  it("stores under the versioned key and falls back to memory when storage is unavailable", () => {
+    const storage = new MemoryStorage();
+    const store = createCoachStore(storage);
+    const profile = rateCard(emptyProfile(), "card", facets, "useful", 10);
+    store.save(profile);
+    expect(COACH_STORAGE_KEY).toBe("tested-reads:coach");
+    expect(JSON.parse(storage.getItem(COACH_STORAGE_KEY) ?? "{}").version).toBe(1);
+    expect(createCoachStore(storage).get()).toEqual(profile);
+    store.dismissQuestion();
+    expect(store.questionDone()).toBe(true);
+    store.reset();
+    expect(store.get()).toEqual(emptyProfile());
+    expect(store.questionDone()).toBe(false);
+
+    const memoryStore = createCoachStore(null);
+    memoryStore.save(profile);
+    expect(memoryStore.get()).toEqual(profile);
+    expect(memoryStore.isPersistent()).toBe(false);
+  });
+
+  it("rejects corrupted stored JSON without losing the usable profile wrapper", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(COACH_STORAGE_KEY, "{bad json");
+    expect(createCoachStore(storage).get()).toEqual(emptyProfile());
+  });
+});

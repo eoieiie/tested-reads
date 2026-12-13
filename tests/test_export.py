@@ -23,6 +23,7 @@ from pipeline.export import (
     _without_match_totals,
     _event_coverage,
     _public_recommendation,
+    _recommendation_window,
     _spot_marker,
     _today_scopes,
     _utility_headline,
@@ -379,6 +380,22 @@ def test_public_recommendation_exports_standouts_without_validation_metadata() -
     assert _public_recommendation({**item, "n": 7}) is None
     assert _public_recommendation({**item, "validated": False}) is None
     assert _public_recommendation({**item, "baseline": "insufficient"}) is None
+
+
+def test_public_recommendation_exports_time_window_only_for_timed_headlines() -> None:
+    base = {
+        "feature": "c", "kind": "utility", "k": 80, "n": 100,
+        "league_rate": 0.4, "league_n": 100,
+    }
+
+    assert _recommendation_window({**base, "headline": "Recon by 0:20"}) == "0-20"
+    assert _recommendation_window({**base, "title": "Utility set at 0:15"}) == "0-20"
+    assert _recommendation_window({**base, "headline": "Thin site at 0:40"}) == "20-40"
+    assert _recommendation_window({**base, "headline": "Untimed headline", "title": "Utility by 0:20"}) == "0-20"
+    assert _recommendation_window({**base, "headline": "Untimed read"}) is None
+    assert _recommendation_window({**base, "headline": "After 0:45"}) is None
+    assert _public_recommendation({**base, "title": "Recon by 0:20"})["window"] == "0-20"
+    assert "window" not in _public_recommendation({**base, "title": "Untimed read"})
 
 
 def test_public_json_removes_match_denominators_recursively() -> None:

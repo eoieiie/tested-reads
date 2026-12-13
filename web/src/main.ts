@@ -33,6 +33,24 @@ import {
 } from "./format";
 import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, type MapHighlight } from "./map";
 import { parseUrlState, serializeUrlState, type AppState, type TabId } from "./state";
+import {
+  cardFacets,
+  cardKey,
+  createCoachStore,
+  exportCoachProfile,
+  latestRating,
+  parseCoachProfile,
+  positionReason,
+  rateCard,
+  rankCards,
+  selectUseToday,
+  setNote,
+  setPrepFirst,
+  togglePin,
+  type CoachVerdict,
+  type PrepFirst,
+} from "./coach";
+import { COACH_PRESETS } from "./coachPresets";
 import "./style.css";
 
 const mount = document.querySelector<HTMLDivElement>("#app");
@@ -51,6 +69,11 @@ if (mount) {
   let watchPanelLocation: "today" | "list" | "" = "";
   let operatorLayerActive = false;
   let habitView: "players" | "operator" = "players";
+  const coachStore = createCoachStore();
+  let coachProfile = coachStore.get();
+  let coachPanelOpen = false;
+  let noteEditorKey = "";
+  let exampleProfileActive = false;
   let requestNumber = 0;
   let resizeObserver: ResizeObserver | null = null;
 
@@ -147,8 +170,30 @@ if (mount) {
     </section>`;
   };
 
-  const todayCard = (item: RecommendationItem, location: "today" | "list" = "today"): string => {
+  const coachKeyFor = (item: RecommendationItem): string =>
+    cardKey(teamData?.team ?? state?.team ?? "", state?.map ?? "", item);
+
+  const coachActions = (item: RecommendationItem): string => {
+    const key = coachKeyFor(item);
+    const activeRating = latestRating(coachProfile, key);
+    const pinned = coachProfile.pins.includes(key);
+    const open = noteEditorKey === key;
+    return `<div class="coach-card-actions" aria-label="Coach controls">
+      <button class="coach-icon-button${activeRating === "useful" ? " active" : ""}" data-action="coach-rate" data-verdict="useful" data-card-key="${escapeHtml(key)}" aria-label="Useful" aria-pressed="${activeRating === "useful"}" title="Useful">✓</button>
+      <button class="coach-icon-button${activeRating === "not_useful" ? " active" : ""}" data-action="coach-rate" data-verdict="not_useful" data-card-key="${escapeHtml(key)}" aria-label="Not useful" aria-pressed="${activeRating === "not_useful"}" title="Not useful">×</button>
+      <button class="coach-icon-button${activeRating === "known" ? " active" : ""}" data-action="coach-rate" data-verdict="known" data-card-key="${escapeHtml(key)}" aria-label="Already know" aria-pressed="${activeRating === "known"}" title="Already know">◉</button>
+      <button class="coach-icon-button${pinned ? " active" : ""}" data-action="coach-pin" data-card-key="${escapeHtml(key)}" aria-label="Pin to brief" aria-pressed="${pinned}" title="Pin to brief">◆</button>
+      <button class="coach-icon-button${open ? " active" : ""}" data-action="coach-note" data-card-key="${escapeHtml(key)}" aria-label="Note" aria-pressed="${open}" title="Note">✎</button>
+    </div>`;
+  };
+
+  const todayCard = (
+    item: RecommendationItem,
+    location: "today" | "list" = "today",
+    positionChanged = false,
+  ): string => {
     const itemKey = keyForItem(item);
+    const key = coachKeyFor(item);
     const selected = item.layer && (state?.item === itemKey || (!state?.item && activeMapHighlight?.layer === item.layer)) ? " selected" : "";
     const coverage = formatMatchCoverage(item.matches_seen);
     const side = item.side ? `<span class="side-tag">${item.side === "their_attack" ? "Their attack" : "Their defence"}</span>` : "";
@@ -156,17 +201,61 @@ if (mount) {
       ? { ...item, headline: item.self_headline ?? item.headline, detail: "", plan: item.self_plan ?? item.plan }
       : item;
     const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${formatRecommendationHeadline(shownItem)}`;
+    const reason = positionReason(item, teamData?.team ?? "", state?.map ?? "", coachProfile, positionChanged);
+    const note = coachProfile.notes[key];
+    const noteEditor = noteEditorKey === key
+      ? `<textarea class="coach-note-input" data-action="coach-note-field" data-card-key="${escapeHtml(key)}" aria-label="Note for ${escapeHtml(item.title)}" maxlength="280">${escapeHtml(note ?? "")}</textarea>`
+      : "";
     return `<article class="today-card${selected}" data-card-location="${location}" data-feature="${escapeHtml(item.feature)}" data-layer-name="${escapeHtml(item.layer?.name ?? "")}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
       <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>
       <div class="today-metric"><strong>${escapeHtml(formatRecommendationStat(item))}</strong>${coverage ? `<span class="match-coverage">${escapeHtml(coverage)}</span>` : ""}${side}</div>
       ${shownItem.detail || !teamData?.self_scout ? `<p class="recommendation-detail">${escapeHtml(shownItem.detail ?? item.line)}</p>` : ""}
       ${shownItem.plan ? `<p class="recommendation-plan"><strong>Plan for it</strong> ${escapeHtml(shownItem.plan)}</p>` : ""}
+      ${coachActions(item)}
+      ${reason ? `<p class="coach-reason">${escapeHtml(reason)}</p>` : ""}
+      ${note ? `<p class="coach-note">${escapeHtml(note)}</p>` : ""}${noteEditor}
       ${item.watch?.length ? `<button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>` : ""}
     </article>`;
   };
 
   const recommendationList = (items: RecommendationItem[]): string => {
-    return `${items.map((item) => todayCard(item, "list")).join("")}${selectedRecommendation ? watchPanel(selectedRecommendation, "list") : ""}`;
+    const ranked = teamData && state ? rankCards(items, teamData.team, state.map, coachProfile) : items;
+    return `${ranked.map((item, index) => todayCard(item, "list", items.indexOf(item) !== index)).join("")}${selectedRecommendation ? watchPanel(selectedRecommendation, "list") : ""}`;
+  };
+
+  const prepOptions: [PrepFirst, string][] = [
+    ["utility", "Utility"],
+    ["weak_spots", "Weak spots"],
+    ["attack_plan", "Attack plans"],
+    ["habits", "Opponent habits"],
+    ["operator", "Operator"],
+  ];
+
+  const prepButtons = (): string => prepOptions.map(([value, label]) =>
+    `<button class="coach-choice${coachProfile.prep_first === value ? " active" : ""}" data-action="coach-prep" data-prep-first="${value}" aria-pressed="${coachProfile.prep_first === value}">${label}</button>`,
+  ).join("");
+
+  const firstVisitQuestion = (): string => coachStore.questionDone() ? "" : `<section class="coach-question" aria-labelledby="coach-question-title">
+    <div><h2 id="coach-question-title">What do you prep first?</h2><p>Choose a starting point for your analysis tabs.</p></div>
+    <div class="coach-choices">${prepButtons()}<button class="coach-skip" data-action="coach-skip">Skip</button></div>
+  </section>`;
+
+  const coachPanel = (): string => {
+    if (!coachPanelOpen) return "";
+    const counts = { useful: 0, not_useful: 0, known: 0 };
+    for (const event of coachProfile.events) counts[event.verdict] += 1;
+    return `<aside class="coach-panel" aria-labelledby="coach-panel-title">
+      <div class="coach-panel-head"><h2 id="coach-panel-title">Coach</h2><button class="quiet-button" data-action="coach-close" aria-label="Close coach panel">Close</button></div>
+      <section><h3>What do you prep first?</h3><div class="coach-choices">${prepButtons()}</div></section>
+      <section><h3>Example profiles</h3>${exampleProfileActive ? `<p class="coach-profile-status">Example profile</p>` : ""}<div class="coach-presets">${COACH_PRESETS.map((preset, presetIndex) => `<button class="outline-button" data-action="coach-preset" data-preset="${presetIndex}">${escapeHtml(preset.name)}</button>`).join("")}</div></section>
+      <section><h3>Ratings</h3><p class="coach-rating-counts">Useful ${counts.useful} · Not useful ${counts.not_useful} · Already know ${counts.known}</p></section>
+      <section class="coach-panel-actions">
+        <button class="outline-button" data-action="coach-export">Export</button>
+        <button class="outline-button" data-action="coach-import">Import</button>
+        <button class="outline-button" data-action="coach-reset">Reset</button>
+        <input class="visually-hidden" type="file" accept="application/json,.json" data-action="coach-import-file" aria-label="Import coach profile">
+      </section>
+    </aside>`;
   };
 
   const habitSection = (data: TeamMapData): string => {
@@ -242,7 +331,8 @@ if (mount) {
       weak_spots: teamData.weak_spots,
       habits: [],
     };
-    const today = teamData.today;
+    const today = selectUseToday(teamData.today, teamData.team, state.map, coachProfile);
+    const originalToday = teamData.today;
     const todayPanelItem = today.find((item) => keyForItem(item) === state?.item);
     const tabs: [TabId, string][] = [
       ["attack_plan", "Attack plan"],
@@ -325,7 +415,7 @@ if (mount) {
     const matchPeriod = formatMatchPeriod(teamData.data_period);
 
     if (search.get("view") === "brief") {
-      const briefItems = selectBriefItems(teamData);
+      const briefItems = selectBriefItems(teamData, coachProfile);
       const topItem = briefItems[0];
       const isSelfScout = teamData.self_scout;
       const briefMapTitle = topItem?.layer?.name ?? "All player positions";
@@ -335,11 +425,13 @@ if (mount) {
         const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${baseHeadline ?? item.title}`;
         const plan = isSelfScout ? item.self_plan ?? item.plan : item.plan;
         const coverage = formatMatchCoverage(item.matches_seen);
+        const note = coachProfile.notes[coachKeyFor(item)];
         return `<article class="brief-card">
           <h3>${escapeHtml(headline)}</h3>
           <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</p>
           ${isSelfScout ? "" : `<p>${escapeHtml(item.detail ?? item.line)}</p>`}
           ${plan ? `<p>${escapeHtml(plan)}</p>` : ""}
+          ${note ? `<p class="brief-coach-note">Note · ${escapeHtml(note)}</p>` : ""}
         </article>`;
       }).join("");
       mount.innerHTML = `<main class="brief-page">
@@ -364,7 +456,7 @@ if (mount) {
     const todayTitle = teamData.self_scout ? "What opponents can read about you" : "Use today";
     const onMapToday = today.filter((item) => item.scope !== "other_map");
     const otherMapToday = today.filter((item) => item.scope === "other_map");
-    const todayContent = `${onMapToday.length ? `<div class="today-grid on-map-grid">${onMapToday.map((item) => todayCard(item)).join("")}</div>` : ""}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2><div class="today-grid other-map-grid">${otherMapToday.map((item) => todayCard(item)).join("")}</div>` : ""}`;
+    const todayContent = `${onMapToday.length ? `<div class="today-grid on-map-grid">${onMapToday.map((item) => todayCard(item, "today", originalToday.indexOf(item) !== today.indexOf(item))).join("")}</div>` : ""}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2><div class="today-grid other-map-grid">${otherMapToday.map((item) => todayCard(item, "today", originalToday.indexOf(item) !== today.indexOf(item))).join("")}</div>` : ""}`;
 
     mount.innerHTML = `<header class="topbar">
       <div class="brand"><span class="brand-mark">C9</span><strong>Opponent scouting</strong></div>
@@ -372,8 +464,9 @@ if (mount) {
         <label><span>Team</span>${teamSelect()}</label>
         <label><span>Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select></label>
       </div>
-      <div class="topbar-actions"><button class="brief-link" data-action="brief">Brief (PDF)</button><button class="about-link" data-action="about">About the numbers</button></div>
+      <div class="topbar-actions"><button class="brief-link" data-action="brief">Brief (PDF)</button><button class="about-link" data-action="about">About the numbers</button><button class="coach-open" data-action="coach-open" aria-expanded="${coachPanelOpen}">Coach</button></div>
     </header>
+    ${coachPanel()}
     ${state.notice ? `<p class="notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
     <main>
       <div class="section-heading">
@@ -381,6 +474,7 @@ if (mount) {
         ${matchPeriod ? `<p class="selection-period">${escapeHtml(matchPeriod)}</p>` : ""}
       </div>
       ${today.length ? `<section class="today-section" aria-labelledby="today-title">
+        ${firstVisitQuestion()}
         <h1 id="today-title">${todayTitle}</h1>
         ${todayContent}
         ${todayPanelItem ? watchPanel(todayPanelItem, "today") : ""}
@@ -398,6 +492,7 @@ if (mount) {
       </section>
     </main>
     <footer>GRID official esports data, aggregated · callouts: valorant-api.com · Not endorsed by Riot Games</footer>
+    ${coachStore.isPersistent() ? "" : `<p class="storage-note">Ratings are kept for this visit only</p>`}
     ${aboutDialog()}`;
     drawSelectedMap();
     if (watchPanelOpen) mount.querySelector<HTMLElement>(".watch-panel")?.scrollIntoView({ block: "nearest" });
@@ -449,6 +544,10 @@ if (mount) {
     try {
       index = await loadIndex(dataRoot);
       state = parseUrlState(window.location.search, index);
+      if (!search.has("tab") && coachProfile.prep_first) {
+        state.tab = coachProfile.prep_first === "operator" ? "habits" : coachProfile.prep_first;
+        habitView = coachProfile.prep_first === "operator" ? "operator" : "players";
+      }
       updateUrl(false);
       await loadView();
     } catch {
@@ -461,6 +560,34 @@ if (mount) {
   mount.addEventListener("change", (event) => {
     if (!state || !index) return;
     const target = event.target;
+    if (target instanceof HTMLTextAreaElement && target.dataset.action === "coach-note-field") {
+      const key = target.dataset.cardKey;
+      if (!key) return;
+      coachProfile = setNote(coachProfile, key, target.value);
+      coachStore.save(coachProfile);
+      exampleProfileActive = false;
+      noteEditorKey = "";
+      render();
+      return;
+    }
+    if (target instanceof HTMLInputElement && target.dataset.action === "coach-import-file") {
+      const file = target.files?.[0];
+      if (!file) return;
+      void file.text().then((serialized) => {
+        if (!state) return;
+        try {
+          coachProfile = parseCoachProfile(serialized);
+          coachStore.save(coachProfile);
+          coachStore.dismissQuestion();
+          exampleProfileActive = false;
+          state.notice = "";
+        } catch {
+          state.notice = "Import failed: not a Tested Reads coach file";
+        }
+        render();
+      });
+      return;
+    }
     if (!(target instanceof HTMLSelectElement)) return;
     state.notice = "";
     if (target.name === "team") {
@@ -557,6 +684,80 @@ if (mount) {
         habitView = view;
         render();
       }
+    } else if (action === "coach-open") {
+      coachPanelOpen = !coachPanelOpen;
+      render();
+    } else if (action === "coach-close") {
+      coachPanelOpen = false;
+      render();
+    } else if (action === "coach-prep") {
+      const choice = button.dataset.prepFirst as PrepFirst | undefined;
+      if (!choice || !prepOptions.some(([value]) => value === choice)) return;
+      coachProfile = setPrepFirst(coachProfile, choice);
+      coachStore.save(coachProfile);
+      coachStore.dismissQuestion();
+      state.tab = choice === "operator" ? "habits" : choice;
+      habitView = choice === "operator" ? "operator" : "players";
+      state.item = "";
+      state.notice = "";
+      exampleProfileActive = false;
+      updateUrl();
+      render();
+    } else if (action === "coach-skip") {
+      coachStore.dismissQuestion();
+      render();
+    } else if (action === "coach-rate") {
+      const verdict = button.dataset.verdict as CoachVerdict | undefined;
+      const key = button.dataset.cardKey;
+      if (!key || !verdict || !["useful", "not_useful", "known"].includes(verdict)) return;
+      const allItems = teamData
+        ? [...teamData.today, ...teamData.attack_plan, ...teamData.utility, ...teamData.weak_spots, ...(teamData.habit_items ?? [])]
+        : [];
+      const item = allItems.find((candidate) => coachKeyFor(candidate) === key);
+      if (!item) return;
+      coachProfile = rateCard(coachProfile, key, cardFacets(item, state.map), verdict, Date.now());
+      coachStore.save(coachProfile);
+      exampleProfileActive = false;
+      render();
+    } else if (action === "coach-pin") {
+      const key = button.dataset.cardKey;
+      if (!key) return;
+      coachProfile = togglePin(coachProfile, key);
+      coachStore.save(coachProfile);
+      exampleProfileActive = false;
+      render();
+    } else if (action === "coach-note") {
+      const key = button.dataset.cardKey;
+      if (!key) return;
+      noteEditorKey = noteEditorKey === key ? "" : key;
+      render();
+    } else if (action === "coach-preset") {
+      const preset = COACH_PRESETS[Number(button.dataset.preset)];
+      if (!preset) return;
+      coachProfile = preset.profile;
+      coachStore.save(coachProfile);
+      exampleProfileActive = true;
+      render();
+    } else if (action === "coach-export") {
+      const file = new Blob([exportCoachProfile(coachProfile)], { type: "application/json" });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "tested-reads-coach-v1.json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } else if (action === "coach-import") {
+      mount.querySelector<HTMLInputElement>("[data-action='coach-import-file']")?.click();
+    } else if (action === "coach-reset") {
+      if (!window.confirm("Reset your coach profile?")) return;
+      coachStore.reset();
+      coachProfile = coachStore.get();
+      exampleProfileActive = false;
+      noteEditorKey = "";
+      state.notice = "";
+      render();
     }
   });
 

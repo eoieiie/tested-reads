@@ -1,9 +1,13 @@
 import type { DataPeriod, EventCoverage, GroupName, HeadlineResult, RecommendationItem, TeamMapData } from "./data";
 import { formatCount, formatPp } from "./format";
+import { selectUseToday, type CoachProfile } from "./coach";
 
-export function selectBriefItems(team: TeamMapData): RecommendationItem[] {
-  const uniqueItems = team.today.filter((item, index) =>
-    team.today.findIndex((candidate) =>
+export function selectBriefItems(team: TeamMapData, profile?: CoachProfile): RecommendationItem[] {
+  const source = profile
+    ? selectUseToday(team.today, team.team, team.map, profile)
+    : team.today;
+  const uniqueItems = source.filter((item, index) =>
+    source.findIndex((candidate) =>
       `${candidate.feature}|${candidate.scope === "other_map" ? `${candidate.map ?? ""}|` : ""}${candidate.title}`
       === `${item.feature}|${item.scope === "other_map" ? `${item.map ?? ""}|` : ""}${item.title}`,
     ) === index,
