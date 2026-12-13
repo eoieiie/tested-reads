@@ -21,6 +21,7 @@ from pipeline.candidates import (
 )
 from pipeline.candidates2 import _BUY_CLASSES, _buy_types, _score as _score_new_feature
 from pipeline.chronology import game_order, game_precedes_test, parse_scheduled_start
+from pipeline.history import select_team_history, validate_history
 
 MIN_TRAIN_ROUNDS = MIN_WEAK_SITUATION_ROUNDS
 _NEW_FEATURES = ("p_att", "p_def", "p_util", "s", "q", "x")
@@ -42,9 +43,15 @@ def _before_test_game(
 
 
 def _eligible_source_teams(
-    rounds: list[dict[str, Any]], unit: _Unit, *, feature: str | None = None
+    rounds: list[dict[str, Any]],
+    unit: _Unit,
+    *,
+    feature: str | None = None,
+    history: str | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Return other same-group teams with enough dated pre-test feature training."""
+    if history is not None:
+        history = validate_history(history)
     series_starts: dict[str, Any] = {}
     game_orders: dict[tuple[str, str], tuple[int, int, str]] = {}
     for row in rounds:
@@ -57,14 +64,27 @@ def _eligible_source_teams(
         game_orders[game] = min(game_orders.get(game, order), order)
 
     training: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
+    test_start = parse_scheduled_start(unit.test[0].get("scheduled_start")) if unit.test else None
     for row in rounds:
         if str(row.get("map", "")).lower() != unit.map_name:
             continue
-        if not _before_test_game(row, unit, series_starts, game_orders):
-            continue
+        if history is None:
+            if not _before_test_game(row, unit, series_starts, game_orders):
+                continue
+        else:
+            row_start = parse_scheduled_start(row.get("scheduled_start"))
+            if test_start is None or row_start is None or row_start >= test_start:
+                continue
         for team in _team_sides(row):
             if team != unit.team:
                 training[team].append(row)
+    if history is not None and test_start is not None:
+        for team in list(training):
+            selected = {
+                str(row.get("series_id", ""))
+                for row in select_team_history(rounds, team, test_start.isoformat(), history)
+            }
+            training[team] = [row for row in training[team] if str(row.get("series_id", "")) in selected]
     eligible = {
         team: rows
         for team, rows in training.items()
@@ -377,11 +397,12 @@ def evaluate_group(
     *,
     seeds: list[int] | None = None,
     team_names: dict[str, str] | None = None,
+    history: str | None = None,
 ) -> dict[str, Any]:
     """Run seeded same-group team placebos for a competition group."""
     seed_values = list(range(20)) if seeds is None else list(seeds)
     resolved_rounds = _resolve_winners(rounds)
-    units = _make_units(resolved_rounds)
+    units = _make_units(resolved_rounds, history=history)
     buy_types = _buy_types(resolved_rounds)
     names = team_names or {}
     candidate_rows = {
@@ -391,9 +412,14 @@ def evaluate_group(
         }
         for feature in _FEATURES
     }
-    eligible = {id(unit): _eligible_source_teams(resolved_rounds, unit) for unit in units}
+    eligible = {
+        id(unit): _eligible_source_teams(resolved_rounds, unit, history=history)
+        for unit in units
+    }
     f_eligible = {
-        id(unit): _eligible_source_teams(resolved_rounds, unit, feature="f")
+        id(unit): _eligible_source_teams(
+            resolved_rounds, unit, feature="f", history=history
+        )
         for unit in units
     }
     output: dict[str, Any] = {"features": {}}

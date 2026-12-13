@@ -14,6 +14,7 @@ if __package__ in {None, ""}:
 
 from pipeline.callouts import load_callouts
 from pipeline.jobs.candidates_job import _safe_value
+from pipeline.history import history_for_group, load_history_settings
 from pipeline.placebo import evaluate_group
 from pipeline.safe import report, report_error
 from pipeline.team_names import display_team_names, load_team_names
@@ -86,12 +87,14 @@ def _load_rounds(rounds_directory: Path, series_path: Path) -> tuple[list[dict[s
             rounds.extend(item for item in content if isinstance(item, dict))
     series_group: dict[str, str] = {}
     series_starts: dict[str, str] = {}
+    series_events: dict[str, str] = {}
     with series_path.open(encoding="utf-8", newline="") as series_file:
         for row in csv.DictReader(series_file):
             series_id = str(row.get("series_id", ""))
             event = str(row.get("event", ""))
             if not series_id:
                 continue
+            series_events[series_id] = event
             if event.startswith(("VCT", "VALORANT")):
                 series_group[series_id] = "vct"
             elif event.startswith("Game Changers"):
@@ -100,6 +103,9 @@ def _load_rounds(rounds_directory: Path, series_path: Path) -> tuple[list[dict[s
             if scheduled_start:
                 series_starts[series_id] = scheduled_start
     for row in rounds:
+        event = series_events.get(str(row.get("series_id", "")))
+        if event:
+            row["event"] = event
         start = series_starts.get(str(row.get("series_id", "")))
         if start:
             row["scheduled_start"] = start
@@ -133,6 +139,7 @@ def main() -> int:
                 zones[map_name]["callouts"] = map_info["callouts"]
         rounds, series_group = _load_rounds(rounds_directory, series_path)
         metadata_names = load_team_names(teams_path)
+        history_settings = load_history_settings(work_directory / "insights" / "history.json")
         candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
         validation = json.loads(validation_path.read_text(encoding="utf-8"))
         output: dict[str, Any] = {}
@@ -150,6 +157,7 @@ def main() -> int:
                 callouts,
                 group_candidates,
                 team_names=display_names,
+                history=history_for_group(history_settings, group) if group == "gc" else None,
             )
             for feature, summary in output[group]["features"].items():
                 prefix = f"{group}.placebo.{feature}"

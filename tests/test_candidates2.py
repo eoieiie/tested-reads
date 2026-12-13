@@ -426,6 +426,30 @@ def test_candidate_signal_items_build_only_requested_features() -> None:
     assert all(item["k"] > 0 and item["n"] >= _MIN_TRAIN[item["feature"]] for item in items)
     assert all(item["league_n"] > 0 and item["watch"] for item in items)
     assert all(item["side"] in {"their_attack", "their_defence"} for item in items)
+    for row in rows:
+        row["event"] = (
+            "Game Changers NA - Split 1 2026"
+            if row["series_id"] == "alpha-series"
+            else "Game Changers Championship - 2025"
+        )
+        row["scheduled_start"] = (
+            "2026-06-01T00:00:00Z"
+            if row["series_id"] == "alpha-series"
+            else "2026-05-01T00:00:00Z"
+        )
+    history_result = candidate_signal_items(
+        rows,
+        _ZONES,
+        _CALLOUTS,
+        "Alpha",
+        "testmap",
+        usable_features=set(_FEATURES),
+        history="na2026",
+        reference_time="2026-07-01T00:00:00Z",
+    )
+    assert {item["feature"] for item in history_result["attacks"] + history_result["utility"]} == set(
+        _FEATURES
+    )
     eco_items = candidate_signal_items(
         rows,
         _ZONES,

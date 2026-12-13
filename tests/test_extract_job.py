@@ -48,7 +48,9 @@ def _run_extraction_job(
     )
 
 
-def _create_fake_data(directory: Path) -> Path:
+def _create_fake_data(
+    directory: Path, event: str = "VCT Americas fake event"
+) -> Path:
     """Create a minimal fake GRID repo containing one generated series."""
     series_path = directory / "val/fake-series.zst"
     make_fake_series(series_path, seed=19, games=1, rounds_per_game=2)
@@ -73,7 +75,7 @@ def _create_fake_data(directory: Path) -> Path:
         writer.writerow(
             {
                 "series_id": "fake-series-01",
-                "event": "VCT Americas fake event",
+                "event": event,
                 "stage": "fake stage",
                 "scheduled_start": "2026-01-01",
                 "teams": "fake teams",
@@ -118,6 +120,19 @@ def test_extract_job_writes_private_rounds_and_only_safe_output(tmp_path: Path) 
     assert metric_values["all.extract.casts"] == 4
     rounds = json.loads(output_path.read_text(encoding="utf-8"))
     assert sum(len(round_data["casts"]) for round_data in rounds) == 4
+
+
+def test_extract_job_includes_game_changers_championship(tmp_path: Path) -> None:
+    data_directory = tmp_path / "fake-grid"
+    _create_fake_data(data_directory, "Game Changers Championship - 2025")
+    work_directory = tmp_path / "private-work"
+    log_directory = tmp_path / "private-logs"
+
+    result = _run_extraction_job(data_directory, work_directory, log_directory)
+
+    assert result.returncode == 0
+    assert "SAFE\tall.extract.series_ok\tint\t1" in result.stdout
+    assert (work_directory / "rounds/fake-series-01.json").is_file()
 
 
 def test_extract_job_refuses_work_directory_inside_repository(tmp_path: Path) -> None:

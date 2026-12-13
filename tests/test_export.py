@@ -462,6 +462,62 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     assert all(card["player"].startswith("Bravo") for card in bravo["players"])
 
 
+def test_na2026_export_uses_only_current_gc_roster_while_all_uses_every_event(
+    tmp_path: Path,
+) -> None:
+    rounds, zones, callouts, metrics, candidates = _export_inputs()
+    gc_rounds: list[dict[str, object]] = []
+    for row in rounds:
+        current = {**row, "series_id": "gc-na-2026", "event": "Game Changers NA - Split 1 2026"}
+        current["scheduled_start"] = "2026-06-01T00:00:00Z"
+        gc_rounds.append(current)
+        older = copy.deepcopy(row)
+        older["series_id"] = "gc-championship-2025"
+        older["event"] = "Game Changers Championship - 2025"
+        older["scheduled_start"] = "2025-12-01T00:00:00Z"
+        older_players = older["players"]
+        assert isinstance(older_players, dict)
+        for player in older_players.values():
+            assert isinstance(player, dict)
+            if player["side"] == "defender":
+                player.update({"team_id": "gamma", "team_name": "Gamma", "name": "Gamma Player"})
+            else:
+                player.update({"team_id": "delta", "team_name": "Delta", "name": "Delta Player"})
+        gc_rounds.append(older)
+
+    gc_series = {"gc-na-2026": "gc", "gc-championship-2025": "gc"}
+    gc_info = {
+        "gc-na-2026": {
+            "event": "Game Changers NA - Split 1 2026",
+            "date": "2026-06-01",
+            "scheduled_start": "2026-06-01T00:00:00Z",
+        },
+        "gc-championship-2025": {
+            "event": "Game Changers Championship - 2025",
+            "date": "2025-12-01",
+            "scheduled_start": "2025-12-01T00:00:00Z",
+        },
+    }
+    common = (gc_rounds, zones, callouts, {"vct": {}, "gc": {}}, {"vct": {}, "gc": {}})
+    na_result = export_data(
+        *common,
+        gc_series,
+        gc_info,
+        tmp_path / "na2026",
+        history_settings={"vct": "all", "gc": "na2026"},
+    )
+    all_result = export_data(
+        *common,
+        gc_series,
+        gc_info,
+        tmp_path / "all",
+        history_settings={"vct": "all", "gc": "all"},
+    )
+
+    assert na_result["gc_coverage_all_team_maps"] == 2
+    assert all_result["gc_coverage_all_team_maps"] == 3
+
+
 def test_data_period_uses_scheduled_start_or_date_of_contributing_series() -> None:
     rows = [
         {"series_id": "earlier", "map": "testmap"},

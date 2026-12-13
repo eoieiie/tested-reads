@@ -12,6 +12,7 @@ from typing import Any
 from pipeline.callouts import load_callouts
 from pipeline.habits import rank_habits_by_team_map
 from pipeline.holdout import evaluate
+from pipeline.history import history_for_group, load_history_settings
 from pipeline.metrics import operator_preset, player_cards
 from pipeline.safe import report, report_error
 from pipeline.team_names import display_team_names, load_team_names
@@ -62,16 +63,23 @@ def main() -> int:
                 if not series_id or group is None:
                     continue
                 series_group[series_id] = group
-                series_info[series_id] = {"event": event, "date": str(row.get("date", ""))}
+                series_info[series_id] = {
+                    "event": event,
+                    "date": str(row.get("date", "")),
+                }
                 scheduled_start = str(row.get("scheduled_start", ""))
                 if scheduled_start:
                     series_starts[series_id] = scheduled_start
 
         for row in rounds:
+            series_id = str(row.get("series_id", ""))
+            if series_id in series_info:
+                row["event"] = str(series_info[series_id].get("event", ""))
             scheduled_start = series_starts.get(str(row.get("series_id", "")))
             if scheduled_start:
                 row["scheduled_start"] = scheduled_start
         metadata_names = load_team_names(teams_path)
+        history_settings = load_history_settings(work_directory / "insights" / "history.json")
 
         grouped_rounds = {
             group: [round_data for round_data in rounds if series_group.get(str(round_data.get("series_id", ""))) == group]
@@ -85,13 +93,17 @@ def main() -> int:
             else {}
         )
         for group, group_rounds in grouped_rounds.items():
+            history = history_for_group(history_settings, group)
+            group_history = history if group == "gc" else None
             display_names = display_team_names(group_rounds, metadata_names)
-            cards = player_cards(group_rounds, zones)
+            cards = player_cards(group_rounds, zones, history=group_history)
             situations = {
-                situation: player_cards(group_rounds, zones, situation=situation)
+                situation: player_cards(
+                    group_rounds, zones, situation=situation, history=group_history
+                )
                 for situation in ("full", "eco_force", "won_opening", "lost_opening")
             }
-            holdout = evaluate(group_rounds, zones)
+            holdout = evaluate(group_rounds, zones, history=group_history)
             habits, strong_team_maps = rank_habits_by_team_map(cards, holdout["by_card"])
             presets = operator_preset(group_rounds, zones)
 

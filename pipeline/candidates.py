@@ -10,6 +10,7 @@ from statistics import median
 from typing import Any
 
 from pipeline.chronology import game_order, game_precedes_test, parse_scheduled_start
+from pipeline.history import select_team_history, validate_history
 from pipeline.metrics import economy_class
 from pipeline.team_names import team_id as team_identity
 from pipeline.zones import spot_of, zone_of
@@ -111,8 +112,12 @@ def _resolve_winners(rounds: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return resolved
 
 
-def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
+def _make_units(
+    rounds: list[dict[str, Any]], *, history: str | None = None
+) -> list[_Unit]:
     """Build latest-game team-map holdouts and exclude all held-out games."""
+    if history is not None:
+        history = validate_history(history)
     rounds = _resolve_winners(rounds)
     rows_by_map: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
     team_games: defaultdict[tuple[str, str], defaultdict[tuple[str, str], list[dict[str, Any]]]] = defaultdict(
@@ -135,6 +140,11 @@ def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
         game_orders[game_key] = min(
             game_orders.get(game_key, game_order(round_data)), game_order(round_data)
         )
+        event = str(round_data.get("event", ""))
+        if history == "na2026" and not (
+            event.startswith("Game Changers NA - ") and "2026" in event
+        ):
+            continue
         for team in _team_sides(round_data):
             group_key = (team, map_name)
             team_games[group_key][game_key].append(round_data)
@@ -165,22 +175,46 @@ def _make_units(rounds: list[dict[str, Any]]) -> list[_Unit]:
             """Return whether a game is strictly earlier than this unit's test game."""
             return game_precedes_test(game, test_game, series_starts, game_orders)
 
-        train = [
-            row
-            for key, game_rows in games.items()
-            if key != test_game and precedes(key)
-            for row in game_rows
-        ]
+        if history is None:
+            train = [
+                row
+                for key, game_rows in games.items()
+                if key != test_game and precedes(key)
+                for row in game_rows
+            ]
+        else:
+            test_start = series_starts.get(test_game[0])
+            if test_start is None:
+                train = []
+            else:
+                selected_history = {
+                    str(row.get("series_id", ""))
+                    for row in select_team_history(
+                        rounds, team, test_start.isoformat(), history
+                    )
+                }
+                train = [
+                    row
+                    for key, game_rows in games.items()
+                    if key[0] in selected_history and key != test_game and precedes(key)
+                    for row in game_rows
+                ]
         test = list(games[test_game])
         league: list[tuple[dict[str, Any], str]] = []
         league_before_test: list[tuple[dict[str, Any], str]] = []
         for row in rows_by_map[map_name]:
             row_game = _game_key(row)
-            if not precedes(row_game):
-                continue
+            if history is None:
+                if not precedes(row_game):
+                    continue
+            else:
+                row_start = series_starts.get(row_game[0])
+                test_start = series_starts.get(test_game[0])
+                if row_start is None or test_start is None or row_start >= test_start:
+                    continue
             others = [(row, other_team) for other_team in _team_sides(row) if other_team != team]
             league_before_test.extend(others)
-            if row_game not in excluded[map_name]:
+            if history is not None or row_game not in excluded[map_name]:
                 league.extend(others)
         units.append(
             _Unit(team, map_name, test_game, train, test, league, league_before_test)
@@ -982,9 +1016,12 @@ def evaluate_all(
     rounds: list[dict[str, Any]],
     zones: dict[str, dict[str, Any]],
     callouts: dict[str, dict[str, Any]],
+    *,
+    history: str | None = None,
+    _units: list[_Unit] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Return all seven candidate evaluations for one competition group."""
-    units = _make_units(rounds)
+    units = _units if _units is not None else _make_units(rounds, history=history)
     return {
         "a20": thin_site(rounds, zones, "t20", _units=units),
         "a40": thin_site(rounds, zones, "t40", _units=units),

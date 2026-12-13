@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from typing import Any
 
 from pipeline.chronology import game_order, game_precedes_test, parse_scheduled_start
+from pipeline.history import select_team_history, validate_history
 from pipeline.metrics import ROLE, _position_at, _top_zone
 from pipeline.team_names import team_id as team_identity
 from pipeline.zones import zone_of
@@ -56,12 +57,15 @@ def evaluate(
     seed: int = 7,
     boot: int = 1_000,
     window: str = "t15",
+    history: str | None = None,
 ) -> dict[str, Any]:
     """Evaluate latest-game predictions using series-cluster bootstrap intervals."""
     if boot < 1:
         raise ValueError("boot must be positive")
     if window not in {"t15", "t30"}:
         raise ValueError("window must be t15 or t30")
+    if history is not None:
+        history = validate_history(history)
     offset = int(window[1:])
     team_games: defaultdict[tuple[str, str], dict[tuple[str, str], tuple[int, int, str]]] = defaultdict(dict)
     team_rounds: defaultdict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
@@ -95,6 +99,10 @@ def evaluate(
                 and team_identity(player)
             }
         ):
+            if history == "na2026":
+                event = str(round_data.get("event", ""))
+                if not (event.startswith("Game Changers NA - ") and "2026" in event):
+                    continue
             group_key = (team_name, map_name)
             team_rounds[group_key].append(round_data)
             team_games[group_key][game_key] = game_orders[game_key]
@@ -118,15 +126,27 @@ def evaluate(
     counts_train: defaultdict[tuple[str, str, str, str], Counter[str]] = defaultdict(Counter)
     for group_key, group_rounds in team_rounds.items():
         own_test_game = test_games.get(group_key)
+        selected_history: set[str] | None = None
+        if history is not None and own_test_game is not None:
+            test_start = series_starts.get(own_test_game[0])
+            if test_start is not None:
+                selected_history = {
+                    str(row.get("series_id", ""))
+                    for row in select_team_history(
+                        rounds, group_key[0], test_start.isoformat(), history
+                    )
+                }
         for round_data in group_rounds:
             game_key = (
                 str(round_data.get("series_id", "")),
                 str(round_data.get("game_id", round_data.get("game_index", ""))),
             )
-            if own_test_game is not None and not game_precedes_test(
-                game_key, own_test_game, series_starts, game_orders
-            ):
-                continue
+            if own_test_game is not None:
+                if history is None:
+                    if not game_precedes_test(game_key, own_test_game, series_starts, game_orders):
+                        continue
+                elif game_key[0] not in (selected_history or set()):
+                    continue
             map_name = str(round_data.get("map", "")).lower()
             zone_data = zones.get(map_name)
             if not isinstance(zone_data, dict) or not zone_data.get("sites"):
@@ -208,8 +228,14 @@ def evaluate(
             if str(row.get("map", "")).lower() != group_key[1]:
                 continue
             row_game = game_tokens[round_index]
-            if not game_precedes_test(row_game, test_game, series_starts, game_orders):
-                continue
+            if history is None:
+                if not game_precedes_test(row_game, test_game, series_starts, game_orders):
+                    continue
+            else:
+                row_start = series_starts.get(row_game[0])
+                test_start = series_starts.get(test_game[0])
+                if row_start is None or test_start is None or row_start >= test_start:
+                    continue
             players = row.get("players", {})
             zone_data = zones.get(group_key[1])
             if not isinstance(zone_data, dict) or not zone_data.get("sites") or not isinstance(players, dict):

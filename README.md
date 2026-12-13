@@ -17,7 +17,7 @@ Each public card needs at least eight rounds, with the league rate outside the t
 
 Utility reads use earlier matches to test each team's latest match against a league baseline built from matches before it. Other cards are shown only when their measured rate stands out from the corresponding league baseline.
 
-Utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.4 pp in Game Changers (95% CI +3.1 pp to +9.8 pp).
+Utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.2 pp in Game Changers (95% CI +2.8 pp to +9.5 pp).
 
 They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.
 
@@ -44,12 +44,16 @@ export STL_DATA_DIR=/path/to/grid-starter
 export C9_WORK_DIR=/path/to/private-work
 export C9_LOG_DIR="$C9_WORK_DIR/logs"
 
-.venv/bin/python tools/safe_run.py pipeline.jobs.extract_job --events "VCT Americas,VALORANT Masters,Game Changers NA - " --workers 4
+.venv/bin/python tools/safe_run.py pipeline.jobs.extract_job --events "VCT Americas,VALORANT Masters,Game Changers NA - ,Game Changers Championship" --workers 4
 .venv/bin/python tools/safe_run.py pipeline.jobs.zones_job
-.venv/bin/python tools/safe_run.py pipeline.jobs.metrics_job
+.venv/bin/python tools/safe_run.py pipeline.jobs.history_compare_job
 .venv/bin/python tools/safe_run.py pipeline.jobs.candidates_job
+.venv/bin/python tools/safe_run.py pipeline.jobs.metrics_job
 .venv/bin/python tools/safe_run.py pipeline.jobs.export_job
 .venv/bin/python tools/readme_numbers.py
+.venv/bin/python tools/make_fake_export.py
+npm --prefix web run build
+.venv/bin/python tools/check_public_text.py web/public/data web/dist
 ```
 
 The zones job downloads the public map callout file from valorant-api.com into `C9_WORK_DIR/callouts.json` if it is missing. The safe runner stores private logs under `C9_LOG_DIR` and prints only approved aggregate summaries. Refresh the headline text in this section from the generated output after exporting.

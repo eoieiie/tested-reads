@@ -12,7 +12,12 @@ from pathlib import Path
 from pipeline.extract import extract_casts, extract_series
 from pipeline.safe import report, report_error
 
-EXPORT_EVENT_PREFIXES = ("VCT Americas", "VALORANT Masters", "Game Changers NA - ")
+EXPORT_EVENT_PREFIXES = (
+    "VCT Americas",
+    "VALORANT Masters",
+    "Game Changers NA - ",
+    "Game Changers Championship",
+)
 
 
 def _extract_and_write(

@@ -6,6 +6,8 @@ from collections import Counter, defaultdict
 from statistics import median
 from typing import Any
 
+from pipeline.chronology import parse_scheduled_start
+from pipeline.history import select_team_history, validate_history
 from pipeline.team_names import team_id as team_identity
 from pipeline.zones import spot_of, zone_of
 
@@ -111,10 +113,36 @@ def player_cards(
     zones: dict[str, dict[str, Any]],
     window: str = "t15",
     situation: str | None = None,
+    history: str | None = None,
 ) -> dict[tuple[str, str, str, str], dict[str, Any]]:
     """Build player-agent zone cards for defender rounds and a selected situation."""
     if situation not in {None, "full", "eco_force", "won_opening", "lost_opening"}:
         raise ValueError("unsupported situation")
+    selected_history: dict[tuple[str, str], set[str]] = {}
+    if history is not None:
+        history = validate_history(history)
+        latest_starts: dict[tuple[str, str], Any] = {}
+        for row in rounds:
+            if history == "na2026":
+                event = str(row.get("event", ""))
+                if not (event.startswith("Game Changers NA - ") and "2026" in event):
+                    continue
+            map_name = str(row.get("map", "")).lower()
+            start = parse_scheduled_start(row.get("scheduled_start"))
+            players = row.get("players", {})
+            if not map_name or start is None or not isinstance(players, dict):
+                continue
+            for player in players.values():
+                if not isinstance(player, dict) or (team := team_identity(player)) is None:
+                    continue
+                key = (team, map_name)
+                if key not in latest_starts or start > latest_starts[key]:
+                    latest_starts[key] = start
+        for (team, map_name), reference in latest_starts.items():
+            selected_history[(team, map_name)] = {
+                str(row.get("series_id", ""))
+                for row in select_team_history(rounds, team, reference.isoformat(), history)
+            }
     label, offset = _window(window)
     counts: defaultdict[tuple[str, str, str, str], Counter[str]] = defaultdict(Counter)
     metadata: dict[tuple[str, str, str, str], dict[str, Any]] = {}
@@ -143,6 +171,10 @@ def player_cards(
                 continue
             team_name = team_identity(player)
             if team_name is None:
+                continue
+            if history is not None and str(round_data.get("series_id", "")) not in selected_history.get(
+                (team_name, map_name), set()
+            ):
                 continue
             position = _position_at(round_data, str(player_id), sample_label, sample_offset)
             if position is None:

@@ -14,8 +14,9 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from pipeline.callouts import load_callouts
-from pipeline.candidates import evaluate_all, opening_timing_stats, site_attack_stats
+from pipeline.candidates import _make_units, evaluate_all, opening_timing_stats, site_attack_stats
 from pipeline.candidates2 import evaluate_candidates2
+from pipeline.history import history_for_group, load_history_settings
 from pipeline.safe import report, report_error
 from pipeline.team_names import display_team_names, load_team_names
 
@@ -172,6 +173,7 @@ def main() -> int:
 
         series_group: dict[str, str] = {}
         series_starts: dict[str, str] = {}
+        series_events: dict[str, str] = {}
         with metadata_path.open(encoding="utf-8", newline="") as metadata_file:
             for row in csv.DictReader(metadata_file):
                 series_id = str(row.get("series_id", ""))
@@ -179,6 +181,7 @@ def main() -> int:
                 scheduled_start = str(row.get("scheduled_start", ""))
                 if not series_id:
                     continue
+                series_events[series_id] = event
                 if event.startswith(("VCT", "VALORANT")):
                     series_group[series_id] = "vct"
                 elif event.startswith("Game Changers"):
@@ -187,10 +190,14 @@ def main() -> int:
                     series_starts[series_id] = scheduled_start
 
         for row in rounds:
+            event = series_events.get(str(row.get("series_id", "")))
+            if event:
+                row["event"] = event
             scheduled_start = series_starts.get(str(row.get("series_id", "")))
             if scheduled_start:
                 row["scheduled_start"] = scheduled_start
         metadata_names = load_team_names(teams_path)
+        history_settings = load_history_settings(work_directory / "insights" / "history.json")
 
         output: dict[str, Any] = {}
         validation_output: dict[str, Any] = {}
@@ -200,8 +207,10 @@ def main() -> int:
                 row for row in rounds
                 if series_group.get(str(row.get("series_id", ""))) == group
             ]
-            results = evaluate_all(group_rounds, zones, callouts)
-            results.update(evaluate_candidates2(group_rounds, zones, callouts))
+            history = history_for_group(history_settings, group)
+            units = _make_units(group_rounds, history=history if group == "gc" else None)
+            results = evaluate_all(group_rounds, zones, callouts, _units=units)
+            results.update(evaluate_candidates2(group_rounds, zones, callouts, _units=units))
             baseline_audit = _baseline_audit(results)
             baseline_sizes["groups"][group] = baseline_audit
             validation_output[group] = _validation_group(results)
@@ -216,6 +225,7 @@ def main() -> int:
                 for unit in result.get("by_unit", []):
                     unit["team"] = display_names.get(str(unit.get("team", "")), str(unit.get("team", "")))
             output[group] = {
+                "history": history,
                 "candidates": results,
                 "baseline_audit": baseline_audit,
                 "details": [

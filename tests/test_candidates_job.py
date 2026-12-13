@@ -122,7 +122,7 @@ def test_candidates_job_writes_private_aggregates_and_safe_numbers(tmp_path: Pat
     (metadata_directory / "series.csv").write_text(
         "series_id,event,date\n"
         "alpha-series,VCT Fake Event,2026-01-01\n"
-        "gamma-series,Game Changers Fake Event,2026-01-02\n",
+        "gamma-series,Game Changers NA - Split 1 2026,2026-01-02\n",
         encoding="utf-8",
     )
     environment = os.environ.copy()

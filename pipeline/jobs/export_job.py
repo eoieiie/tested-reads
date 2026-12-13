@@ -14,6 +14,7 @@ if __package__ in {None, ""}:
 
 from pipeline.callouts import load_callouts
 from pipeline.export import export_data
+from pipeline.history import load_history_settings
 from pipeline.jobs.placebo_job import _apply_team_specific
 from pipeline.safe import report, report_error
 from pipeline.team_names import load_team_names
@@ -63,6 +64,7 @@ def main() -> int:
         series_group: dict[str, str] = {}
         series_info: dict[str, dict[str, str]] = {}
         series_starts: dict[str, str] = {}
+        series_events: dict[str, str] = {}
         with metadata_path.open(encoding="utf-8", newline="") as metadata_file:
             for row in csv.DictReader(metadata_file):
                 series_id = str(row.get("series_id", ""))
@@ -75,6 +77,7 @@ def main() -> int:
                     continue
                 if series_id:
                     series_group[series_id] = group
+                    series_events[series_id] = event
                     scheduled_start = str(row.get("scheduled_start", ""))
                     if scheduled_start:
                         series_starts[series_id] = scheduled_start
@@ -84,6 +87,9 @@ def main() -> int:
                         "scheduled_start": scheduled_start,
                     }
         for row in rounds:
+            event = series_events.get(str(row.get("series_id", "")))
+            if event:
+                row["event"] = event
             scheduled_start = series_starts.get(str(row.get("series_id", "")))
             if scheduled_start:
                 row["scheduled_start"] = scheduled_start
@@ -95,6 +101,7 @@ def main() -> int:
         if placebo_path.is_file():
             _apply_team_specific(validation, json.loads(placebo_path.read_text(encoding="utf-8")))
         team_names = load_team_names(teams_path)
+        history_settings = load_history_settings(work_directory / "insights" / "history.json")
         output_value = os.environ.get("C9_EXPORT_DIR")
         output_directory = (
             Path(output_value).expanduser().resolve()
@@ -112,6 +119,7 @@ def main() -> int:
             output_directory,
             team_metadata_names=team_names,
             validation_data=validation,
+            history_settings=history_settings,
         )
         report("all.export.files", int(result["files"]))
         report("all.export.total_kb", float(result["total_kb"]))

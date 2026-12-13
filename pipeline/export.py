@@ -15,6 +15,7 @@ from pipeline.callouts import to_minimap
 from pipeline.candidates import _plant_site
 from pipeline.candidates2 import _buy_types
 from pipeline.holdout import evaluate
+from pipeline.history import DEFAULT_HISTORY, history_for_group, team_map_history_rounds
 from pipeline.metrics import _position_at, player_cards
 from pipeline.recommend import (
     _is_passing_item,
@@ -844,15 +845,22 @@ def export_data(
     generated_at: str | None = None,
     team_metadata_names: dict[str, str] | None = None,
     validation_data: dict[str, dict[str, Any]] | None = None,
+    history_settings: dict[str, str] | None = None,
 ) -> dict[str, int | float]:
     """Build and validate all static web JSON exports from aggregate inputs."""
+    history_settings = history_settings or dict(DEFAULT_HISTORY)
     grouped_rounds = {
         group: [row for row in rounds if series_group.get(str(row.get("series_id", ""))) == group]
         for group in ("vct", "gc")
     }
     team_maps: defaultdict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for group, group_rounds in grouped_rounds.items():
+        history = history_for_group(history_settings, group)
         for row in group_rounds:
+            if group == "gc" and history == "na2026":
+                event = str(row.get("event", ""))
+                if not (event.startswith("Game Changers NA - ") and "2026" in event):
+                    continue
             map_name = str(row.get("map", "")).lower()
             for team, side in _defending_teams(row).items():
                 if side == "defender":
@@ -884,6 +892,7 @@ def export_data(
     }
 
     for group in ("vct", "gc"):
+        history = history_for_group(history_settings, group)
         group_metrics = metrics.get(group, {})
         group_candidates = candidates.get(group, {})
         group_rounds = grouped_rounds[group]
@@ -905,16 +914,57 @@ def export_data(
             )
         )
         holdouts = {
-            window: evaluate(group_rounds, zones, window=window)
+            window: evaluate(
+                group_rounds,
+                zones,
+                window=window,
+                history=history if group == "gc" else None,
+            )
             for window in ("t15", "t30")
         }
         recommendation_cache: dict[tuple[str, str], dict[str, list[dict[str, Any]]]] = {}
+        recommendation_round_cache: dict[tuple[str, str], list[dict[str, Any]]] = {}
         group_team_maps = sorted(
             ((team, map_name) for current_group, team, map_name in team_maps if current_group == group),
             key=lambda pair: (pair[0].casefold(), pair[1]),
         )
         for team, map_name in group_team_maps:
-            recommendation_rounds = [row for row in group_rounds if str(row.get("map", "")).lower() == map_name]
+            reference_time = None
+            if group == "gc":
+                team_starts = [
+                    start
+                    for row in group_rounds
+                    if str(row.get("map", "")).lower() == map_name
+                    and (
+                        history != "na2026"
+                        or (
+                            str(row.get("event", "")).startswith("Game Changers NA - ")
+                            and "2026" in str(row.get("event", ""))
+                        )
+                    )
+                    and any(
+                        isinstance(player, dict) and team_identity(player) == team
+                        for player in row.get("players", {}).values()
+                    )
+                    and (start := parse_scheduled_start(row.get("scheduled_start"))) is not None
+                ]
+                recommendation_rounds = (
+                    team_map_history_rounds(
+                        group_rounds,
+                        team,
+                        map_name,
+                        max(team_starts).isoformat(),
+                        history,
+                    )
+                    if team_starts
+                    else []
+                )
+                reference_time = max(team_starts).isoformat() if team_starts else None
+            else:
+                recommendation_rounds = [
+                    row for row in group_rounds if str(row.get("map", "")).lower() == map_name
+                ]
+            recommendation_round_cache[(team, map_name)] = recommendation_rounds
             callout_data = callouts.get(map_name)
             if callout_data is None:
                 raise ExportError(f"missing callouts for map: {map_name}")
@@ -944,7 +994,7 @@ def export_data(
                 team_display_name=display_names[group].get(team, team),
             )
             signal_items = candidate_signal_items(
-                group_rounds,
+                group_rounds if group == "gc" else recommendation_rounds,
                 zones,
                 callouts,
                 team,
@@ -957,6 +1007,8 @@ def export_data(
                     .get("use_today_classes", [])
                 ),
                 series_info=series_info,
+                history=history if group == "gc" else None,
+                reference_time=reference_time,
             )
             attacks.extend(signal_items["attacks"])
             utility.extend(signal_items["utility"])
@@ -986,7 +1038,7 @@ def export_data(
             callout_data = callouts.get(map_name)
             if callout_data is None:
                 raise ExportError(f"missing callouts for map: {map_name}")
-            recommendation_rounds = [row for row in group_rounds if str(row.get("map", "")).lower() == map_name]
+            recommendation_rounds = recommendation_round_cache[(team, map_name)]
             cached = recommendation_cache[(team, map_name)]
             attacks = cached["attacks"]
             utility = cached["utility"]

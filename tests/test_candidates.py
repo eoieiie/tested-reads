@@ -228,6 +228,39 @@ def test_holdout_units_select_latest_game_order_and_exclude_all_test_games() -> 
     assert len(alpha.train) == 10
 
 
+def test_history_holdout_filters_own_training_but_keeps_all_prior_league_series() -> None:
+    rounds = _fixture()
+    earlier_alpha = [
+        {
+            **row,
+            "series_id": "alpha-na-2025",
+            "game_id": "old-map",
+            "game_index": 1,
+            "scheduled_start": "2025-06-01T00:00:00Z",
+            "event": "Game Changers NA - Split 1 2025",
+        }
+        for row in rounds
+        if row["series_id"] == "alpha-series" and row["game_id"] == "old1"
+    ]
+    for row in rounds:
+        row["event"] = (
+            "Game Changers NA - Split 2 2026"
+            if row["series_id"] == "alpha-series"
+            else "Game Changers Championship - 2025"
+        )
+    rounds.extend(earlier_alpha)
+
+    na2026 = next(unit for unit in _make_units(rounds, history="na2026") if unit.team == "Alpha")
+    all_history = next(unit for unit in _make_units(rounds, history="all") if unit.team == "Alpha")
+
+    assert na2026.test_game == all_history.test_game == ("alpha-series", "new2")
+    assert na2026.train == []
+    assert {row["series_id"] for row in all_history.train} == {"alpha-na-2025"}
+    assert {row["series_id"] for row, _team in na2026.league} == {
+        "alpha-na-2025", "gamma-series"
+    }
+
+
 def test_date_order_beats_file_order_and_cross_series_buy_end() -> None:
     rounds = _fixture()
     for row in rounds:

@@ -16,6 +16,7 @@ from pipeline.candidates import (
     site_attack_stats,
 )
 from pipeline.candidates2 import _MIN_TRAIN, _buy_types, _feature_observations
+from pipeline.history import team_map_history_rounds, validate_history
 from pipeline.names import ability_name, agent_name, map_name as display_map, possessive_name
 from pipeline.team_names import team_id as team_identity
 from pipeline.zones import spot_of, zone_of
@@ -809,12 +810,19 @@ def candidate_signal_items(
     usable_features: set[str],
     usable_classes: set[str] | None = None,
     series_info: dict[str, dict[str, Any]] | None = None,
+    history: str | None = None,
+    reference_time: Any = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Build map-level recommendation items for validated candidate signals."""
     result: dict[str, list[dict[str, Any]]] = {"attacks": [], "utility": []}
     features = {"p_att", "p_def", "p_util", "s", "q", "x"} & usable_features
     if not features:
         return result
+    if history is not None:
+        history = validate_history(history)
+        if reference_time is None:
+            return result
+        rounds = team_map_history_rounds(rounds, T, M, reference_time, history)
     map_rounds = [row for row in rounds if str(row.get("map", "")).lower() == M.lower()]
     buy_types = _buy_types(rounds)
     for feature in sorted(features):

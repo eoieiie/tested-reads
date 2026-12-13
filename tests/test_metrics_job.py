@@ -50,7 +50,10 @@ def test_metrics_job_writes_private_aggregates_and_reports_safe_numbers(tmp_path
         _round("fake-vct", "latest", 1, number, 200 + number)
         for number in range(1, 6)
     ]
-    gc_rounds = [_round("fake-gc", "single", 0, 1, 50)]
+    gc_rounds = [
+        _round("fake-gc-early", "early", 0, 1, 50),
+        _round("fake-gc-latest", "latest", 1, 1, 60),
+    ]
     (rounds_directory / "fake.json").write_text(json.dumps(vct_rounds + gc_rounds), encoding="utf-8")
     zones = {
         "testmap": {
@@ -99,8 +102,10 @@ def test_metrics_job_writes_private_aggregates_and_reports_safe_numbers(tmp_path
         encoding="utf-8",
     )
     (metadata_directory / "series.csv").write_text(
-        "series_id,event,date\nfake-vct,VCT Fake Event,2026-01-01\n"
-        "fake-gc,Game Changers Fake Event,2026-01-02\n",
+        "series_id,event,date,scheduled_start\n"
+        "fake-vct,VCT Fake Event,2026-01-01,2026-01-01T00:00:00Z\n"
+        "fake-gc-early,Game Changers NA - Split 1 2026,2026-01-01,2026-01-01T00:00:00Z\n"
+        "fake-gc-latest,Game Changers NA - Split 1 2026,2026-01-02,2026-01-02T00:00:00Z\n",
         encoding="utf-8",
     )
     environment = os.environ.copy()
