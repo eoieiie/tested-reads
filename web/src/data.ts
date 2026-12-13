@@ -35,11 +35,14 @@ export interface HeadlineResult {
 
 export interface PublicCardTest {
   cards: number;
+  selected_cards?: number;
+  excluded_no_casts?: number;
   rounds: number;
   hit_rate: number | null;
   baseline_rate: number | null;
   difference: number | null;
   difference_interval: [number | null, number | null];
+  use_today?: PublicCardTest;
 }
 
 export interface ValidationMetric {

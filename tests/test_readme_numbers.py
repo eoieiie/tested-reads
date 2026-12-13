@@ -113,6 +113,55 @@ def test_public_card_groups_share_one_sentence() -> None:
     assert card_sentences[0].endswith(").")
 
 
+def test_first_screen_and_public_card_results_include_eligible_counts() -> None:
+    """Publish fake selected-card denominators and first-screen results for each group."""
+    index = _index()
+    index["public_card_test"] = {
+        "vct": {"cards": 12, "selected_cards": 15, "excluded_no_casts": 3,
+                "rounds": 31, "hit_rate": 0.6, "baseline_rate": 0.4,
+                "difference": 0.2, "difference_interval": [0.05, 0.3],
+                "use_today": {"cards": 8, "selected_cards": 10, "excluded_no_casts": 2,
+                              "rounds": 20, "hit_rate": 0.65, "baseline_rate": 0.35,
+                              "difference": 0.3, "difference_interval": [0.1, 0.4]}},
+        "gc": {"cards": 6, "selected_cards": 9, "excluded_no_casts": 3,
+               "rounds": 18, "hit_rate": 0.7, "baseline_rate": 0.5,
+               "difference": 0.2, "difference_interval": [0.1, 0.3],
+               "use_today": {"cards": 4, "selected_cards": 7, "excluded_no_casts": 3,
+                             "rounds": 12, "hit_rate": 0.75, "baseline_rate": 0.45,
+                             "difference": 0.3, "difference_interval": [0.15, 0.45]}},
+    }
+
+    rendered = render_numbers(index)
+    assert "12 of 15 selected cards had an eligible cast in the latest match" in rendered
+    assert "6 of 9 selected cards had an eligible cast in the latest match" in rendered
+    first_screen = next(line for line in rendered.split("\n\n") if line.startswith("First-screen test:"))
+    assert "Use today cards picked from earlier matches" in first_screen
+    assert "VCT: 65.0% versus 35.0% league baseline, +30.0 pp (95% CI +10.0 pp to +40.0 pp)" in first_screen
+    assert "8 of 10 first-screen cards had an eligible cast in the latest match" in first_screen
+    assert "Game Changers: 75.0% versus 45.0% league baseline, +30.0 pp (95% CI +15.0 pp to +45.0 pp)" in first_screen
+    assert "4 of 7 first-screen cards had an eligible cast in the latest match" in first_screen
+    index["public_card_test"]["gc"]["use_today"]["difference_interval"] = [-0.01, 0.45]
+    first_screen = next(line for line in render_numbers(index).split("\n\n") if line.startswith("First-screen test:"))
+    assert "VCT: 65.0%" in first_screen
+    assert "Game Changers" not in first_screen
+
+
+def test_first_screen_results_require_a_strictly_positive_interval() -> None:
+    """Suppress each first-screen result whose interval touches or crosses zero."""
+    index = _index()
+    result = {"cards": 3, "selected_cards": 4, "excluded_no_casts": 1,
+              "rounds": 8, "hit_rate": 0.6, "baseline_rate": 0.4,
+              "difference": 0.2, "difference_interval": [-0.01, 0.3]}
+    index["public_card_test"] = {"vct": {"use_today": result}}
+    assert "First-screen test:" not in render_numbers(index)
+    result["difference_interval"][0] = 0
+    assert "First-screen test:" not in render_numbers(index)
+    result["difference_interval"][0] = 0.01
+    assert "VCT: 60.0%" in render_numbers(index)
+    del result["selected_cards"]
+    assert "3 of 4 first-screen cards had an eligible cast" in render_numbers(index)
+
+
 def test_readme_rebuild_orders_validation_and_placebo_before_export() -> None:
     """List the jobs required to reconstruct validation and team-specific copy."""
     readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")

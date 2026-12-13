@@ -3,6 +3,7 @@ import type { EventCoverage, RecommendationItem, TeamMapData } from "./data";
 import {
   formatGroupCoverage,
   formatHeadlineResult,
+  formatFirstScreenTest,
   formatPublicCardTest,
   formatMatchPeriod,
   formatTeamSpecificHeadline,
@@ -135,5 +136,24 @@ describe("brief helpers", () => {
     expect(text).not.toContain("4 cards");
     expect(formatPublicCardTest({ vct: { ...positive, difference_interval: [0, 0.3] }, gc: negative })).toBe("");
     expect(formatPublicCardTest(undefined)).toBe("");
+  });
+
+  it("formats eligible selected and first-screen card counts and gates each interval", () => {
+    const first = { cards: 8, selected_cards: 10, excluded_no_casts: 2, rounds: 20, hit_rate: 0.65, baseline_rate: 0.35, difference: 0.3, difference_interval: [0.1, 0.4] as [number, number] };
+    const second = { ...first, cards: 4, selected_cards: 7, excluded_no_casts: 3, hit_rate: 0.75, baseline_rate: 0.45, difference_interval: [0.15, 0.45] as [number, number] };
+    const vct = { ...first, cards: 12, selected_cards: 15, excluded_no_casts: 3, use_today: first };
+    const gc = { ...second, cards: 6, selected_cards: 9, use_today: second };
+    expect(formatPublicCardTest({ vct, gc })).toContain("12 of 15 selected cards had an eligible cast in the latest match");
+    expect(formatPublicCardTest({ vct, gc })).toContain("6 of 9 selected cards had an eligible cast in the latest match");
+    const text = formatFirstScreenTest({ vct, gc });
+    expect(text).toContain("VCT: 65.0% versus 35.0% league baseline, +30.0 pp (95% CI +10.0 pp to +40.0 pp)");
+    expect(text).toContain("8 of 10 first-screen cards had an eligible cast in the latest match");
+    expect(text).toContain("Game Changers: 75.0% versus 45.0% league baseline, +30.0 pp (95% CI +15.0 pp to +45.0 pp)");
+    expect(text).toContain("4 of 7 first-screen cards had an eligible cast in the latest match");
+    expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, difference_interval: [-0.1, 0.4] } } })).toBe("");
+    expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, difference_interval: [0, 0.4] } } })).toBe("");
+    expect(formatFirstScreenTest({ vct, gc: { ...gc, use_today: { ...second, difference_interval: [null, null] } } })).not.toContain("Game Changers");
+    expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, selected_cards: undefined } } })).toContain("8 of 10 first-screen cards");
+    expect(formatFirstScreenTest(undefined)).toBe("");
   });
 });

@@ -32,7 +32,9 @@ Utility approaches use league-wide attacker movement into the cast callout betwe
 
 Prediction test without public-card selection thresholds: utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.2 pp in Game Changers (95% CI +2.8 pp to +9.5 pp).
 
-Public-card test of selected cards on eligible casts in the latest match (series-cluster bootstrap intervals): VCT: 79 cards, 615 rounds (card-rounds), 43.6% hit rate versus 21.3% league baseline, +22.3 pp (95% CI +16.1 pp to +27.9 pp); Game Changers: 56 cards, 455 rounds (card-rounds), 51.0% hit rate versus 22.1% league baseline, +28.9 pp (95% CI +20.6 pp to +35.7 pp).
+Public-card test of selected cards on eligible casts in the latest match (series-cluster bootstrap intervals): VCT: 79 cards, 615 rounds (card-rounds), 43.6% hit rate versus 21.3% league baseline, +22.3 pp (95% CI +16.1 pp to +27.9 pp); 79 of 109 selected cards had an eligible cast in the latest match; Game Changers: 56 cards, 455 rounds (card-rounds), 51.0% hit rate versus 22.1% league baseline, +28.9 pp (95% CI +20.6 pp to +35.7 pp); 56 of 74 selected cards had an eligible cast in the latest match.
+
+First-screen test: Use today cards picked from earlier matches held in the team's latest match: VCT: 43.0% versus 20.5% league baseline, +22.5 pp (95% CI +15.8 pp to +28.7 pp); 73 of 100 first-screen cards had an eligible cast in the latest match; Game Changers: 53.3% versus 23.0% league baseline, +30.3 pp (95% CI +20.7 pp to +38.5 pp); 52 of 70 first-screen cards had an eligible cast in the latest match.
 
 Other-team check: They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.
 

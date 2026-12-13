@@ -61,8 +61,23 @@ export function formatPublicCardTest(results?: Partial<Record<GroupName, PublicC
     if (!result || result.hit_rate === null || result.baseline_rate === null || result.difference === null
       || result.hit_rate <= result.baseline_rate || result.difference_interval[0] === null
       || result.difference_interval[0] <= 0 || result.difference_interval[1] === null) return [];
-    return [`Public-card test, ${label}: ${formatCount(result.cards)} cards, ${formatCount(result.rounds)} rounds (card-rounds); ${(result.hit_rate * 100).toFixed(1)}% hit rate versus ${(result.baseline_rate * 100).toFixed(1)}% league baseline, ${formatPp(result.difference * 100)} (95% CI ${formatPp(result.difference_interval[0] * 100)} to ${formatPp(result.difference_interval[1] * 100)}).`];
+    const selected = result.selected_cards ?? (result.excluded_no_casts === undefined ? undefined : result.cards + result.excluded_no_casts);
+    const eligible = selected === undefined ? "" : `; ${formatCount(result.cards)} of ${formatCount(selected)} selected cards had an eligible cast in the latest match`;
+    return [`Public-card test, ${label}: ${formatCount(result.cards)} cards, ${formatCount(result.rounds)} rounds (card-rounds); ${(result.hit_rate * 100).toFixed(1)}% hit rate versus ${(result.baseline_rate * 100).toFixed(1)}% league baseline, ${formatPp(result.difference * 100)} (95% CI ${formatPp(result.difference_interval[0] * 100)} to ${formatPp(result.difference_interval[1] * 100)})${eligible}.`];
   }).join(" ");
+}
+
+export function formatFirstScreenTest(results?: Partial<Record<GroupName, PublicCardTest>>): string {
+  const groups = ([ ["vct", "VCT"], ["gc", "Game Changers"] ] as const).flatMap(([group, label]) => {
+    const result = results?.[group]?.use_today;
+    if (!result || result.hit_rate === null || result.baseline_rate === null || result.difference === null
+      || result.hit_rate <= result.baseline_rate || result.difference_interval[0] === null
+      || result.difference_interval[0] <= 0 || result.difference_interval[1] === null) return [];
+    const selected = result.selected_cards ?? (result.excluded_no_casts === undefined ? undefined : result.cards + result.excluded_no_casts);
+    const eligible = selected === undefined ? "" : `; ${formatCount(result.cards)} of ${formatCount(selected)} first-screen cards had an eligible cast in the latest match`;
+    return [`${label}: ${(result.hit_rate * 100).toFixed(1)}% versus ${(result.baseline_rate * 100).toFixed(1)}% league baseline, ${formatPp(result.difference * 100)} (95% CI ${formatPp(result.difference_interval[0] * 100)} to ${formatPp(result.difference_interval[1] * 100)})${eligible}`];
+  });
+  return groups.length ? `First-screen test: Use today cards picked from earlier matches held in the team's latest match: ${groups.join("; ")}.` : "";
 }
 
 export function formatTeamSpecificHeadline(headline: Record<GroupName, boolean>): string {

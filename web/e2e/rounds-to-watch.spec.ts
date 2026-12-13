@@ -300,6 +300,12 @@ test("the fake index default drives selection and user-facing labels", async ({ 
       vct: { model_rate: 0.6, league_rate: 0.4, difference: 0.2, difference_interval: [0.05, 0.35], n: 4038 },
       gc: { model_rate: 0.7, league_rate: 0.5, difference: 0.2, difference_interval: [0.1, 0.3], n: 76 },
     };
+    data.public_card_test = {
+      vct: { cards: 12, selected_cards: 15, excluded_no_casts: 3, rounds: 31, hit_rate: 0.6, baseline_rate: 0.4, difference: 0.2, difference_interval: [0.05, 0.3],
+        use_today: { cards: 8, selected_cards: 10, excluded_no_casts: 2, rounds: 20, hit_rate: 0.65, baseline_rate: 0.35, difference: 0.3, difference_interval: [0.1, 0.4] } },
+      gc: { cards: 6, selected_cards: 9, excluded_no_casts: 3, rounds: 18, hit_rate: 0.7, baseline_rate: 0.5, difference: 0.2, difference_interval: [0.1, 0.3],
+        use_today: { cards: 4, selected_cards: 7, excluded_no_casts: 3, rounds: 12, hit_rate: 0.75, baseline_rate: 0.45, difference: 0.3, difference_interval: [0.15, 0.45] } },
+    };
     data.team_specific_headline = { vct: true, gc: true };
     data.team_specific_other_history_mean_rate = { vct: 0.3, gc: 0.4 };
     data.method = "Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.";
@@ -344,6 +350,9 @@ test("the fake index default drives selection and user-facing labels", async ({ 
   await expect(dialog.locator("section").filter({ hasText: "Headline result" })).toContainText(expectedHeadline);
   await expect(dialog).toContainText("They are specific to the team: with another team's history in place of theirs");
   await expect(dialog).toContainText(index.method);
+  await expect(dialog).toContainText("12 of 15 selected cards had an eligible cast in the latest match");
+  await expect(dialog).toContainText("6 of 9 selected cards had an eligible cast in the latest match");
+  await expect(dialog).toContainText("First-screen test: Use today cards picked from earlier matches held in the team's latest match: VCT: 65.0% versus 35.0% league baseline, +30.0 pp (95% CI +10.0 pp to +40.0 pp); 8 of 10 first-screen cards had an eligible cast in the latest match; Game Changers: 75.0% versus 45.0% league baseline, +30.0 pp (95% CI +15.0 pp to +45.0 pp); 4 of 7 first-screen cards had an eligible cast in the latest match.");
   await expect(dialog).toContainText("How to read a card");
   await expect(dialog).toContainText("valorant-api.com");
   await expect(dialog).toContainText("This project isn't endorsed by Riot Games");

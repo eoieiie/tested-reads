@@ -11,7 +11,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 
 def render_numbers(index: dict[str, Any]) -> str:
-    """Return the headline result, conditional team-specific sentence, and method."""
+    """Return the method and eligible, statistically supported headline results."""
     headline = index["headline"]
 
     def format_difference(value: float) -> str:
@@ -31,21 +31,41 @@ def render_numbers(index: dict[str, Any]) -> str:
         f"{format_difference(gc['difference'])} in Game Changers (95% CI {format_interval(gc['difference_interval'])}).",
     ]
     card_results: list[str] = []
+    first_screen_results: list[str] = []
     for group, label in (("vct", "VCT"), ("gc", "Game Changers")):
-        result = index.get("public_card_test", {}).get(group, {})
-        interval = result.get("difference_interval", [None, None])
-        hit, baseline = result.get("hit_rate"), result.get("baseline_rate")
-        if (isinstance(hit, (int, float)) and isinstance(baseline, (int, float))
-                and hit > baseline and isinstance(interval[0], (int, float)) and interval[0] > 0):
-            card_results.append(
-                f"{label}: {result['cards']:,} cards, {result['rounds']:,} rounds (card-rounds), "
-                f"{hit * 100:.1f}% hit rate versus {baseline * 100:.1f}% league baseline, "
-                f"{format_difference(result['difference'])} (95% CI {format_interval(interval)})"
-            )
+        group_result = index.get("public_card_test", {}).get(group, {})
+        for result, output, card_label in (
+            (group_result, card_results, "selected"),
+            (group_result.get("use_today", {}), first_screen_results, "first-screen"),
+        ):
+            interval = result.get("difference_interval", [None, None])
+            hit, baseline = result.get("hit_rate"), result.get("baseline_rate")
+            if not (isinstance(hit, (int, float)) and isinstance(baseline, (int, float))
+                    and hit > baseline and isinstance(interval[0], (int, float)) and interval[0] > 0
+                    and isinstance(interval[1], (int, float)) and isinstance(result.get("difference"), (int, float))):
+                continue
+            rates = (f"{hit * 100:.1f}% versus {baseline * 100:.1f}% league baseline, "
+                     f"{format_difference(result['difference'])} (95% CI {format_interval(interval)})")
+            selected = result.get("selected_cards")
+            if selected is None and isinstance(result.get("excluded_no_casts"), int):
+                selected = result["cards"] + result["excluded_no_casts"]
+            eligible = (f"; {result['cards']:,} of {selected:,} {card_label} cards had an eligible cast in the latest match"
+                        if isinstance(selected, int) else "")
+            if card_label == "selected":
+                output.append(f"{label}: {result['cards']:,} cards, {result['rounds']:,} rounds (card-rounds), "
+                              f"{hit * 100:.1f}% hit rate versus {baseline * 100:.1f}% league baseline, "
+                              f"{format_difference(result['difference'])} (95% CI {format_interval(interval)}){eligible}")
+            else:
+                output.append(f"{label}: {rates}{eligible}")
     if card_results:
         lines.append(
             "Public-card test of selected cards on eligible casts in the latest match "
             "(series-cluster bootstrap intervals): " + "; ".join(card_results) + "."
+        )
+    if first_screen_results:
+        lines.append(
+            "First-screen test: Use today cards picked from earlier matches held in the team's latest match: "
+            + "; ".join(first_screen_results) + "."
         )
     team_specific = index.get("team_specific_headline", {})
     if team_specific.get("vct") is True and team_specific.get("gc") is True:
