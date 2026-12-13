@@ -1,0 +1,72 @@
+import { expect, test } from "@playwright/test";
+
+test("player habit history and goals persist, reset, and round-trip", async ({ page }) => {
+  await page.route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.players = { vct: "players/habit-test.json" };
+    await route.fulfill({ response, json: data });
+  });
+  const first = { date: "2026-01-02T00:00:00Z", event: "Fake Stage 1", k: 20, n: 30 };
+  const second = { date: "2026-02-02T00:00:00Z", event: "Fake Stage 2", k: 25, n: 30 };
+  const fakeHabit = {
+    key: "fake-habit", map: "fakemapa", agent: "Sova", zone: "A Main", label: "Strong", league_rate: 0.3,
+    k: 45, n: 60, series: [second, first], by_event: [second, first].map(({ event, k, n }) => ({ event, k, n })),
+  };
+  await page.route("**/data-fake/players/habit-test.json", (route) => route.fulfill({ json: {
+    group: "vct", team: "Cloud9", roster: [{ player: "Fake One", agents: ["Sova"], lanes: {}, habits: [
+      fakeHabit, { ...fakeHabit, key: "small-fake", n: 7, label: "Too few rounds" },
+    ] }],
+  } }));
+
+  await page.goto("/?data=fake&team=fake-bravo&tab=players");
+  const player = page.locator(".roster-card").first();
+  await player.getByRole("button", { name: "Habits", exact: true }).click();
+  const habit = player.locator(".player-habit").first();
+  await expect(player).not.toContainText("Too few rounds");
+  await expect(habit.locator(".habit-event-name")).toHaveText(["Fake Stage 1", "Fake Stage 2"]);
+  await expect(habit.locator(".habit-total")).toHaveText("45/60 · 75%");
+  expect(await habit.locator(".habit-bar span").first().evaluate((bar) => parseFloat((bar as HTMLElement).style.width))).toBeCloseTo(100 * 20 / 30);
+  await habit.locator("input[type=range]").fill("0");
+  await expect(habit.locator(".habit-total")).toHaveText("20/30 · 67%");
+  await habit.locator("input[type=range]").fill("1");
+  const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  await expect(habit.getByLabel("Goal start")).toHaveValue(today);
+  await habit.getByLabel("Goal start").fill("2026-02-02");
+  await habit.getByRole("button", { name: "Change this habit" }).click();
+  await expect(habit.locator(".habit-comparison")).toContainText("Before 2026-02-02");
+  await expect(habit.locator(".habit-comparison")).toContainText("From 2026-02-02");
+  await expect(habit.locator(".habit-comparison strong")).toHaveText(["20/30 · 67%", "25/30 · 83%"]);
+  await habit.locator("input[type=range]").fill("0");
+  await expect(habit.locator(".habit-comparison strong")).toHaveText(["20/30 · 67%", "0/0 · —"]);
+
+  await page.reload();
+  await player.getByRole("button", { name: "Habits", exact: true }).click();
+  await expect(habit.getByRole("button", { name: "Remove goal" })).toBeVisible();
+  await expect(habit.locator(".habit-comparison strong")).toHaveText(["20/30 · 67%", "25/30 · 83%"]);
+  await page.getByRole("button", { name: "Coach", exact: true }).click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export" }).click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+  const exported = Buffer.concat(chunks);
+  expect(JSON.parse(exported.toString()).goals).toEqual([expect.objectContaining({ player: "Fake One", habit_key: "fake-habit", target_date: "2026-02-02", created_at: expect.any(String) })]);
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(habit.getByRole("button", { name: "Change this habit" })).toBeVisible();
+  await expect(habit.locator(".habit-comparison")).toHaveCount(0);
+  const chooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await (await chooserPromise).setFiles({ name: "coach.json", mimeType: "application/json", buffer: exported });
+  await expect(habit.getByRole("button", { name: "Remove goal" })).toBeVisible();
+  await expect(habit.locator(".habit-comparison strong")).toHaveText(["20/30 · 67%", "25/30 · 83%"]);
+  const widths = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth, body: document.body.scrollWidth }));
+  expect(widths.document).toBeLessThanOrEqual(widths.viewport);
+  expect(widths.body).toBeLessThanOrEqual(widths.viewport);
+  await habit.getByRole("button", { name: "Remove goal" }).click();
+  await expect(habit.getByRole("button", { name: "Change this habit" })).toBeVisible();
+  await expect(habit.getByLabel("Goal start")).toHaveValue(today);
+});

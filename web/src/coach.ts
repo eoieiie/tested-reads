@@ -24,13 +24,20 @@ export interface CoachEvent {
   t: number;
 }
 
+export interface CoachGoal {
+  player: string;
+  habit_key: string;
+  target_date: string;
+  created_at: string;
+}
+
 export interface CoachProfile {
   version: 1;
   prep_first: PrepFirst | null;
   events: CoachEvent[];
   pins: string[];
   notes: Record<string, string>;
-  goals: string[];
+  goals: CoachGoal[];
 }
 
 export interface CoachStorageLike {
@@ -90,7 +97,7 @@ function isFacets(value: unknown): value is CoachFacets {
 function validateProfile(value: unknown): CoachProfile {
   if (!isRecord(value) || value.version !== 1) throw new TypeError("not a Tested Reads coach file");
   if (value.prep_first !== null && !isPrepFirst(value.prep_first)) throw new TypeError("not a Tested Reads coach file");
-  if (!Array.isArray(value.events) || !Array.isArray(value.pins) || !Array.isArray(value.goals) || !isRecord(value.notes)) {
+  if (!Array.isArray(value.events) || !Array.isArray(value.pins) || (value.goals !== undefined && !Array.isArray(value.goals)) || !isRecord(value.notes)) {
     throw new TypeError("not a Tested Reads coach file");
   }
   const events = value.events.map((event): CoachEvent => {
@@ -104,8 +111,11 @@ function validateProfile(value: unknown): CoachProfile {
     }
     return { key: event.key, verdict: event.verdict as CoachVerdict, facets: { ...event.facets }, t: event.t };
   });
+  const goals = (value.goals ?? []) as unknown[];
   if (!value.pins.every((pin) => typeof pin === "string")
-    || !value.goals.every((goal) => typeof goal === "string")
+    || !goals.every((goal) => isRecord(goal) && typeof goal.player === "string" && typeof goal.habit_key === "string"
+      && typeof goal.target_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(goal.target_date)
+      && typeof goal.created_at === "string" && goal.created_at.length > 0)
     || Object.values(value.notes).some((note) => typeof note !== "string")) {
     throw new TypeError("not a Tested Reads coach file");
   }
@@ -115,7 +125,7 @@ function validateProfile(value: unknown): CoachProfile {
     events,
     pins: [...value.pins] as string[],
     notes: { ...value.notes } as Record<string, string>,
-    goals: [...value.goals] as string[],
+    goals: (goals as CoachGoal[]).map((goal) => ({ ...goal })),
   };
 }
 

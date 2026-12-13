@@ -875,6 +875,71 @@ main {
   margin: 3px 0;
 }
 
+.player-habit {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.player-habit h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+}
+
+.habit-events {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+}
+
+.habit-event-name {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.habit-event-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.habit-bar {
+  flex: 1;
+  height: 6px;
+  background: var(--border);
+}
+
+.habit-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.habit-date-label {
+  display: block;
+  margin-top: 8px;
+}
+
+.habit-date-label input {
+  display: block;
+  width: 100%;
+  margin: 4px 0;
+  accent-color: var(--accent);
+}
+
+.habit-goal,
+.habit-comparison {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 6px 0;
+}
+
+.habit-goal input {
+  max-width: 100%;
+}
+
 .empty-state {
   margin: 12px 2px;
   color: var(--muted);

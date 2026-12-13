@@ -175,6 +175,19 @@ describe("coach profile", () => {
     expect(() => parseCoachProfile(JSON.stringify({ ...before, pins: [4] }))).toThrow("not a Tested Reads coach file");
   });
 
+  it("round-trips goals and accepts older profiles without goals", () => {
+    const goal = { player: "Player01", habit_key: "fake|habit", target_date: "2026-01-02", created_at: "2026-01-01T12:00:00.000Z" };
+    const profile = { ...emptyProfile(), goals: [goal] };
+    const store = createCoachStore(new MemoryStorage());
+    store.save(profile);
+    expect(parseCoachProfile(exportCoachProfile(store.get()))).toEqual(profile);
+    const { goals: _goals, ...oldProfile } = profile;
+    expect(parseCoachProfile(JSON.stringify(oldProfile)).goals).toEqual([]);
+    expect(() => parseCoachProfile(JSON.stringify({ ...profile, goals: [{ ...goal, target_date: 1 }] }))).toThrow();
+    store.reset();
+    expect(store.get().goals).toEqual([]);
+  });
+
   it("stores under the versioned key and falls back to memory when storage is unavailable", () => {
     const storage = new MemoryStorage();
     const store = createCoachStore(storage);

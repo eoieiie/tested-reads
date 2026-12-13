@@ -11,6 +11,8 @@ import {
   type PlayerCard,
   type PlayerRoster,
   type RecommendationItem,
+  type RosterHabit,
+  type RosterPlayer,
   type TeamEntry,
   type TeamMapData,
 } from "./data";
@@ -54,6 +56,7 @@ import {
 } from "./coach";
 import { COACH_PRESETS } from "./coachPresets";
 import { playerLines, playerMap } from "./players";
+import { recomputeUntil, sortEventsByDate, splitAtGoal } from "./habits";
 import "./style.css";
 
 const mount = document.querySelector<HTMLDivElement>("#app");
@@ -74,6 +77,9 @@ if (mount) {
   let watchPanelLocation: "today" | "list" | "" = "";
   let operatorLayerActive = false;
   let habitView: "players" | "operator" = "players";
+  const openPlayerHabits = new Set<string>();
+  const habitDates = new Map<string, string>();
+  const goalDates = new Map<string, string>();
   const coachStore = createCoachStore();
   let coachProfile = coachStore.get();
   let coachPanelOpen = false;
@@ -297,6 +303,31 @@ if (mount) {
       }).join("")}</div>`;
   };
 
+  const habitId = (player: RosterPlayer, habit: RosterHabit): string => JSON.stringify([player.player, habit.key]);
+  const habitMetric = (counts: { k: number; n: number; rate: number | null }): string =>
+    `${formatKn(counts.k, counts.n)} · ${counts.rate === null ? "—" : formatPercent(counts.rate)}`;
+
+  const goalComparison = (habit: RosterHabit, goalDate: string, date: string): string => {
+    const split = splitAtGoal(habit.series, goalDate, date);
+    return `<span>Before ${escapeHtml(goalDate)}<br><strong>${habitMetric(split.before)}</strong></span><span>From ${escapeHtml(goalDate)}<br><strong>${habitMetric(split.after)}</strong></span>`;
+  };
+
+  const playerHabit = (player: RosterPlayer, habit: RosterHabit, habitIndex: number): string => {
+    const id = habitId(player, habit);
+    const dates = [...new Set(habit.series.map((entry) => entry.date.slice(0, 10)).filter(Boolean))].sort();
+    const date = dates.includes(habitDates.get(id) ?? "") ? habitDates.get(id)! : dates[dates.length - 1] ?? "";
+    const goal = coachProfile.goals.find((entry) => entry.player === player.player && entry.habit_key === habit.key);
+    const events = sortEventsByDate(habit.by_event, habit.series);
+    const goalDate = goalDates.get(id) ?? new Date().toLocaleDateString("en-CA");
+    return `<section class="player-habit" data-habit-index="${habitIndex}">
+      <h4>${escapeHtml(featureLabel(habit.map))} · ${escapeHtml(featureLabel(habit.agent))} · ${escapeHtml(habit.zone)} · ${escapeHtml(habit.label)}</h4>
+      <div class="habit-events">${events.map((entry) => `<div class="habit-event"><span class="habit-event-name">${escapeHtml(entry.event)}</span><div class="habit-event-row"><span class="habit-bar"><span style="width:${entry.n ? Math.max(0, Math.min(100, 100 * entry.k / entry.n)) : 0}%"></span></span><span>${formatKn(entry.k, entry.n)}</span></div></div>`).join("")}</div>
+      ${dates.length ? `<label class="habit-date-label">Through <output class="habit-date">${escapeHtml(date)}</output><input type="range" data-action="habit-date" min="0" max="${dates.length - 1}" value="${dates.indexOf(date)}" aria-label="History date for ${escapeHtml(habit.label)} ${escapeHtml(habit.zone)}"></label>` : "<p>No dated history</p>"}
+      <p class="habit-total">${habitMetric(recomputeUntil(habit.series, date))}</p>
+      ${goal ? `<div class="habit-comparison">${goalComparison(habit, goal.target_date, date)}</div><button class="outline-button" data-action="remove-goal">Remove goal</button>` : `<div class="habit-goal"><label>Goal start <input type="date" data-action="goal-date" value="${escapeHtml(goalDate)}" required></label><button class="outline-button" data-action="set-goal">Change this habit</button></div>`}
+    </section>`;
+  };
+
   const rosterSection = (roster: PlayerRoster, map: string): string => `<div class="roster-cards">${roster.roster.map((player, index) => {
     const chosenMap = playerMap(player, map);
     const lane = chosenMap ? player.lanes[chosenMap] : null;
@@ -313,8 +344,22 @@ if (mount) {
         const habit = line.habit;
         return `<p>You: ${escapeHtml(habit.label)} · ${formatKn(habit.k, habit.n)}</p>`;
       }).join("")}
+      <button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>
+      ${openPlayerHabits.has(player.player) ? `<div class="player-habits">${player.habits.map((habit, habitIndex) => habit.n >= 8 ? playerHabit(player, habit, habitIndex) : "").join("") || "<p>No measured habits yet.</p>"}</div>` : ""}
     </article>`;
   }).join("")}</div>`;
+
+  const selectedPlayer = (element: Element): RosterPlayer | undefined => {
+    const card = element.closest<HTMLElement>("[data-player-card]");
+    return card ? rosterData?.roster[Number(card.dataset.playerCard)] : undefined;
+  };
+
+  const selectedPlayerHabit = (element: Element): { player: RosterPlayer; habit: RosterHabit; section: HTMLElement } | undefined => {
+    const player = selectedPlayer(element);
+    const section = element.closest<HTMLElement>("[data-habit-index]");
+    const habit = section && player?.habits[Number(section.dataset.habitIndex)];
+    return player && section && habit ? { player, habit, section } : undefined;
+  };
 
   const watchPanel = (item: RecommendationItem, location: "today" | "list"): string => {
     if (!watchPanelOpen || watchPanelLocation !== location || state?.item !== keyForItem(item)) return "";
@@ -600,9 +645,33 @@ if (mount) {
     }
   };
 
+  mount.addEventListener("input", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || target.dataset.action !== "habit-date") return;
+    const selection = selectedPlayerHabit(target);
+    if (!selection) return;
+    const { player, habit, section } = selection;
+    const dates = [...new Set(habit.series.map((entry) => entry.date.slice(0, 10)).filter(Boolean))].sort();
+    const date = dates[Number(target.value)];
+    if (!date) return;
+    habitDates.set(habitId(player, habit), date);
+    const dateOutput = section.querySelector<HTMLElement>(".habit-date");
+    const total = section.querySelector<HTMLElement>(".habit-total");
+    if (dateOutput) dateOutput.textContent = date;
+    if (total) total.textContent = habitMetric(recomputeUntil(habit.series, date));
+    const goal = coachProfile.goals.find((entry) => entry.player === player.player && entry.habit_key === habit.key);
+    const comparison = section.querySelector<HTMLElement>(".habit-comparison");
+    if (goal && comparison) comparison.innerHTML = goalComparison(habit, goal.target_date, date);
+  });
+
   mount.addEventListener("change", (event) => {
     if (!state || !index) return;
     const target = event.target;
+    if (target instanceof HTMLInputElement && target.dataset.action === "goal-date") {
+      const selection = selectedPlayerHabit(target);
+      if (selection) goalDates.set(habitId(selection.player, selection.habit), target.value);
+      return;
+    }
     if (target instanceof HTMLTextAreaElement && target.dataset.action === "coach-note-field") {
       const key = target.dataset.cardKey;
       if (!key) return;
@@ -621,6 +690,7 @@ if (mount) {
         try {
           coachProfile = parseCoachProfile(serialized);
           coachStore.save(coachProfile);
+          goalDates.clear();
           coachStore.dismissQuestion();
           exampleProfileActive = false;
           state.notice = "";
@@ -666,7 +736,32 @@ if (mount) {
     const button = target.closest<HTMLElement>("[data-action]");
     if (!button) return;
     const action = button.dataset.action;
-    if (action === "brief") {
+    if (action === "toggle-player-habits") {
+      const player = selectedPlayer(button);
+      if (!player) return;
+      if (openPlayerHabits.has(player.player)) openPlayerHabits.delete(player.player);
+      else openPlayerHabits.add(player.player);
+      render();
+    } else if (action === "set-goal" || action === "remove-goal") {
+      const selection = selectedPlayerHabit(button);
+      if (!selection) return;
+      const { player, habit, section } = selection;
+      const goals = coachProfile.goals.filter((goal) => goal.player !== player.player || goal.habit_key !== habit.key);
+      if (action === "set-goal") {
+        const input = section.querySelector<HTMLInputElement>("[data-action='goal-date']");
+        if (!input?.value || !input.checkValidity()) {
+          input?.reportValidity();
+          return;
+        }
+        goals.push({ player: player.player, habit_key: habit.key, target_date: input.value, created_at: new Date().toISOString() });
+      } else {
+        goalDates.delete(habitId(player, habit));
+      }
+      coachProfile = { ...coachProfile, goals };
+      coachStore.save(coachProfile);
+      exampleProfileActive = false;
+      render();
+    } else if (action === "brief") {
       const params = new URLSearchParams({ view: "brief", team: state.team, map: state.map });
       if (dataRoot === "data-fake") params.set("data", "fake");
       window.open(`${window.location.pathname}?${params.toString()}`, "_blank");
@@ -805,6 +900,7 @@ if (mount) {
       if (!window.confirm("Reset your coach profile?")) return;
       coachStore.reset();
       coachProfile = coachStore.get();
+      goalDates.clear();
       exampleProfileActive = false;
       noteEditorKey = "";
       state.notice = "";
