@@ -24,17 +24,15 @@ On Haven, FlyQuest Red's Jazzyk1ns (Killjoy) cast Turret from C Garage in 48 of 
 
 ## How the reads are checked
 
-Each public card needs at least eight rounds, with the league rate outside the team's Wilson 95% interval. The headline, interval, and method below are generated from `web/public/data/index.json` by `.venv/bin/python tools/readme_numbers.py`.
-
-Utility reads use earlier matches to test each team's latest match against a league baseline built from matches before it. Other cards are shown only when their measured rate stands out from the corresponding league baseline.
-
-Time zero is the end of the buy phase, when barriers drop. Utility reads include buy-phase casts and casts through 20 s after barriers drop; their denominator is the player's defence rounds on the map in which they used that ability in that window. The league rate compares the same agent and ability on the same map, excluding the opponent team. A cast spot is where the player stood when using the ability.
-
-Utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.2 pp in Game Changers (95% CI +2.8 pp to +9.5 pp).
-
-They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.
+Each public card needs at least eight rounds, with the league rate outside the team's Wilson 95% interval; the method and results below are generated from `web/public/data/index.json` by `.venv/bin/python tools/readme_numbers.py`.
 
 Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.
+
+Prediction test without public-card selection thresholds: utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.2 pp in Game Changers (95% CI +2.8 pp to +9.5 pp).
+
+Public-card test of selected cards on eligible casts in the latest match (series-cluster bootstrap intervals): VCT: 79 cards, 615 rounds (card-rounds), 43.6% hit rate versus 21.3% league baseline, +22.3 pp (95% CI +16.1 pp to +27.9 pp); Game Changers: 56 cards, 455 rounds (card-rounds), 51.0% hit rate versus 22.1% league baseline, +28.9 pp (95% CI +20.6 pp to +35.7 pp).
+
+Other-team check: They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.
 
 ## Open the demo
 
@@ -62,6 +60,7 @@ export C9_LOG_DIR="$C9_WORK_DIR/logs"
 .venv/bin/python tools/safe_run.py pipeline.jobs.history_compare_job
 .venv/bin/python tools/safe_run.py pipeline.jobs.candidates_job
 .venv/bin/python tools/safe_run.py pipeline.jobs.metrics_job
+.venv/bin/python tools/safe_run.py pipeline.jobs.other_team_history_job
 .venv/bin/python tools/safe_run.py pipeline.jobs.export_job
 .venv/bin/python tools/readme_numbers.py
 .venv/bin/python tools/make_fake_export.py

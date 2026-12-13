@@ -74,3 +74,49 @@ def test_readme_event_prefixes_match_extract_export() -> None:
 
     assert event_argument is not None
     assert tuple(event_argument.group(1).split(",")) == EXPORT_EVENT_PREFIXES
+
+
+def test_public_card_sentence_is_generated_only_for_positive_intervals() -> None:
+    """Publish each group's card result only when its confidence interval clears zero."""
+    index = _index()
+    index["public_card_test"] = {
+        "vct": {"cards": 12, "rounds": 31, "hit_rate": 0.6, "baseline_rate": 0.4,
+                "difference": 0.2, "difference_interval": [0.05, 0.3]},
+        "gc": {"cards": 4, "rounds": 10, "hit_rate": 0.4, "baseline_rate": 0.5,
+               "difference": -0.1, "difference_interval": [-0.2, 0.02]},
+    }
+    rendered = render_numbers(index)
+    assert "Public-card test" in rendered
+    assert "12 cards" in rendered and "31 rounds" in rendered
+    assert "60.0%" in rendered and "40.0%" in rendered
+    assert "+20.0 pp" in rendered and "+5.0 pp to +30.0 pp" in rendered
+    assert "4 cards" not in rendered
+    index["public_card_test"]["vct"]["difference_interval"][0] = 0
+    assert "Public-card test" not in render_numbers(index)
+
+
+def test_public_card_groups_share_one_sentence() -> None:
+    """Render both positive group results in one public-card test sentence."""
+    index = _index()
+    index["public_card_test"] = {
+        "vct": {"cards": 12, "rounds": 31, "hit_rate": 0.6, "baseline_rate": 0.4,
+                "difference": 0.2, "difference_interval": [0.05, 0.3]},
+        "gc": {"cards": 4, "rounds": 10, "hit_rate": 0.7, "baseline_rate": 0.5,
+               "difference": 0.2, "difference_interval": [0.1, 0.3]},
+    }
+
+    paragraphs = render_numbers(index).split("\n\n")
+    card_sentences = [paragraph for paragraph in paragraphs if paragraph.startswith("Public-card test")]
+    assert len(card_sentences) == 1
+    assert "VCT: 12 cards, 31 rounds" in card_sentences[0]
+    assert "Game Changers: 4 cards, 10 rounds" in card_sentences[0]
+    assert card_sentences[0].endswith(").")
+
+
+def test_readme_rebuild_orders_validation_and_placebo_before_export() -> None:
+    """List the jobs required to reconstruct validation and team-specific copy."""
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    section = readme.split("## Rebuild the aggregates", 1)[1].split("## Tests", 1)[0]
+    jobs = ["extract_job", "zones_job", "history_compare_job", "candidates_job",
+            "metrics_job", "pipeline.jobs.other_team_history_job", "export_job", "readme_numbers.py"]
+    assert [section.index(job) for job in jobs] == sorted(section.index(job) for job in jobs)

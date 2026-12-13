@@ -1329,6 +1329,10 @@ def export_data(
         "cloud9_opponents": cloud9_opponents,
         "coverage": group_coverage,
         "headline": headline,
+        "public_card_test": {
+            group: validation_for_index[group].get("public_card_test", {})
+            for group in ("vct", "gc")
+        },
         "team_specific_headline": team_specific_headline,
         "team_specific_other_history_mean_rate": team_specific_placebo_mean_rate,
         "method": "Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.",

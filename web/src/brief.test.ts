@@ -3,6 +3,7 @@ import type { EventCoverage, RecommendationItem, TeamMapData } from "./data";
 import {
   formatGroupCoverage,
   formatHeadlineResult,
+  formatPublicCardTest,
   formatMatchPeriod,
   formatTeamSpecificHeadline,
   selectBriefItems,
@@ -122,5 +123,17 @@ describe("brief helpers", () => {
     );
     expect(formatTeamSpecificHeadline({ vct: true, gc: true })).toContain("They are specific to the team");
     expect(formatTeamSpecificHeadline({ vct: true, gc: false })).toBe("");
+  });
+
+  it("only displays public-card results with a positive lower bound and lift", () => {
+    const positive = { cards: 12, rounds: 31, hit_rate: 0.6, baseline_rate: 0.4, difference: 0.2, difference_interval: [0.05, 0.3] as [number, number] };
+    const negative = { ...positive, cards: 4, difference: -0.1, difference_interval: [-0.2, 0.02] as [number, number] };
+    const text = formatPublicCardTest({ vct: positive, gc: negative });
+    expect(text).toContain("12 cards");
+    expect(text).toContain("60.0%");
+    expect(text).toContain("+5.0 pp to +30.0 pp");
+    expect(text).not.toContain("4 cards");
+    expect(formatPublicCardTest({ vct: { ...positive, difference_interval: [0, 0.3] }, gc: negative })).toBe("");
+    expect(formatPublicCardTest(undefined)).toBe("");
   });
 });

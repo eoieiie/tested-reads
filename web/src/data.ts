@@ -33,6 +33,15 @@ export interface HeadlineResult {
   n: number;
 }
 
+export interface PublicCardTest {
+  cards: number;
+  rounds: number;
+  hit_rate: number | null;
+  baseline_rate: number | null;
+  difference: number | null;
+  difference_interval: [number | null, number | null];
+}
+
 export interface ValidationMetric {
   model_rate: number | null;
   baseline_rate: number | null;
@@ -70,6 +79,7 @@ export interface IndexData {
   generated_at: string;
   coverage: Record<GroupName, EventCoverage>;
   headline: Record<GroupName, HeadlineResult>;
+  public_card_test?: Partial<Record<GroupName, PublicCardTest>>;
   team_specific_headline: Record<GroupName, boolean>;
   team_specific_other_history_mean_rate: Record<GroupName, number | null>;
   groups: Record<GroupName, TeamEntry[]>;

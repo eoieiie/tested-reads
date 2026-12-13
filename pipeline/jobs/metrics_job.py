@@ -10,6 +10,7 @@ from statistics import median
 from typing import Any
 
 from pipeline.callouts import load_callouts
+from pipeline.card_holdout import evaluate as evaluate_public_cards
 from pipeline.habits import rank_habits_by_team_map
 from pipeline.holdout import evaluate
 from pipeline.history import history_for_group, load_history_settings
@@ -37,6 +38,7 @@ def main() -> int:
 
         zones = json.loads(zones_path.read_text(encoding="utf-8"))
         callouts_path = work_directory / "callouts.json"
+        callouts = {}
         if callouts_path.is_file():
             callouts = load_callouts(callouts_path)
             for map_name, map_info in callouts.items():
@@ -171,6 +173,7 @@ def main() -> int:
             }
             strong = holdout["strong"]
             validation_group = validation_output.setdefault(group, {})
+            validation_group["public_card_test"] = evaluate_public_cards(group_rounds, callouts, history)
             validation_group["habits_strong"] = {
                 "model_rate": strong.get("card"),
                 "baseline_rate": strong.get("agent"),

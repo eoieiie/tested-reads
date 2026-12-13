@@ -424,6 +424,7 @@ def utility_to_clear(
     *,
     series_info: dict[str, dict[str, Any]] | None = None,
     validated: bool = True,
+    include_player_id: bool = False,
 ) -> list[dict[str, Any]]:
     """Find each opponent defender's most common early A3 utility cast spot."""
     del zones
@@ -502,6 +503,8 @@ def utility_to_clear(
                 matches_total=matches_total,
             )
         item.update({"player": name, "agent": agent, "ability": ability, "spot": spot})
+        if include_player_id:
+            item["player_id"] = player_id
         item["stat"] = f"{k} of {n} uses · league {100 * _rate(league_k, league_n):.0f}%"
         recommendations.append(item)
     recommendations.sort(key=lambda item: (-item["score"], -item["n"], item["title"].casefold()))
