@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { densityLegendLabels, densityThresholds } from "../src/map";
 
 test.afterEach(async ({ page }) => {
   const pageText = await page.locator("body").innerText().catch(() => "");
@@ -45,7 +46,9 @@ test("default plans are distinct, details expand, and tabs contain actual reads"
   await expect(cards).toHaveCount(3);
   const plans = await cards.locator(".recommendation-plan").allTextContents();
   expect(new Set(plans).size).toBe(3);
-  expect(plans.join(" ")).toMatch(/Turret.*Alarmbot.*Nanoswarm/i);
+  const index = await (await page.request.get("/data/index.json")).json();
+  const exported = await (await page.request.get(`/data/teams/${index.default.team}/${index.default.map}.json`)).json();
+  expect(plans).toEqual(exported.today.map((card: { plan: string }) => `Plan for it ${card.plan}`));
   const detail = cards.first().locator(".recommendation-detail");
   await expect(detail).toBeHidden();
   await cards.first().locator("summary").click();
@@ -62,6 +65,9 @@ test("default plans are distinct, details expand, and tabs contain actual reads"
       expect(await content.locator(".today-card").count()).toBeGreaterThan(0);
     }
   }
+  await page.goto("/?team=flyquest-red&map=haven");
+  const havenPlans = await cards.locator(".recommendation-plan").allTextContents();
+  expect(havenPlans.join(" ")).toMatch(/Turret.*Alarmbot.*Nanoswarm/i);
 });
 
 for (const width of [1280, 390]) {
@@ -85,16 +91,22 @@ for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     const legend = page.getByLabel("Map legend");
-    await expect(legend.locator(".legend-title")).toHaveText("C Garage · Turret");
+    const index = await (await page.request.get("/data/index.json")).json();
+    const exported = await (await page.request.get(`/data/teams/${index.default.team}/${index.default.map}.json`)).json();
+    await expect(legend.locator(".legend-title")).toHaveText(exported.today[0].headline.split(",")[0]);
     await expect(legend).toContainText("◎ cast spot");
     await expect(legend).not.toContainText("(when available)");
     await expect(legend).not.toContainText("Cast spot: C Garage");
+    await expect(legend).not.toContainText(`Cast spot: ${exported.today[0].spot}`);
     await expect(legend).toContainText("heat: this player's early defence utility casts");
-    await expect(legend.locator(".legend-step")).toHaveText(["1", "2", "3", "4+"]);
+    await expect(legend.locator(".legend-step")).toHaveText(densityLegendLabels(densityThresholds(exported.today[0].layer.cells)));
     await expect(legend.locator(".legend-unit")).toHaveText("casts");
     await expect(legend).toContainText("A B C sites");
     expect(await legend.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await legend.evaluate((element) => element.clientWidth));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.goto("/?team=flyquest-red&map=haven");
+    await expect(legend.locator(".legend-title")).toHaveText("C Garage · Turret");
+    await expect(legend.locator(".legend-step")).toHaveText(["1", "2", "3", "4+"]);
   });
 }
 

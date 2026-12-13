@@ -223,25 +223,26 @@ def _item(
 
 
 def _approach_for_spot(spot: str, info: dict[str, Any]) -> str | None:
-    """Find the nearest named callout towards attacker spawn from a cast callout."""
+    """Choose a sufficiently spawnward callout, preferring the cast region and Mid."""
     callouts = info.get("callouts", [])
     named = [(spot_of((item["x"], item["y"]), {"callouts": [item]}), item) for item in callouts]
     cast = next((item for name, item in named if name == spot), None)
-    if cast is None:
-        return None
     spawn = next((item for _, item in named if "attacker" in str(item["super"]).lower()
                   and "spawn" in str(item["region"]).lower()), None)
-    cast_spawn_distance = (math.hypot(cast["x"] - spawn["x"], cast["y"] - spawn["y"])
-                           if spawn else None)
+    if cast is None or spawn is None:
+        return None
+    cast_spawn_distance = math.hypot(cast["x"] - spawn["x"], cast["y"] - spawn["y"])
+    cast_region = str(cast["super"]).strip().casefold()
     eligible = [
         (name, item) for name, item in named
-        if name != spot and "defender" not in str(item["super"]).lower()
-        and ("attacker" in str(item["super"]).lower() or (
-            spawn is not None and cast_spawn_distance is not None
-            and math.hypot(item["x"] - spawn["x"], item["y"] - spawn["y"]) < cast_spawn_distance
-        ))
+        if name != spot and "spawn" not in f'{item["super"]} {item["region"]}'.casefold()
+        and math.hypot(item["x"] - spawn["x"], item["y"] - spawn["y"]) <= cast_spawn_distance - 1000
     ]
-    nearest = min(eligible, key=lambda pair: (math.hypot(pair[1]["x"] - cast["x"], pair[1]["y"] - cast["y"]), pair[0]), default=None)
+    nearest = min(eligible, key=lambda pair: (
+        0 if str(pair[1]["super"]).strip().casefold() == cast_region
+        else 1 if str(pair[1]["super"]).strip().casefold() == "mid" else 2,
+        math.hypot(pair[1]["x"] - cast["x"], pair[1]["y"] - cast["y"]), pair[0],
+    ), default=None)
     return nearest[0] if nearest else None
 
 

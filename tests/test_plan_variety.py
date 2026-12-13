@@ -6,15 +6,56 @@ from pipeline.recommend import _approach_for_spot, _utility_plan, _weak_spot_act
 def test_approach_finder_uses_spawn_direction_and_attacker_region() -> None:
     info = {"callouts": [
         {"super": "Attacker Side", "region": "Spawn", "x": 0, "y": 0},
-        {"super": "C", "region": "Long", "x": 6, "y": 0},
-        {"super": "C", "region": "Garage", "x": 10, "y": 0},
-        {"super": "C", "region": "Site", "x": 11, "y": 0},
+        {"super": "C", "region": "Long", "x": 6000, "y": 0},
+        {"super": "C", "region": "Garage", "x": 10000, "y": 0},
+        {"super": "C", "region": "Site", "x": 11000, "y": 0},
     ]}
     assert _approach_for_spot("C Garage", info) == "C Long"
     assert _approach_for_spot("Missing", info) is None
     assert _approach_for_spot("C Garage", {"callouts": info["callouts"][2:]}) is None
-    no_spawn = {"callouts": [info["callouts"][2], {"super": "Attacker Side", "region": "Lobby", "x": 9, "y": 0}]}
+    no_spawn = {"callouts": [info["callouts"][0], info["callouts"][2], {"super": "Attacker Side", "region": "Lobby", "x": 9000, "y": 0}]}
     assert _approach_for_spot("C Garage", no_spawn) == "Attacker Lobby"
+    assert _approach_for_spot("C Garage", {"callouts": no_spawn["callouts"][1:]}) is None
+
+
+def test_approach_finder_haven_public_callouts() -> None:
+    """Avoid nearby callouts that make too little progress towards attacker spawn."""
+    info = {"callouts": [
+        {"super": "A", "region": "Long", "x": 6210, "y": -6901},
+        {"super": "A", "region": "Site", "x": 6309, "y": -9226},
+        {"super": "B", "region": "Site", "x": 1885, "y": -9231},
+        {"super": "C", "region": "Window", "x": -10, "y": -8993},
+        {"super": "C", "region": "Garage", "x": 180, "y": -8000},
+        {"super": "Mid", "region": "Doors", "x": 151, "y": -6263},
+        {"super": "Mid", "region": "Courtyard", "x": 1822, "y": -6713},
+        {"super": "Mid", "region": "Window", "x": 1950, "y": -5568},
+        {"super": "Attacker Side", "region": "Spawn", "x": 1742, "y": -2643},
+        {"super": "Defender Side", "region": "Spawn", "x": 2946, "y": -12715},
+    ]}
+    assert _approach_for_spot("C Garage", info) == "Mid Doors"
+    assert _approach_for_spot("B Site", info) == "Mid Courtyard"
+
+
+def test_approach_finder_prioritizes_region_then_distance_and_excludes_spawns() -> None:
+    """Use the 1000-unit boundary and region priority before distance."""
+    info = {"callouts": [
+        {"super": "Attacker Side", "region": "Spawn", "x": 0, "y": 0},
+        {"super": "Defender Side", "region": "Spawn", "x": 9000, "y": 0},
+        {"super": "A", "region": "Site", "x": 10000, "y": 0},
+        {"super": "A", "region": "Near", "x": 9001, "y": 0},
+        {"super": "A", "region": "Far", "x": 7000, "y": 0},
+        {"super": "Mid", "region": "Doors", "x": 9000, "y": 0},
+        {"super": "B", "region": "Main", "x": 9000, "y": 0},
+    ]}
+    assert _approach_for_spot("A Site", info) == "A Far"
+    info["callouts"][4]["x"] = 9000
+    assert _approach_for_spot("A Site", info) == "A Far"
+    info["callouts"][4]["x"] = 9001
+    assert _approach_for_spot("A Site", info) == "Mid Doors"
+    info["callouts"][5]["x"] = 9001
+    assert _approach_for_spot("A Site", info) == "B Main"
+    info["callouts"][6]["x"] = 9001
+    assert _approach_for_spot("A Site", info) is None
 
 
 def test_utility_plan_adds_approach_and_preserves_family_actions() -> None:

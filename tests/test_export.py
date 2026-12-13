@@ -93,6 +93,21 @@ def test_choose_default_team_map_ranks_opponents_by_on_map_cards_rounds_and_name
     assert _choose_default_team_map([("Zulu", "zulu", "ascent", 100, []), ("Alpha", "alpha", "haven", 50, [])]) == {"team": "zulu", "map": "ascent"}
 
 
+def test_choose_default_team_map_prefers_distinct_on_map_players() -> None:
+    """Player variety breaks card-count ties before rounds, ignoring other maps."""
+    same = [{"scope": "on_map", "player": "One"}] * 3
+    varied = [{"scope": "on_map", "player": name} for name in ("One", "Two", "Three")]
+    candidates = [
+        ("Alpha", "alpha", "haven", 100, same),
+        ("Bravo", "bravo", "haven", 20, varied),
+        ("Charlie", "charlie", "haven", 200, same[:2] + [{"scope": "other_map", "player": "Four"}]),
+    ]
+    assert _choose_default_team_map(candidates) == {"team": "bravo", "map": "haven"}
+    assert _choose_default_team_map([candidates[0], candidates[2]]) == {"team": "alpha", "map": "haven"}
+    missing = [{"scope": "on_map"}, {"scope": "on_map", "player": None}, {"scope": "on_map", "player": ""}]
+    assert _choose_default_team_map([("Zulu", "zulu", "haven", 200, missing), candidates[0]]) == {"team": "alpha", "map": "haven"}
+
+
 _ZONES = {
     "testmap": {
         "sites": [

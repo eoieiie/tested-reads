@@ -4,7 +4,7 @@ VALORANT opponent scouting for Cloud9 and Game Changers coaches
 
 ## A preparation case
 
-On Haven, FlyQuest Red's Jazzyk1ns (Killjoy) cast Turret from C Garage in 48 of 76 defence rounds in which they used it before or within 20 s after barriers drop; the comparable league rate was 20%. Evidence includes Map 5 Rounds 11 and 10 against Shopify Rebellion Gold at Game Changers NA - Split 1 2026. Plan: Killjoy sets up Turret from C Garage: clear likely angles with utility before you walk in.
+On Icebox, Evil Geniuses' NaturE (KAY/O) cast ZERO/POINT from A Screen in 11 of 22 defence rounds in which they used it before or within 20 s after barriers drop; the comparable league rate was 2%. Evidence includes Map 2 Rounds 24 and 23 against KRÜ Esports at VCT Americas - Stage 1 2025. Plan: KAY/O casts ZERO/POINT from A Screen: before you push from A Nest, hold your first peek until the info utility ends, or break the line from A Screen.
 
 ## What it does
 
