@@ -28,6 +28,7 @@ import {
 import {
   escapeHtml,
   featureLabel,
+  formatCardHeadline,
   formatMatchCoverage,
   formatHeldMatch,
   formatKn,
@@ -35,6 +36,7 @@ import {
   formatPp,
   formatRecommendationHeadline,
   formatRecommendationStat,
+  formatRepresentativeWatchRound,
   formatTime,
   formatWatchRound,
   groupWatchRounds,
@@ -93,6 +95,7 @@ if (mount) {
   let coachProfile = coachStore.get();
   let coachPanelOpen = false;
   let noteEditorKey = "";
+  const openCoachActions = new Set<string>();
   let exampleProfileActive = false;
   let lastTodayContext = "";
   let lastTodayOrder = "";
@@ -211,13 +214,16 @@ if (mount) {
     const activeRating = latestRating(coachProfile, key);
     const pinned = coachProfile.pins.includes(key);
     const open = noteEditorKey === key;
-    return `<div class="coach-card-actions" aria-label="Coach controls">
+    const expanded = openCoachActions.has(key);
+    const mark = [activeRating ? "Rated" : "", pinned ? "Pinned" : ""].filter(Boolean).join(" and ");
+    return `<div class="coach-controls"><button class="coach-toggle" data-action="coach-toggle" data-card-key="${escapeHtml(key)}" aria-expanded="${expanded}">Rate${mark ? ` <span class="coach-mark" aria-label="${mark}" title="${mark}">●</span>` : ""}</button>
+    <div class="coach-card-actions" aria-label="Coach controls"${expanded ? "" : " hidden"}>
       <button class="coach-icon-button${activeRating === "useful" ? " active" : ""}" data-action="coach-rate" data-verdict="useful" data-card-key="${escapeHtml(key)}" aria-label="Useful" aria-pressed="${activeRating === "useful"}" title="Useful">✓ <span>Useful</span></button>
       <button class="coach-icon-button${activeRating === "not_useful" ? " active" : ""}" data-action="coach-rate" data-verdict="not_useful" data-card-key="${escapeHtml(key)}" aria-label="Not useful" aria-pressed="${activeRating === "not_useful"}" title="Not useful">× <span>Not useful</span></button>
       <button class="coach-icon-button${activeRating === "known" ? " active" : ""}" data-action="coach-rate" data-verdict="known" data-card-key="${escapeHtml(key)}" aria-label="Already know" aria-pressed="${activeRating === "known"}" title="Already know">◉ <span>Know it</span></button>
       <button class="coach-icon-button${pinned ? " active" : ""}" data-action="coach-pin" data-card-key="${escapeHtml(key)}" aria-label="Pin to brief" aria-pressed="${pinned}" title="Pin to brief">◆ <span>Pin</span></button>
       <button class="coach-icon-button${open ? " active" : ""}" data-action="coach-note" data-card-key="${escapeHtml(key)}" aria-label="Note" aria-pressed="${open}" title="Note">✎ <span>Note</span></button>
-    </div>`;
+    </div></div>`;
   };
 
   const todayCard = (
@@ -233,8 +239,9 @@ if (mount) {
     const shownItem = teamData?.self_scout
       ? { ...item, headline: item.kind === "utility" ? item.headline : item.self_headline ?? item.headline, detail: item.self_headline ?? item.detail, plan: item.self_plan ?? item.plan }
       : item;
-    const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${formatRecommendationHeadline(shownItem)}`;
+    const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${formatCardHeadline(shownItem)}`;
     const detail = recommendationDetail(shownItem);
+    const seen = formatRepresentativeWatchRound(item.watch ?? []);
     const reason = positionReason(item, teamData?.team ?? "", state?.map ?? "", coachProfile, positionChanged, reasonContext);
     const note = coachProfile.notes[key];
     const noteEditor = noteEditorKey === key
@@ -242,11 +249,12 @@ if (mount) {
       : "";
     return `<article class="today-card${selected}" data-card-location="${location}" data-feature="${escapeHtml(item.feature)}" data-layer-name="${escapeHtml(item.layer?.name ?? "")}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
       ${selected ? `<span class="on-map-tag">On map</span>` : ""}
-      <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>
-      <div class="today-metric"><strong>${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</strong></div>
-      ${shownItem.plan ? `<p class="recommendation-plan"><strong>Plan for it</strong> ${escapeHtml(shownItem.plan)}</p>` : ""}
-      ${detail ? `<details class="recommendation-details"><summary>Details</summary><p class="recommendation-detail">${escapeHtml(detail)}${item.feature === "c" ? " Early = buy phase through 20 s after barriers drop." : ""}</p></details>` : ""}
+      ${shownItem.plan ? `<p class="recommendation-plan">${escapeHtml(shownItem.plan)}</p>` : ""}
+      <div class="today-title-row"><button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>
+      <div class="today-metric"><strong>${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</strong></div></div>
+      ${seen ? `<p class="today-seen">${escapeHtml(seen)}</p>` : ""}
       ${item.watch?.length ? `<button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>` : ""}
+      ${detail ? `<details class="recommendation-details"><summary>Details</summary><p class="recommendation-detail">${escapeHtml(detail)}${item.feature === "c" ? " Early = buy phase through 20 s after barriers drop." : ""}</p></details>` : ""}
       ${coachActions(item)}
       ${reason ? `<p class="coach-reason">${escapeHtml(reason)}</p>` : ""}
       ${note ? `<p class="coach-note">${escapeHtml(note)}</p>` : ""}${noteEditor}
@@ -990,6 +998,17 @@ if (mount) {
     } else if (action === "coach-skip") {
       coachStore.dismissQuestion();
       render();
+    } else if (action === "coach-toggle") {
+      const key = button.dataset.cardKey;
+      if (!key) return;
+      if (openCoachActions.has(key)) openCoachActions.delete(key);
+      else openCoachActions.add(key);
+      for (const toggle of mount.querySelectorAll<HTMLElement>('[data-action="coach-toggle"]')) {
+        if (toggle.dataset.cardKey !== key) continue;
+        toggle.setAttribute("aria-expanded", String(openCoachActions.has(key)));
+        const actions = toggle.parentElement?.querySelector<HTMLElement>(".coach-card-actions");
+        if (actions) actions.hidden = !openCoachActions.has(key);
+      }
     } else if (action === "coach-rate") {
       const verdict = button.dataset.verdict as CoachVerdict | undefined;
       const key = button.dataset.cardKey;

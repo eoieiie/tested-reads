@@ -337,6 +337,24 @@ main {
   border-top: 1px solid var(--border);
 }
 
+.coach-card-actions[hidden] {
+  display: none;
+}
+
+.coach-toggle {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: #546267;
+  font-size: 11px;
+}
+
+.coach-mark {
+  color: var(--accent);
+  font-size: 9px;
+}
+
 .coach-icon-button {
   display: inline-flex;
   height: 22px;
@@ -464,12 +482,31 @@ main {
   line-height: 1.38;
 }
 
+.today-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
 .today-line {
-  padding-right: 50px;
-  min-height: 42px;
+  width: auto;
+  flex: 1 1 160px;
   color: #20272b;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 650;
+}
+
+.today-card.selected .recommendation-plan,
+.today-card.selected .today-title-row:first-of-type {
+  padding-right: 50px;
+}
+
+.today-seen {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 .today-metric,
@@ -1146,10 +1183,10 @@ dialog p {
 }
 
 .recommendation-plan {
-  margin: 3px 0;
+  margin: 0;
   color: #29383d;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.4;
 }
 

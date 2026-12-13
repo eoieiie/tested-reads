@@ -46,6 +46,11 @@ test("coach ratings personalize Use today, reset and import restore order, and p
   await expect(page.getByRole("heading", { name: "Use today" })).toBeVisible();
   const originalOrder = await visibleTitles(page);
   expect(originalOrder).toEqual(["Fake recon read", "Fake trap read", "Fake suppress read"]);
+  const firstRate = page.locator(".today-section .today-card").first().getByRole("button", { name: /^Rate/ });
+  await expect(firstRate).toHaveAttribute("aria-expanded", "false");
+  await firstRate.focus();
+  await page.keyboard.press("Enter");
+  await expect(firstRate).toHaveAttribute("aria-expanded", "true");
   for (const word of ["Useful", "Not useful", "Know it", "Pin", "Note"]) {
     await expect(page.locator(".today-section .today-card").first().getByText(word, { exact: true })).toBeVisible();
   }
@@ -53,7 +58,10 @@ test("coach ratings personalize Use today, reset and import restore order, and p
   await expect(page.locator(".today-section .today-card").nth(2).getByText("On map", { exact: true })).toBeVisible();
 
   await page.locator(".today-section .today-card").filter({ hasText: "Fake recon read" }).getByRole("button", { name: "Not useful", exact: true }).click();
+  await expect(page.locator(".today-section .today-card").filter({ hasText: "Fake recon read" }).locator(".coach-mark")).toHaveAttribute("aria-label", "Rated");
+  await page.locator(".today-section .today-card").filter({ hasText: "Fake trap read" }).getByRole("button", { name: /^Rate/ }).click();
   await page.locator(".today-section .today-card").filter({ hasText: "Fake trap read" }).getByRole("button", { name: "Useful", exact: true }).click();
+  await page.locator(".today-section .today-card").filter({ hasText: "Fake suppress read" }).getByRole("button", { name: /^Rate/ }).click();
   await page.locator(".today-section .today-card").filter({ hasText: "Fake suppress read" }).getByRole("button", { name: "Already know", exact: true }).click();
   const ratedOrder = await visibleTitles(page);
   expect(ratedOrder).not.toEqual(originalOrder);
@@ -89,6 +97,8 @@ test("coach ratings personalize Use today, reset and import restore order, and p
   const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(horizontalOverflow).toBe(false);
   await page.setViewportSize({ width: 390, height: 844 });
+  const mobileRate = page.locator(".today-section .today-card").first().getByRole("button", { name: /^Rate/ });
+  if (await mobileRate.getAttribute("aria-expanded") === "false") await mobileRate.click();
   for (const word of ["Useful", "Not useful", "Know it", "Pin", "Note"]) {
     await expect(page.locator(".today-section .today-card").first().getByText(word, { exact: true })).toBeVisible();
   }
@@ -231,6 +241,7 @@ test("unavailable localStorage keeps ratings in memory and shows the fallback no
   await installFakeCoachCards(page);
   await page.goto("/?data=fake&team=fake-bravo");
   await expect(page.getByText("Ratings are kept for this visit only")).toBeVisible();
+  await page.locator(".today-section .today-card").first().getByRole("button", { name: /^Rate/ }).click();
   await page.locator(".today-section .today-card").first().getByRole("button", { name: "Useful", exact: true }).click();
   await expect(page.locator(".today-section .today-card").first().getByRole("button", { name: "Useful", exact: true }))
     .toHaveAttribute("aria-pressed", "true");

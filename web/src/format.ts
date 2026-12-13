@@ -19,6 +19,14 @@ export function formatRecommendationHeadline(item: RecommendationItem): string {
   return item.headline ?? item.title;
 }
 
+/** Use a compact setup label for early utility recommendation cards. */
+export function formatCardHeadline(item: RecommendationItem): string {
+  const headline = formatRecommendationHeadline(item);
+  return item.feature === "c" && headline.startsWith("Cast from ")
+    ? `${headline.slice("Cast from ".length)}, early setup`
+    : headline;
+}
+
 export function formatRecommendationStat(item: RecommendationItem): string {
   return item.stat ?? formatKn(item.k, item.n);
 }
@@ -79,6 +87,13 @@ export function formatWatchRound(round: WatchRound, feature: string): { main: st
     main: [round.map, `Map ${round.map_number}`, `Round ${round.round_number}`, moment].filter(Boolean).join(" · "),
     meta: [round.opponent ? `vs ${round.opponent}` : "", round.event, round.date.replace(/^(\d{4}-\d{2}-\d{2})T.*/, "$1"), round.round_start_utc ? `round start ${round.round_start_utc} UTC` : ""].filter(Boolean).join(" · "),
   };
+}
+
+/** Format the first supporting round; the export orders these newest first. */
+export function formatRepresentativeWatchRound(rounds: readonly WatchRound[]): string | null {
+  const round = rounds[0];
+  if (!round) return null;
+  return `Seen: ${[round.opponent ? `vs ${round.opponent}` : "", round.event, `Map ${round.map_number}`, `Round ${round.round_number}`].filter(Boolean).join(" · ")}`;
 }
 
 /** Group round references by match, ordered from newest to oldest. */

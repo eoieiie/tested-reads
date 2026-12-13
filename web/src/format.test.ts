@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   escapeHtml,
   featureLabel,
+  formatCardHeadline,
   formatMatchCoverage,
   formatHeldMatch,
   formatCount,
@@ -10,6 +11,7 @@ import {
   formatPp,
   formatRecommendationHeadline,
   formatRecommendationStat,
+  formatRepresentativeWatchRound,
   formatTime,
   formatWatchRound,
   groupWatchRounds,
@@ -41,6 +43,12 @@ describe("display formatting", () => {
     expect(formatCount(4038)).toBe("4,038");
   });
 
+  it("uses a compact early-setup card headline only for cast-from utility", () => {
+    expect(formatCardHeadline({ ...recommendation, feature: "c", headline: "Cast from C Garage · Turret" })).toBe("C Garage · Turret, early setup");
+    expect(formatCardHeadline({ ...recommendation, feature: "f", headline: "Cast from C Garage · Turret" })).toBe("Cast from C Garage · Turret");
+    expect(formatCardHeadline({ ...recommendation, feature: "c", headline: "Other utility" })).toBe("Other utility");
+  });
+
   it("shows only the measured team-specific conclusion and no table", () => {
     expect(formatTeamSpecificHeadline({ vct: true, gc: true })).toBe(
       "They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.",
@@ -62,6 +70,18 @@ describe("display formatting", () => {
     expect(formatRecommendationStat(recommendation)).toBe("3/5");
     expect(formatMatchCoverage(2)).toBe("seen in 2 matches");
     expect(formatMatchCoverage(undefined)).toBeNull();
+  });
+
+  it("chooses the latest supporting round deterministically without changing the watch list", () => {
+    const older = { opponent: "Fake Alpha", event: "Fake Cup", date: "2026-01-01", map_number: 3, round_number: 20 };
+    const earlier = { opponent: "Fake Bravo", event: "Fake Cup", date: "2026-02-01", map_number: 2, round_number: 9 };
+    const latest = { ...earlier, map_number: 3, round_number: 11 };
+    const rounds = [latest, earlier, older];
+    expect(formatRepresentativeWatchRound(rounds)).toBe("Seen: vs Fake Bravo · Fake Cup · Map 3 · Round 11");
+    expect(formatRepresentativeWatchRound([...rounds])).toBe(formatRepresentativeWatchRound(rounds));
+    expect(rounds).toEqual([latest, earlier, older]);
+    expect(formatRepresentativeWatchRound([])).toBeNull();
+    expect(formatRepresentativeWatchRound([{ ...latest, opponent: undefined, event: "" }])).toBe("Seen: Map 3 · Round 11");
   });
 
   it("keeps weak-spot counts in the stat rather than repeating them in details", () => {

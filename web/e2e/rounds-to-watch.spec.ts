@@ -48,7 +48,7 @@ test("default plans are distinct, details expand, and tabs contain actual reads"
   expect(new Set(plans).size).toBe(3);
   const index = await (await page.request.get("/data/index.json")).json();
   const exported = await (await page.request.get(`/data/teams/${index.default.team}/${index.default.map}.json`)).json();
-  expect(plans).toEqual(exported.today.map((card: { plan: string }) => `Plan for it ${card.plan}`));
+  expect(plans).toEqual(exported.today.map((card: { plan: string }) => card.plan));
   const detail = cards.first().locator(".recommendation-detail");
   await expect(detail).toBeHidden();
   await cards.first().locator("summary").click();
