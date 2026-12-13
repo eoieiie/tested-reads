@@ -23,6 +23,10 @@ export function formatRecommendationStat(item: RecommendationItem): string {
   return item.stat ?? formatKn(item.k, item.n);
 }
 
+export function recommendationDetail(item: RecommendationItem): string | null {
+  return item.feature === "f" ? null : item.detail ?? item.line;
+}
+
 export function formatMatchCoverage(seen?: number): string | null {
   if (
     seen === undefined

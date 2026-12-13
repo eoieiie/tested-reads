@@ -182,6 +182,8 @@ def test_weak_spot_detail_uses_the_team_display_name() -> None:
     defensive_opening_loss = next(item for item in items if item["headline"] == "Their defence after losing the first duel")
     assert defensive_opening_loss["detail"].startswith("2GAME eSports won 0/1 rounds")
     assert "53367" not in defensive_opening_loss["detail"]
+    assert defensive_opening_loss["stat"] == "0 of 1 won · league 100%"
+    assert defensive_opening_loss["plan"] == "After an early pick on attack, trade together and press the player advantage."
 
 
 def test_recommendation_pass_requires_a_sufficient_feature_baseline_and_habit_share() -> None:

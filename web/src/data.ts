@@ -165,6 +165,7 @@ export interface RecommendationItem {
   descriptive?: boolean;
   team_specific?: boolean;
   note?: string;
+  player?: string;
   agent?: string;
   ability?: string;
   window?: "0-20" | "20-40";

@@ -271,13 +271,37 @@ export function selectUseToday<T extends RecommendationItem>(
     seen.add(key);
     return true;
   });
-  for (const item of rankCards(pool, team, map, profile)) {
+  const ranked = rankCards(pool, team, map, profile);
+  const selectionOrder = [...ranked];
+  if (ranked.filter((item) => item.scope !== "other_map").length >= 3) selectionOrder.sort((a, b) => {
+    const aPinned = profile.pins.includes(cardKey(team, map, a));
+    const bPinned = profile.pins.includes(cardKey(team, map, b));
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
+    if (aPinned) return 0;
+    return Number(a.scope === "other_map") - Number(b.scope === "other_map");
+  });
+  for (const item of selectionOrder) {
     if (item.scope === "other_map") {
       if (hasOtherMap) continue;
       hasOtherMap = true;
     }
     selected.push(item);
     if (selected.length === 3) break;
+  }
+  const player = selected[0]?.player;
+  if (selected.length === 3 && player && selected.every((item) => item.player === player)
+    && !profile.pins.includes(cardKey(team, map, selected[2]))) {
+    const alternative = ranked.find((item) => !selected.includes(item)
+      && (item.player !== player || (item.kind ?? item.feature) !== (selected[2].kind ?? selected[2].feature))
+      && (item.scope !== "other_map" || !selected.slice(0, 2).some((card) => card.scope === "other_map")));
+    if (alternative) {
+      const score = (item: T): number => {
+        const rating = latestRating(profile, cardKey(team, map, item));
+        const multiplier = rating === "useful" ? 1.2 : rating === "not_useful" ? 0.5 : rating === "known" ? 0.6 : 1;
+        return (Number.isFinite(item.score) ? item.score : 0) * coachWeight(profile, cardFacets(item, map)) * multiplier;
+      };
+      if (score(alternative) >= 0.75 * score(selected[2]) && score(alternative) <= 1.25 * score(selected[2])) selected[2] = alternative;
+    }
   }
   return selected;
 }

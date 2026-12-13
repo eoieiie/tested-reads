@@ -37,6 +37,7 @@ import {
   formatTime,
   formatWatchRound,
   groupWatchRounds,
+  recommendationDetail,
 } from "./format";
 import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, type MapHighlight } from "./map";
 import { parseUrlState, serializeUrlState, type AppState, type TabId } from "./state";
@@ -229,6 +230,7 @@ if (mount) {
       ? { ...item, headline: item.kind === "utility" ? item.headline : item.self_headline ?? item.headline, detail: item.self_headline ?? item.detail, plan: item.self_plan ?? item.plan }
       : item;
     const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${formatRecommendationHeadline(shownItem)}`;
+    const detail = recommendationDetail(shownItem);
     const reason = positionReason(item, teamData?.team ?? "", state?.map ?? "", coachProfile, positionChanged, reasonContext);
     const note = coachProfile.notes[key];
     const noteEditor = noteEditorKey === key
@@ -239,7 +241,7 @@ if (mount) {
       <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>
       <div class="today-metric"><strong>${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</strong></div>
       ${shownItem.plan ? `<p class="recommendation-plan"><strong>Plan for it</strong> ${escapeHtml(shownItem.plan)}</p>` : ""}
-      <details class="recommendation-details"><summary>Details</summary><p class="recommendation-detail">${escapeHtml(shownItem.detail ?? item.line)}${item.feature === "c" ? " Early = buy phase through 20 s after barriers drop." : ""}</p></details>
+      ${detail ? `<details class="recommendation-details"><summary>Details</summary><p class="recommendation-detail">${escapeHtml(detail)}${item.feature === "c" ? " Early = buy phase through 20 s after barriers drop." : ""}</p></details>` : ""}
       ${item.watch?.length ? `<button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>` : ""}
       ${coachActions(item)}
       ${reason ? `<p class="coach-reason">${escapeHtml(reason)}</p>` : ""}
@@ -533,7 +535,7 @@ if (mount) {
       mapRead = mapItem;
       activeMapHighlight = mapItem?.layer ? {
         feature: mapItem.feature,
-        text: `${formatRecommendationHeadline(mapItem)} ${mapItem.line}`,
+        text: [formatRecommendationHeadline(mapItem), recommendationDetail(mapItem)].filter(Boolean).join(" "),
         site: mapItem.site,
         layer: mapItem.layer,
       } : null;
@@ -576,13 +578,14 @@ if (mount) {
         const baseHeadline = isSelfScout && item.kind !== "utility" ? item.self_headline ?? item.headline : item.headline;
         const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${baseHeadline ?? item.title}`;
         const plan = isSelfScout ? item.self_plan ?? item.plan : item.plan;
+        const detail = recommendationDetail(isSelfScout ? { ...item, detail: item.self_headline ?? item.detail } : item);
         const coverage = formatMatchCoverage(item.matches_seen);
         const note = coachProfile.notes[coachKeyFor(item)];
         const evidence = (item.watch ?? []).slice(0, 2).map((round) => `${round.opponent ? `vs ${round.opponent}` : "Opponent unavailable"} · ${round.event || "Event unavailable"} · Map ${round.map_number} · Round ${round.round_number}`);
         return `<article class="brief-card">
           <h3>${escapeHtml(headline)}</h3>
           <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</p>
-          <p>${escapeHtml(isSelfScout ? item.self_headline ?? item.detail ?? item.line : item.detail ?? item.line)}</p>
+          ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
           ${plan ? `<p>${escapeHtml(plan)}</p>` : ""}
           <p class="brief-evidence">Evidence: ${escapeHtml(evidence.length ? evidence.join("; ") : "No round references available")}</p>
           ${note ? `<p class="brief-coach-note">Note · ${escapeHtml(note)}</p>` : ""}

@@ -75,6 +75,26 @@ class MemoryStorage implements CoachStorageLike {
 }
 
 describe("coach profile", () => {
+  it("diversifies a one-player top three at the weighted score threshold without displacing pins", () => {
+    const same = [item("One", 10, { player: "A" }), item("Two", 9, { player: "A" }), item("Three", 8, { player: "A" })];
+    const other = item("Other", 6, { player: "B" });
+    const profile = rateCard(emptyProfile(), "unrelated", facets, "known", 1);
+    expect(selectUseToday(same, "Fake Team", "fakemapa", profile, [other]).map((card) => card.title))
+      .toEqual(["One", "Two", "Other"]);
+    expect(selectUseToday(same, "Fake Team", "fakemapa", profile, [{ ...other, score: 5.99 }]).map((card) => card.title))
+      .toEqual(["One", "Two", "Three"]);
+    expect(selectUseToday(same, "Fake Team", "fakemapa", profile, [{ ...other, score: 10.01, scope: "other_map" }]).map((card) => card.title))
+      .toEqual(["One", "Two", "Three"]);
+    const type = item("Different type", 6, { player: "A", kind: "pistol_utility" });
+    expect(selectUseToday(same, "Fake Team", "fakemapa", profile, [type]).map((card) => card.title))
+      .toEqual(["One", "Two", "Different type"]);
+    const pinned = { ...profile, pins: same.map((card) => cardKey("Fake Team", "fakemapa", card)) };
+    expect(selectUseToday(same, "Fake Team", "fakemapa", pinned, [other])).toEqual(same);
+    const rated = rateCard(profile, cardKey("Fake Team", "fakemapa", other), cardFacets(other, "fakemapa"), "not_useful", 2);
+    expect(selectUseToday(same, "Fake Team", "fakemapa", rated, [other]).map((card) => card.title))
+      .toEqual(["One", "Two", "Three"]);
+  });
+
   it("includes exported standout candidates while retaining explicit exclusions", () => {
     const first = item("First", 3);
     const second = item("Second", 2);

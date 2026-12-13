@@ -15,6 +15,7 @@ import {
   groupWatchRounds,
   hasTodayItems,
   isBelowRoundThreshold,
+  recommendationDetail,
 } from "./format";
 import { formatTeamSpecificHeadline } from "./brief";
 import type { RecommendationItem } from "./data";
@@ -61,6 +62,12 @@ describe("display formatting", () => {
     expect(formatRecommendationStat(recommendation)).toBe("3/5");
     expect(formatMatchCoverage(2)).toBe("seen in 2 matches");
     expect(formatMatchCoverage(undefined)).toBeNull();
+  });
+
+  it("keeps weak-spot counts in the stat rather than repeating them in details", () => {
+    expect(recommendationDetail({ ...recommendation, feature: "f", detail: "won 2/5 rounds" })).toBeNull();
+    expect(recommendationDetail({ ...recommendation, detail: "Useful context" })).toBe("Useful context");
+    expect(recommendationDetail(recommendation)).toBe("Details");
   });
 
   it("shows the Use today block only when there are items", () => {

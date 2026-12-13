@@ -202,7 +202,8 @@ def _item(
         "detail": line,
         "headline": headline or title,
         "side": side,
-        "stat": f"{k}/{n} · league {100 * league_rate:.0f}%",
+        "stat": (f"{k} of {n} won · league {100 * league_rate:.0f}%" if feature == "f"
+                 else f"{k}/{n} · league {100 * league_rate:.0f}%"),
         "plan": plan,
         "validated": validated,
         "passes": passes,
@@ -221,7 +222,30 @@ def _item(
     }
 
 
-def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "The player") -> str:
+def _approach_for_spot(spot: str, info: dict[str, Any]) -> str | None:
+    """Find the nearest named callout towards attacker spawn from a cast callout."""
+    callouts = info.get("callouts", [])
+    named = [(spot_of((item["x"], item["y"]), {"callouts": [item]}), item) for item in callouts]
+    cast = next((item for name, item in named if name == spot), None)
+    if cast is None:
+        return None
+    spawn = next((item for _, item in named if "attacker" in str(item["super"]).lower()
+                  and "spawn" in str(item["region"]).lower()), None)
+    cast_spawn_distance = (math.hypot(cast["x"] - spawn["x"], cast["y"] - spawn["y"])
+                           if spawn else None)
+    eligible = [
+        (name, item) for name, item in named
+        if name != spot and "defender" not in str(item["super"]).lower()
+        and ("attacker" in str(item["super"]).lower() or (
+            spawn is not None and cast_spawn_distance is not None
+            and math.hypot(item["x"] - spawn["x"], item["y"] - spawn["y"]) < cast_spawn_distance
+        ))
+    ]
+    nearest = min(eligible, key=lambda pair: (math.hypot(pair[1]["x"] - cast["x"], pair[1]["y"] - cast["y"]), pair[0]), default=None)
+    return nearest[0] if nearest else None
+
+
+def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "The player", approach: str | None = None) -> str:
     """Suggest an action using only the player's observed cast position."""
     family = _ABILITY_FAMILIES.get(ability.lower(), "other")
     if family == "placed":
@@ -230,14 +254,19 @@ def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "T
             "alarmbot": "use a fast entry to trip it, or shoot it if you see it",
             "nanoswarm": "keep moving on entry and consider a different plant position",
         }.get(ability.lower(), f"clear the {spot} approach with utility before you walk in")
+        if approach:
+            if ability.lower() == "turret":
+                action = f"clear {spot} with utility or a drone"
+            action = f"before you push from {approach}, {action}"
         return f"{agent} sets up {display_ability} from {spot}: {action}."
     if family == "recon":
-        return f"{agent} casts {display_ability} from {spot}: hold your first peek until the info utility ends, or break the line from {spot}."
+        action = f"hold your first peek until the info utility ends, or break the line from {spot}"
+        return f"{agent} casts {display_ability} from {spot}: {f'before you push from {approach}, ' if approach else ''}{action}."
     if family == "smoke":
-        return f"Expect {display_ability} cast from {spot} early: time your entry for when it fades, or take another lane."
+        return f"Expect {display_ability} cast from {spot} early: {f'before you push from {approach}, ' if approach else ''}time your entry for when it fades, or take another lane."
     if family == "contact":
-        return f"Expect {display_ability} from {spot} on contact: don't stack at the entry."
-    return f"Expect {display_ability} from {spot} early: play around it."
+        return f"Expect {display_ability} from {spot} on contact: {f'when pushing from {approach}, ' if approach else ''}don't stack at the entry."
+    return f"Expect {display_ability} from {spot} early: {f'when pushing from {approach}, ' if approach else ''}play around it."
 
 
 def attack_plan(
@@ -497,7 +526,7 @@ def utility_to_clear(
                 ),
                 validated=validated,
                 headline=f"{spot} · {display_ability}, early setup",
-                plan=_utility_plan(ability, display_ability, spot, display_agent),
+                plan=_utility_plan(ability, display_ability, spot, display_agent, _approach_for_spot(spot, callouts.get(map_name, {}))),
                 matches_seen=matches_seen,
                 matches_total=matches_total,
             )
@@ -580,6 +609,24 @@ def _weak_spot_copy(situation: str, k: int, n: int, league_rate: float) -> tuple
     return headline, plan
 
 
+def _weak_spot_action(situation: str) -> str:
+    """Suggest a specific response to each below-league situation."""
+    return {
+        "defender:opening:won": "Down a player on attack, regroup and trade together to keep the round alive.",
+        "defender:opening:lost": "After an early pick on attack, trade together and press the player advantage.",
+        "attacker:opening:won": "Down a player on defence, stay disciplined and play together for the retake.",
+        "attacker:opening:lost": "After an early pick on defence, hold your positions and trade the next contact.",
+        "defender:buy:eco_force_vs_full": "Against their eco/force defence, use your full buy to clear close angles and trade entries.",
+        "defender:buy:full_vs_eco_force": "On your eco/force attack, group for a traded entry and recover their weapons.",
+        "defender:buy:full_vs_full": "On full-buy attack rounds, take space together and trade into the site.",
+        "defender:buy:eco_force_vs_eco_force": "In eco/force attack rounds, group up and take fights on your terms.",
+        "attacker:buy:eco_force_vs_full": "Against their eco/force attack, use your full buy to contest space without giving away weapons.",
+        "attacker:buy:full_vs_eco_force": "On eco/force defence against their full buy, hold crossfires and trade together.",
+        "attacker:buy:full_vs_full": "On full-buy defence rounds, hold your standard setup and play for retakes: their full-buy attacks convert less often than the league.",
+        "attacker:buy:eco_force_vs_eco_force": "Against their eco/force attack with your own eco/force, hold defensive positions and trade contact.",
+    }[situation]
+
+
 def weak_spots(
     rounds: list[dict[str, Any]],
     T: str,
@@ -636,7 +683,8 @@ def weak_spots(
         )
         side_name, condition, outcome = situation.split(":")
         side = "their_attack" if side_name == "attacker" else "their_defence"
-        headline, plan = _weak_spot_copy(situation, k, n, _rate(league_k, league_n))
+        headline, _ = _weak_spot_copy(situation, k, n, _rate(league_k, league_n))
+        plan = _weak_spot_action(situation)
         line = (
             f"{team_display_name or T} won {k}/{n} rounds {_situation_title(situation)} on {display_map(M)} "
             f"(league {100 * _rate(league_k, league_n):.0f}%)."
@@ -734,7 +782,8 @@ def weak_spots_all_maps(
             for series_id, match in team_match_counts[situation].items()
         }
         matches_seen, matches_total = _match_support(match_counts, league_rate, reverse=True)
-        headline, plan = _weak_spot_copy(situation, k, n, league_rate)
+        headline, _ = _weak_spot_copy(situation, k, n, league_rate)
+        plan = _weak_spot_action(situation)
         recommendations.append(
             _item(
                 feature="f",
@@ -963,7 +1012,7 @@ def candidate_signal_items(
                 )
                 kind = "pistol_utility"
                 side = "their_defence"
-                plan = f"On pistol, {_utility_plan(ability, display_ability, label, agent_name(agent))}"
+                plan = f"On pistol, {_utility_plan(ability, display_ability, label, agent_name(agent), _approach_for_spot(label, callouts.get(M.lower(), {})))}"
                 extra.update({"player": player_name, "agent": agent, "ability": ability, "spot": label})
             elif feature == "s":
                 buy_class = str(model_key[0])
@@ -1059,6 +1108,21 @@ def today_top3(
         if len(result) < 3:
             result.append(item)
     if len(result) == 3:
+        player = result[0].get("player")
+        if player and all(item.get("player") == player for item in result):
+            alternatives = [
+                item for item in candidates + (other_map_items or [])
+                if item not in result and _is_passing_item(item)
+                and (item.get("kind") in {"attack_plan", "weak_spot"} or item.get("feature") in allowed_features)
+                and (item.get("player") != player or item.get("kind") != result[2].get("kind"))
+                and (item not in (other_map_items or []) or (item.get("feature") in allowed_features and item.get("map")))
+            ]
+            alternatives.sort(key=lambda item: (-float(item.get("score", 0.0)), -int(item.get("n", 0)), str(item.get("title", ""))))
+            if alternatives and 0.75 * float(result[2].get("score", 0.0)) <= float(alternatives[0].get("score", 0.0)) <= 1.25 * float(result[2].get("score", 0.0)):
+                replacement = alternatives[0]
+                replacement["scope"] = "other_map" if replacement in (other_map_items or []) else "on_map"
+                replacement["use_today"] = True
+                result[2] = replacement
         return result
     other_candidates = sorted(
         (
