@@ -1,7 +1,7 @@
 import type { IndexData } from "./data";
 
 export type TimeWindow = "0-20" | "20-40";
-export type TabId = "attack_plan" | "utility" | "weak_spots" | "habits";
+export type TabId = "attack_plan" | "utility" | "weak_spots" | "habits" | "players";
 
 export interface AppState {
   team: string;
@@ -12,7 +12,7 @@ export interface AppState {
   notice: string;
 }
 
-const tabs: TabId[] = ["attack_plan", "utility", "weak_spots", "habits"];
+const tabs: TabId[] = ["attack_plan", "utility", "weak_spots", "habits", "players"];
 
 export function parseUrlState(search: string, index: IndexData): AppState {
   const params = new URLSearchParams(search);

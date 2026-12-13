@@ -849,6 +849,32 @@ main {
   color: #838b8f;
 }
 
+.roster-cards {
+  display: grid;
+  gap: 8px;
+}
+
+.roster-card {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+
+.roster-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.roster-card h3,
+.roster-card p {
+  margin: 3px 0;
+}
+
 .empty-state {
   margin: 12px 2px;
   color: var(--muted);
@@ -1397,5 +1423,30 @@ dialog p {
 
   .brief-notice {
     font-size: 7pt;
+  }
+
+  body.printing-player #app > :not(main),
+  body.printing-player main > :not(.workspace),
+  body.printing-player .workspace > :not(.detail-panel),
+  body.printing-player .detail-panel > :not(.tab-content),
+  body.printing-player .roster-card:not(.print-player-target),
+  body.printing-player .print-player-target button {
+    display: none;
+  }
+
+  body.printing-player .workspace,
+  body.printing-player .detail-panel,
+  body.printing-player .tab-content,
+  body.printing-player .roster-cards {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+  }
+
+  body.printing-player .print-player-target {
+    border: 0;
+    font-size: 12pt;
   }
 }

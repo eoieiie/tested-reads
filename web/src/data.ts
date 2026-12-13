@@ -75,7 +75,40 @@ export interface IndexData {
   groups: Record<GroupName, TeamEntry[]>;
   default?: { team: string; map: string } | null;
   cloud9_opponents?: string[];
+  players?: Partial<Record<GroupName, string>>;
   method: string;
+}
+
+export interface RosterHabit {
+  key: string;
+  map: string;
+  agent: string;
+  zone: string;
+  label: string;
+  k: number;
+  n: number;
+  league_rate: number | null;
+  by_event: { event: string; k: number; n: number }[];
+  series: { date: string; event: string; k: number; n: number }[];
+}
+
+export interface AttackLane {
+  site: string;
+  n: number;
+  share: number;
+}
+
+export interface RosterPlayer {
+  player: string;
+  agents: string[];
+  lanes: Record<string, AttackLane>;
+  habits: RosterHabit[];
+}
+
+export interface PlayerRoster {
+  group: GroupName;
+  team: string;
+  roster: RosterPlayer[];
 }
 
 export interface WatchRound {
@@ -112,6 +145,7 @@ export interface RecommendationItem {
   watch: WatchRound[];
   layer?: MapLayer | null;
   site?: string;
+  spot?: string;
   scope?: "on_map" | "all_maps" | "other_map" | string;
   map?: string;
   descriptive?: boolean;
@@ -242,4 +276,8 @@ export function loadTeamMap(
 
 export function loadMap(root: DataRoot, map: string): Promise<MapData> {
   return fetchJson<MapData>(`./${root}/maps/${map}.json`);
+}
+
+export function loadRoster(root: DataRoot, path: string): Promise<PlayerRoster> {
+  return fetchJson<PlayerRoster>(`./${root}/${path.replace(/^\/?(?:data|data-fake)\//, "")}`);
 }

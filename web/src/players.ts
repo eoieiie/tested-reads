@@ -1,0 +1,41 @@
+import type { RecommendationItem, RosterHabit, RosterPlayer, TeamMapData } from "./data";
+
+export type PlayerLine =
+  | { kind: "utility"; map: string; item: RecommendationItem }
+  | { kind: "operator"; map: string; spot: string; k: number; n: number }
+  | { kind: "habit"; habit: RosterHabit };
+
+/** Prefer the selected map, falling back to the best-covered available map. */
+export function playerMap(player: RosterPlayer, map: string): string | null {
+  if (player.lanes[map]) return map;
+  return Object.keys(player.lanes).sort((a, b) => player.lanes[b].n - player.lanes[a].n || a.localeCompare(b))[0] ?? null;
+}
+
+/** Identify the site prefix in an exported callout or lane. */
+export function spotSite(spot: string): string | null {
+  const match = spot.trim().match(/^(mid|[abc])(?:\b|$)/i);
+  return match ? match[1].toLowerCase() === "mid" ? "Mid" : match[1].toUpperCase() : null;
+}
+
+/** Select up to three numeric lines using the lane map and all player habits. */
+export function playerLines(player: RosterPlayer, selectedMap: string, opponents: Record<string, TeamMapData>): PlayerLine[] {
+  const lines: PlayerLine[] = [];
+  const map = playerMap(player, selectedMap);
+  const laneSite = map ? spotSite(player.lanes[map].site) : null;
+  const data = map ? opponents[map] : undefined;
+  if (map && laneSite && data) {
+    const candidates = [...data.utility, ...data.today.filter((item) => item.side === "their_defence")];
+    const best = candidates.filter((item) => item.side !== "their_attack" && item.scope !== "other_map"
+      && item.n > 0 && spotSite(item.spot ?? item.layer?.spot?.name ?? item.site ?? "") === laneSite)
+      .sort((a, b) => b.score - a.score || b.n - a.n || a.title.localeCompare(b.title))[0];
+    if (best) lines.push({ kind: "utility", map, item: best });
+    const window = data.operator?.position_windows.t10;
+    const spot = Object.entries(window?.spots ?? {}).filter(([name, count]) => spotSite(name) === laneSite && count > 0)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+    if (spot && window && window.n > 0) lines.push({ kind: "operator", map, spot: spot[0], k: spot[1], n: window.n });
+  }
+  const habit = player.habits.filter((entry) => entry.n >= 8)
+    .sort((a, b) => b.k / b.n - a.k / a.n || b.n - a.n || a.key.localeCompare(b.key))[0];
+  if (habit) lines.push({ kind: "habit", habit });
+  return lines;
+}

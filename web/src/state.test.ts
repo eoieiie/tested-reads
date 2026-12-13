@@ -58,6 +58,12 @@ describe("URL state", () => {
     });
   });
 
+  it("accepts and serializes the players tab", () => {
+    const state = parseUrlState("?tab=players", index);
+    expect(state.tab).toBe("players");
+    expect(serializeUrlState(state, "")).toContain("tab=players");
+  });
+
   it("serializes UI state while preserving the fake-data selector", () => {
     expect(serializeUrlState({
       team: "alpha",

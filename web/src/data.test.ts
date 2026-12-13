@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadIndex, loadMap, loadTeamMap } from "./data";
+import { loadIndex, loadMap, loadRoster, loadTeamMap } from "./data";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -29,6 +29,14 @@ describe("aggregate data loaders", () => {
 
     await expect(loadMap("data-fake", "fakemapa")).resolves.toEqual(payload);
     expect(fetchMock).toHaveBeenCalledWith("./data-fake/maps/fakemapa.json");
+  });
+
+  it("loads a roster under the selected data root", async () => {
+    const payload = { group: "vct", team: "Cloud9", roster: [] };
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => payload });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(loadRoster("data-fake", "data/players/vct.json")).resolves.toEqual(payload);
+    expect(fetchMock).toHaveBeenCalledWith("./data-fake/players/vct.json");
   });
 
   it("reports non-successful aggregate requests", async () => {

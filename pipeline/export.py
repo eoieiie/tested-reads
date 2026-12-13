@@ -27,6 +27,7 @@ from pipeline.recommend import (
     utility_to_clear,
     weak_spots,
 )
+from pipeline.roster import attack_lanes, habit_timelines, roster_history
 from pipeline.chronology import parse_scheduled_start
 from pipeline.names import ability_name, agent_name, map_name as display_map
 from pipeline.team_names import display_team_names, team_id as team_identity
@@ -874,6 +875,15 @@ def _prune_stale_exports(root: Path, files: dict[str, bytes]) -> None:
                 if map_file.is_symlink() or map_file.is_file():
                     map_file.unlink()
 
+    players_directory = root / "players"
+    if players_directory.is_symlink():
+        players_directory.unlink()
+    if players_directory.is_dir():
+        for filename in ("cloud9.json", "cloud9-gc.json"):
+            player_file = players_directory / filename
+            if f"players/{filename}" not in files and (player_file.is_symlink() or player_file.is_file()):
+                player_file.unlink()
+
 
 def export_data(
     rounds: list[dict[str, Any]],
@@ -921,6 +931,7 @@ def export_data(
     map_slugs = assign_slugs([("map", name) for name in map_names])
     index_groups: dict[str, list[dict[str, Any]]] = {"vct": [], "gc": []}
     documents: dict[str, Any] = {}
+    player_paths: dict[str, str] = {}
     use_today_counts: dict[str, Counter[int]] = {"vct": Counter(), "gc": Counter()}
     scope_by_map: dict[tuple[str, str, str], set[str]] = {}
     today_counts_by_map: dict[tuple[str, str, str], int] = {}
@@ -938,6 +949,19 @@ def export_data(
         group_metrics = metrics.get(group, {})
         group_candidates = candidates.get(group, {})
         group_rounds = grouped_rounds[group]
+        cloud_name = "Cloud9" if group == "vct" else "Cloud9 GC"
+        cloud_teams = sorted(team for team, name in display_names[group].items() if name == cloud_name)
+        cloud_team = cloud_teams[0] if cloud_teams else None
+        roster_rows = [
+            {
+                **row,
+                "event": row.get("event") or series_info.get(str(row.get("series_id", "")), {}).get("event", ""),
+                "scheduled_start": row.get("scheduled_start") or series_info.get(str(row.get("series_id", "")), {}).get("scheduled_start", ""),
+            }
+            for row in group_rounds
+        ] if cloud_team is not None else []
+        roster, roster_rounds = roster_history(roster_rows, cloud_team, history) if cloud_team else ({}, [])
+        player_map_inputs = []
         group_validation = dict(
             (validation_data or {}).get(group) or _validation(group_metrics, group_candidates)
         )
@@ -1204,6 +1228,8 @@ def export_data(
                 "players": cards,
                 "operator": operator,
             }
+            if team == cloud_team:
+                player_map_inputs.append((map_name, team, recommendation_rounds, cards, habits))
             team_entry = next((entry for entry in index_groups[group] if entry["slug"] == slug), None)
             if team_entry is None:
                 team_entry = {"team": team_display, "slug": slug, "maps": []}
@@ -1213,6 +1239,18 @@ def export_data(
         for team in index_groups[group]:
             team["maps"].sort(key=lambda entry: entry["map"])
         index_groups[group].sort(key=lambda entry: entry["team"].casefold())
+        lanes = attack_lanes(roster_rounds, cloud_team, roster, zones) if cloud_team else {}
+        timelines = habit_timelines(player_map_inputs, roster, zones, series_info)
+        path = f"players/{'cloud9' if group == 'vct' else 'cloud9-gc'}.json"
+        player_paths[group] = path
+        documents[path] = {
+            "team": cloud_name,
+            "group": group,
+            "roster": [
+                {"player": player["name"], "agents": player["agents"], "lanes": lanes[player_id], "habits": timelines[player_id]}
+                for player_id, player in sorted(roster.items(), key=lambda item: (item[1]["name"].casefold(), item[0]))
+            ],
+        }
 
     cloud9_opponents, cloud9_vct_series, cloud9_opponents_by_event = _cloud9_series_opponents(
         grouped_rounds,
@@ -1276,6 +1314,7 @@ def export_data(
     index = {
         "generated_at": generated,
         "groups": index_groups,
+        "players": player_paths,
         "default": default_entry,
         "cloud9_opponents": cloud9_opponents,
         "coverage": group_coverage,

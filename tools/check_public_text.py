@@ -22,7 +22,7 @@ _ALLOWED = tuple(
         r"(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)",
     )
 )
-_TEXT_KEYS = {"headline", "stat", "detail", "plan", "line", "note", "title", "name", "description"}
+_TEXT_KEYS = {"headline", "stat", "detail", "plan", "line", "note", "title", "name", "label", "description"}
 _JS_STRING = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`", re.DOTALL)
 
 

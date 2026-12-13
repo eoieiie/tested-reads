@@ -1,0 +1,93 @@
+import { expect, test } from "@playwright/test";
+
+test("player cards use the group roster, fall back by map and print one card", async ({ page }) => {
+  await page.route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.players = { vct: "players/vct.json" };
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/data-fake/players/vct.json", (route) => route.fulfill({ json: {
+    group: "vct", team: "Cloud9", roster: [
+      { player: "Fake One", agents: ["Sova"], lanes: { fakemapa: { site: "A", share: 0.6, n: 10 } }, habits: [
+        { key: "one", map: "fakemapa", agent: "Sova", zone: "A Main", label: "Strong", league_rate: 0.3, k: 7, n: 10, by_event: [], series: [] },
+      ] },
+      { player: "Fake Two", agents: ["Jett"], lanes: { other: { site: "B", share: 0.75, n: 20 } }, habits: [
+        { key: "two", map: "other", agent: "Jett", zone: "B Main", label: "Lean", league_rate: null, k: 8, n: 20, by_event: [], series: [] },
+      ] },
+    ],
+  } }));
+  const recommendation = (spot: string, score: number) => ({
+    feature: "c", kind: "utility", title: `Clear ${spot}`, line: `Clear ${spot}`, spot, side: "their_defence",
+    score, k: 6, n: 10, rate: 0.6, league_k: 2, league_n: 10, league_rate: 0.2, use_today: true, watch: [],
+  });
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.utility = [recommendation("A Main", 2), recommendation("B Main", 99)];
+    data.today = [recommendation("A Site", 4)];
+    data.operator.position_windows.t10 = { n: 10, spots: { "A Main": 3, "A Site": 5, "B Main": 8 } };
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/data-fake/teams/fake-bravo/other.json", (route) => route.fulfill({ json: {
+    team: "Fake Bravo", map: "other", group: "vct", def_rounds: 20,
+    utility: [recommendation("B Window", 3)], today: [],
+    operator: { position_windows: { t10: { n: 10, spots: { "B Main": 4, "A Site": 9 } } } },
+  } }));
+  await page.addInitScript(() => {
+    window.print = () => {
+      const visible = [...document.querySelectorAll<HTMLElement>(".roster-card")]
+        .filter((card) => getComputedStyle(card).display !== "none");
+      document.body.dataset.printed = visible.map((card) => card.querySelector("h3")?.textContent).join(",");
+      document.body.dataset.printHeader = getComputedStyle(document.querySelector<HTMLElement>(".topbar")!).display;
+    };
+  });
+  await page.goto("/?data=fake&team=fake-bravo");
+  await expect(page.getByRole("heading", { name: "Use today" })).toBeVisible();
+  await expect(page.locator('.tab-button[data-tab="players"]')).toBeVisible();
+  await expect(page.locator('.tab-button[data-tab="players"]')).not.toHaveClass(/active/);
+  await page.getByRole("navigation", { name: "Analysis tabs" }).getByRole("button", { name: "Players", exact: true }).click();
+  const cards = page.locator(".roster-card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText("Attack · A · 60% · 10 rounds");
+  await expect(cards.first()).toContainText("Opponent · Clear A Site · 6/10");
+  await expect(cards.first()).toContainText("Operator · A Site at 0:10 · 5/10 Operator rounds");
+  await expect(cards.first()).not.toContainText("B Main");
+  await expect(cards.first()).toContainText("7/10 (70%)");
+  await expect(cards.nth(1)).toContainText("Other · other map");
+  await expect(cards.nth(1)).toContainText("Opponent · Clear B Window · 6/10 · Other");
+  await expect(cards.nth(1)).toContainText("Operator · B Main at 0:10 · 4/10 Operator rounds · Other");
+  await expect(cards.nth(1)).toContainText("8/20 (40%)");
+  await expect(cards.nth(1)).not.toContainText("league");
+  await page.emulateMedia({ media: "print" });
+  await cards.nth(1).getByRole("button", { name: "Print player" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-printed", "Fake Two");
+  await expect(page.locator("body")).toHaveAttribute("data-print-header", "none");
+  await page.emulateMedia({ media: "screen" });
+  await expect(cards).toHaveCount(2);
+});
+
+test("Players is hidden for self-scout and when the roster is unavailable", async ({ page }) => {
+  await page.route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.players = { vct: "players/vct.json" };
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/data-fake/players/vct.json", (route) => route.fulfill({ json: { group: "vct", team: "Cloud9", roster: [{ player: "Fake", agents: [], lanes: {}, habits: [] }] } }));
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.self_scout = true;
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo&tab=players");
+  await expect(page.locator(".workspace")).toBeVisible();
+  await expect(page.locator('.tab-button[data-tab="players"]')).toHaveCount(0);
+  await page.unroute("**/data-fake/players/vct.json");
+  await page.route("**/data-fake/players/vct.json", (route) => route.fulfill({ status: 404 }));
+  await page.unroute("**/data-fake/teams/fake-bravo/fakemapa.json");
+  await page.reload();
+  await expect(page.locator(".workspace")).toBeVisible();
+  await expect(page.locator('.tab-button[data-tab="players"]')).toHaveCount(0);
+});

@@ -1,6 +1,7 @@
 import {
   loadIndex,
   loadMap,
+  loadRoster,
   loadTeamMap,
   type DataRoot,
   type Habit,
@@ -8,6 +9,7 @@ import {
   type MapData,
   type OperatorSummary,
   type PlayerCard,
+  type PlayerRoster,
   type RecommendationItem,
   type TeamEntry,
   type TeamMapData,
@@ -51,6 +53,7 @@ import {
   type PrepFirst,
 } from "./coach";
 import { COACH_PRESETS } from "./coachPresets";
+import { playerLines, playerMap } from "./players";
 import "./style.css";
 
 const mount = document.querySelector<HTMLDivElement>("#app");
@@ -61,6 +64,8 @@ if (mount) {
   let index: IndexData | null = null;
   let teamData: TeamMapData | null = null;
   let mapData: MapData | null = null;
+  let rosterData: PlayerRoster | null = null;
+  let opponentMaps: Record<string, TeamMapData> = {};
   let state: AppState | null = null;
   let selectedRecommendation: RecommendationItem | null = null;
   let selectedHabit: Habit | null = null;
@@ -292,6 +297,25 @@ if (mount) {
       }).join("")}</div>`;
   };
 
+  const rosterSection = (roster: PlayerRoster, map: string): string => `<div class="roster-cards">${roster.roster.map((player, index) => {
+    const chosenMap = playerMap(player, map);
+    const lane = chosenMap ? player.lanes[chosenMap] : null;
+    const lines = playerLines(player, map, opponentMaps);
+    return `<article class="roster-card" data-player-card="${index}">
+      <div class="roster-card-head"><h3>${escapeHtml(player.player)}</h3><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button></div>
+      <p>${escapeHtml(roster.team)}</p>
+      <p>${escapeHtml(player.agents.join(", ") || "Agent unavailable")}</p>
+      <p>${chosenMap ? `${escapeHtml(featureLabel(chosenMap))}${chosenMap !== map ? " · other map" : ""}` : "No map data"}</p>
+      ${lane ? `<p>Attack · ${escapeHtml(lane.site)} · ${formatPercent(lane.share)} · ${lane.n} rounds</p>` : ""}
+      ${lines.map((line) => {
+        if (line.kind === "utility") return `<p>Opponent · ${escapeHtml(formatRecommendationHeadline(line.item))} · ${formatKn(line.item.k, line.item.n)}${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
+        if (line.kind === "operator") return `<p>Operator · ${escapeHtml(line.spot)} at 0:10 · ${formatKn(line.k, line.n)} Operator rounds${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
+        const habit = line.habit;
+        return `<p>Defence · ${escapeHtml(habit.agent)} · ${escapeHtml(habit.zone)} · ${escapeHtml(featureLabel(habit.map))} · ${formatKn(habit.k, habit.n)} (${formatPercent(habit.k / habit.n)})${habit.league_rate != null ? ` · league ${formatPercent(habit.league_rate)}` : ""}</p>`;
+      }).join("")}
+    </article>`;
+  }).join("")}</div>`;
+
   const watchPanel = (item: RecommendationItem, location: "today" | "list"): string => {
     if (!watchPanelOpen || watchPanelLocation !== location || state?.item !== keyForItem(item)) return "";
     const rows = item.watch ?? [];
@@ -330,6 +354,7 @@ if (mount) {
       utility: teamData.utility,
       weak_spots: teamData.weak_spots,
       habits: [],
+      players: [],
     };
     const today = selectUseToday(teamData.today, teamData.team, state.map, coachProfile);
     const originalToday = teamData.today;
@@ -339,10 +364,12 @@ if (mount) {
       ["utility", "Utility to clear"],
       ["weak_spots", "Weak spots"],
       ["habits", "Opponent habits"],
+      ["players", "Players"],
     ];
     const hasHabitsTab = Boolean(teamData.habits.length || teamData.players.length);
     const selectedTab = state.tab;
-    const availableTabs = tabs.filter(([id]) => id === "habits" ? hasHabitsTab : lists[id].length > 0);
+    const hasRoster = Boolean(rosterData?.roster?.length && !teamData.self_scout && !/^cloud9(?:\s|$)/i.test(teamData.team));
+    const availableTabs = tabs.filter(([id]) => id === "habits" ? hasHabitsTab : id === "players" ? hasRoster : lists[id].length > 0);
     if (!availableTabs.some(([id]) => id === selectedTab)) {
       state.tab = availableTabs[0]?.[0] ?? "utility";
       updateUrl(false);
@@ -487,7 +514,7 @@ if (mount) {
         </div>
         <section class="detail-panel panel" aria-label="Recommendation details">
           ${availableTabs.length ? `<nav class="tabs" aria-label="Analysis tabs">${availableTabs.map(([id, label]) => `<button class="tab-button${id === state?.tab ? " active" : ""}" data-action="tab" data-tab="${id}" aria-current="${id === state?.tab ? "page" : "false"}"><span>${label}</span></button>`).join("")}</nav>` : ""}
-          <div class="tab-content">${activeTab ? `<h2 class="visually-hidden">${activeTab}</h2>` : ""}${isHabits ? habitSection(teamData) : recommendationList(mainList)}</div>
+          <div class="tab-content">${activeTab ? `<h2 class="visually-hidden">${activeTab}</h2>` : ""}${state.tab === "players" && rosterData ? rosterSection(rosterData, state.map) : isHabits ? habitSection(teamData) : recommendationList(mainList)}</div>
         </section>
       </section>
     </main>
@@ -505,13 +532,29 @@ if (mount) {
     try {
       const team = visibleTeam();
       if (!team || !state.map) throw new Error("No team map is available");
-      const [nextTeam, nextMap] = await Promise.all([
+      const group = index.groups.vct.some((entry) => entry.slug === team.slug) ? "vct" : "gc";
+      const rosterPath = index.players?.[group];
+      const [nextTeam, nextMap, nextRoster] = await Promise.all([
         loadTeamMap(dataRoot, team.slug, state.map),
         loadMap(dataRoot, state.map),
+        rosterPath ? loadRoster(dataRoot, rosterPath).catch(() => null) : Promise.resolve(null),
       ]);
+      if (currentRequest !== requestNumber) return;
+      const currentMap = state.map;
+      const fallbackMaps = new Set((nextRoster?.roster ?? []).map((player) => playerMap(player, currentMap))
+        .filter((map): map is string => Boolean(map && map !== currentMap)));
+      const fallbackData = await Promise.all([...fallbackMaps].map(async (map) => {
+        try {
+          return [map, await loadTeamMap(dataRoot, team.slug, map)] as const;
+        } catch {
+          return null;
+        }
+      }));
       if (currentRequest !== requestNumber) return;
       teamData = nextTeam;
       mapData = nextMap;
+      rosterData = nextRoster;
+      opponentMaps = { [currentMap]: nextTeam, ...Object.fromEntries(fallbackData.filter((entry) => entry !== null)) };
       if (state.item) {
         const allItems = [...nextTeam.today, ...nextTeam.attack_plan, ...nextTeam.utility, ...nextTeam.weak_spots, ...(nextTeam.habit_items ?? [])];
         const validItem = allItems.some((item) => keyForItem(item) === state?.item)
@@ -629,6 +672,14 @@ if (mount) {
       window.open(`${window.location.pathname}?${params.toString()}`, "_blank");
     } else if (action === "print-brief") {
       window.print();
+    } else if (action === "print-player") {
+      const card = button.closest<HTMLElement>(".roster-card");
+      if (!card) return;
+      card.classList.add("print-player-target");
+      document.body.classList.add("printing-player");
+      window.print();
+      card.classList.remove("print-player-target");
+      document.body.classList.remove("printing-player");
     } else if (action === "about") {
       mount.querySelector<HTMLDialogElement>("#about-dialog")?.showModal();
     } else if (action === "close-about") {

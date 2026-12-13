@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 import tempfile
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -133,6 +134,26 @@ def build_fake_export(output_directory: str | Path, seed: int = 17) -> dict[str,
             "n": 0,
             "passed": False,
         }
+        for group, team in (("vct", "Cloud9"), ("gc", "Cloud9 GC")):
+            series_id = f"fake-cloud9-{group}"
+            series_group[series_id] = group
+            series_info[series_id] = {
+                "event": "VCT Fake Event" if group == "vct" else "Game Changers NA - Fake 2026",
+                "date": "2026-01-02",
+                "scheduled_start": "2026-01-02T00:00:00Z",
+            }
+            for record in group_rounds[:]:
+                if str(record["series_id"]) != "fake-series-01":
+                    continue
+                copy = deepcopy(record)
+                copy["series_id"] = series_id
+                copy["event"] = series_info[series_id]["event"]
+                copy["scheduled_start"] = series_info[series_id]["scheduled_start"]
+                for player in copy["players"].values():
+                    if player.get("team_name") == "Fake Alpha":
+                        player["team_name"] = team
+                        player["team_id"] = f"fake-c9-{group}"
+                rounds.append(copy)
         return export_data(
             rounds,
             zones,

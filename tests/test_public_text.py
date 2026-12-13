@@ -55,6 +55,21 @@ def test_public_text_checker_allows_k_n_percent_year_and_time(tmp_path: Path) ->
     assert counts["numeric_team_names"] == 0
 
 
+def test_public_text_checker_scans_player_habit_labels(tmp_path: Path) -> None:
+    public = tmp_path / "public"
+    players = public / "players"
+    players.mkdir(parents=True)
+    (players / "cloud9.json").write_text(
+        json.dumps({"roster": [{"habits": [{"label": "Source code 4837"}]}]}),
+        encoding="utf-8",
+    )
+
+    counts = check_public_text(public, tmp_path / "missing-dist")
+
+    assert counts["files"] == 1
+    assert counts["long_text_numbers"] == 1
+
+
 def test_public_text_checker_scans_committed_public_data() -> None:
     counts = check_public_text(_ROOT / "web" / "public" / "data", _ROOT / "web" / "dist")
 

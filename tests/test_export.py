@@ -455,7 +455,8 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
     alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
     bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
-    assert result["files"] == 4
+    assert result["files"] == 6
+    assert index["players"] == {"vct": "players/cloud9.json", "gc": "players/cloud9-gc.json"}
     assert result["total_kb"] > 0
     assert result["teams"] == 2 and result["maps"] == 1
     assert result["vct_use_today_0"] == 2
