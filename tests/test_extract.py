@@ -8,7 +8,7 @@ from pathlib import Path
 
 from compression.zstd import ZstdDecompressor
 
-from pipeline.extract import extract_casts, extract_series
+from pipeline.extract import backfill_sampling_gaps, extract_casts, extract_series, sampling_gap_quality
 from tools.make_fake_series import make_fake_series, make_fake_supplement
 
 
@@ -212,11 +212,24 @@ def test_extract_casts_matches_rounds_and_uses_gap_fallback(tmp_path: Path) -> N
     ]
     first_gap_cast = supplement_rows[0]
     first_regular_cast = supplement_rows[1]
+    assert all(round_data["gap_exceeded"] is True for round_data in rounds)
+    quality = sampling_gap_quality(rounds + [{}, {"gap_exceeded": False}])
+    assert quality == {"gap_exceeded_rounds": 3, "gap_status_unknown_rounds": 1}
     assert rounds[0]["casts"][0]["x"] == first_gap_cast["frame_before"]["position"]["x"]
     assert rounds[0]["casts"][0]["y"] == first_gap_cast["frame_before"]["position"]["y"]
     assert rounds[0]["casts"][1]["x"] == first_regular_cast["interpolated"]["position"]["x"]
     assert rounds[0]["casts"][1]["y"] == first_regular_cast["interpolated"]["position"]["y"]
     assert all([cast["t"] for cast in round_data["casts"]] == [-5.0, 20.0] for round_data in rounds)
+    saved_casts = [row["casts"] for row in rounds]
+    for row in rounds:
+        del row["gap_exceeded"]
+    backfill_sampling_gaps(rounds, tmp_path, "missing.zst")
+    assert sampling_gap_quality(rounds)["gap_status_unknown_rounds"] == 3
+    backfill_sampling_gaps(rounds, tmp_path, supplement.name)
+    assert sampling_gap_quality(rounds)["gap_exceeded_rounds"] == 3
+    assert [row["casts"] for row in rounds] == saved_casts
+    extract_casts(None, rounds)
+    assert sampling_gap_quality(rounds)["gap_status_unknown_rounds"] == 3
 
 
 def test_extract_excludes_rolled_back_game(tmp_path: Path) -> None:

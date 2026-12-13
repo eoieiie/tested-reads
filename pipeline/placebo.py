@@ -54,7 +54,7 @@ def _eligible_source_teams(
         history = validate_history(history)
     series_starts: dict[str, Any] = {}
     game_orders: dict[tuple[str, str], tuple[int, int, str]] = {}
-    for row in rounds:
+    for row in rounds + unit.test:
         series = str(row.get("series_id", ""))
         start = parse_scheduled_start(row.get("scheduled_start"))
         if start is not None and (series not in series_starts or start < series_starts[series]):
@@ -398,11 +398,14 @@ def evaluate_group(
     seeds: list[int] | None = None,
     team_names: dict[str, str] | None = None,
     history: str | None = None,
+    _units: list[_Unit] | None = None,
+    _source_rounds: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run seeded same-group team placebos for a competition group."""
     seed_values = list(range(20)) if seeds is None else list(seeds)
     resolved_rounds = _resolve_winners(rounds)
-    units = _make_units(resolved_rounds, history=history)
+    units = _units if _units is not None else _make_units(resolved_rounds, history=history)
+    source_rounds = resolved_rounds if _source_rounds is None else _source_rounds
     buy_types = _buy_types(resolved_rounds)
     names = team_names or {}
     candidate_rows = {
@@ -413,12 +416,12 @@ def evaluate_group(
         for feature in _FEATURES
     }
     eligible = {
-        id(unit): _eligible_source_teams(resolved_rounds, unit, history=history)
+        id(unit): _eligible_source_teams(source_rounds, unit, history=history)
         for unit in units
     }
     f_eligible = {
         id(unit): _eligible_source_teams(
-            resolved_rounds, unit, feature="f", history=history
+            source_rounds, unit, feature="f", history=history
         )
         for unit in units
     }

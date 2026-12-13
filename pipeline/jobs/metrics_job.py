@@ -11,6 +11,8 @@ from typing import Any
 
 from pipeline.callouts import load_callouts
 from pipeline.card_holdout import evaluate as evaluate_public_cards
+from pipeline.card_holdout import evaluate_nested
+from pipeline.extract import backfill_sampling_gaps, sampling_gap_quality
 from pipeline.habits import rank_habits_by_team_map
 from pipeline.holdout import evaluate
 from pipeline.history import history_for_group, load_history_settings
@@ -53,6 +55,7 @@ def main() -> int:
         series_info: dict[str, dict[str, Any]] = {}
         series_group: dict[str, str] = {}
         series_starts: dict[str, str] = {}
+        series_supplements: dict[str, str] = {}
         with metadata_path.open(encoding="utf-8", newline="") as metadata_file:
             for row in csv.DictReader(metadata_file):
                 series_id = str(row.get("series_id", ""))
@@ -65,6 +68,7 @@ def main() -> int:
                 if not series_id or group is None:
                     continue
                 series_group[series_id] = group
+                series_supplements[series_id] = str(row.get("ability_supplement", "") or "")
                 series_info[series_id] = {
                     "event": event,
                     "date": str(row.get("date", "")),
@@ -80,6 +84,11 @@ def main() -> int:
             scheduled_start = series_starts.get(str(row.get("series_id", "")))
             if scheduled_start:
                 row["scheduled_start"] = scheduled_start
+        rounds_by_series: dict[str, list[dict[str, Any]]] = {}
+        for row in rounds:
+            rounds_by_series.setdefault(str(row.get("series_id", "")), []).append(row)
+        for series_id, series_rounds in rounds_by_series.items():
+            backfill_sampling_gaps(series_rounds, data_directory, series_supplements.get(series_id, ""))
         metadata_names = load_team_names(teams_path)
         history_settings = load_history_settings(work_directory / "insights" / "history.json")
 
@@ -170,6 +179,10 @@ def main() -> int:
                     for habit in habits
                 ],
                 "watchlist": public_watchlist,
+                "quality": sampling_gap_quality(group_rounds),
+                "card_test_nested": evaluate_nested(
+                    group_rounds, callouts, history, zones=zones, validation_history=group_history,
+                ),
             }
             strong = holdout["strong"]
             validation_group = validation_output.setdefault(group, {})

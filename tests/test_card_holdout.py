@@ -8,8 +8,10 @@ from unittest.mock import patch
 
 import pytest
 
-from pipeline.card_holdout import evaluate, evaluate_game
+import pipeline.card_holdout as card_holdout
+from pipeline.card_holdout import evaluate, evaluate_game, evaluate_nested, split_blocks
 from pipeline.extract import extract_series
+from pipeline.placebo import _eligible_source_teams
 from tools.make_fake_series import make_fake_series
 
 
@@ -103,3 +105,93 @@ def test_public_card_holdout_empty_and_invalid_boot() -> None:
     assert result["use_today"]["difference_interval"] == [None, None]
     with pytest.raises(ValueError):
         evaluate([], {}, "all", boot=0)
+
+
+def test_nested_split_keeps_dates_and_series_together(tmp_path: Path) -> None:
+    """The final dates never occur in selection and incomplete dates are excluded."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=1, rounds_per_game=1)
+    template = extract_series(source)[0]
+    rows = []
+    for series, date in (("a", 1), ("b", 1), ("c", 2), ("d", 3), ("e", 4), ("f", 5), ("g", 6)):
+        row = deepcopy(template)
+        row.update(series_id=series, scheduled_start=f"2026-01-{date:02d}T00:00:00Z")
+        rows.append(row)
+    invalid = deepcopy(rows[0])
+    invalid.update(series_id="invalid", scheduled_start="")
+    conflicting = deepcopy(rows[0])
+    conflicting.update(scheduled_start="2026-01-03T00:00:00Z")
+    blocks, excluded = split_blocks(rows + [invalid, conflicting])
+    assert excluded == 3
+    assert [len(blocks[name]) for name in ("build", "select", "final")] == [2, 2, 2]
+    assert max(row["scheduled_start"] for row in blocks["select"]) < min(
+        row["scheduled_start"] for row in blocks["final"]
+    )
+    assert all(row["series_id"] != "a" for block in blocks.values() for row in block)
+    insufficient, _ = split_blocks(rows[:3])
+    assert all(not block for block in insufficient.values())
+
+
+def test_nested_card_choice_is_frozen_before_final(tmp_path: Path) -> None:
+    """Changing final outcomes changes hits, not selected cards or league counts."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=1, rounds_per_game=1, maps=("testmap",))
+    template = extract_series(source)[0]
+    callouts = {"testmap": {"callouts": [
+        {"x": 0, "y": 0, "super": "A", "region": "Main"},
+        {"x": 1000, "y": 0, "super": "B", "region": "Main"},
+    ]}}
+    rows = []
+    for series, day, team, count in (("own1", 1, "own", 10), ("own2", 2, "own", 10),
+                                      ("league", 2, "league", 20), ("select", 3, "own", 1),
+                                      ("other", 4, "league", 1), ("final1", 5, "own", 3),
+                                      ("final2", 6, "own", 3), ("final_other", 5, "fresh", 4)):
+        for i in range(count):
+            row = deepcopy(template)
+            row.update(series_id=series, game_id=series, game_index=1, round_number=i + 1,
+                       scheduled_start=f"2026-01-{day:02d}T00:00:00Z", event="Game Changers NA - 2026")
+            row["players"] = {"p": {"team_id": team, "name": team, "side": "defender", "agent": "killjoy"}}
+            spot = 0 if team == "own" or (team == "league" and i < 4) or (team == "fresh" and i < 2) else 1000
+            row["casts"] = [{"player": "p", "ability": "turret", "t": 20, "x": spot, "y": 0}]
+            rows.append(row)
+    validation = {"passed": ["c"], "use_today_features": ["c"], "features": {}}
+    with patch("pipeline.card_holdout._nested_validation", return_value=validation) as select:
+        first = evaluate_nested(rows, callouts, "all")
+        changed = deepcopy(rows)
+        for row in changed:
+            if row["series_id"] in {"final1", "final2"}:
+                row["casts"][0]["x"] = 1000
+        second = evaluate_nested(changed, callouts, "all")
+    assert all(not row["series_id"].startswith("final") for row in select.call_args.args[0])
+    assert first["selected_features"] == second["selected_features"] == ["c"]
+    assert first["cards"] == second["cards"] == 1
+    assert first["card_rounds"] == second["card_rounds"] == 6
+    assert first["card"]["k"] == 6 and second["card"]["k"] == 0
+    assert first["league"] == second["league"]
+    assert first["league"]["k"] == 2 and first["league"]["n"] == 4
+    assert first["league"]["interval"][0] > 0
+    assert first["card"]["interval"][0] > 0
+    actual = evaluate_nested(rows, callouts, "all")
+    assert actual["status"] == "evaluated"
+    assert actual["blocks"]["final"]["rounds"] == 10
+    assert evaluate_nested(rows[:1], callouts, "all")["status"] == "insufficient_dates"
+
+    prior = [row for row in rows if not row["series_id"].startswith("final")]
+    build_ids = {"own1", "own2", "league"}
+    for index in range(4):
+        build = deepcopy(next(row for row in prior if row["series_id"] == "own2"))
+        build.update(series_id=f"build{index}", game_id=f"build{index}")
+        prior.append(build)
+        build_ids.add(build["series_id"])
+    extra = deepcopy(next(row for row in prior if row["series_id"] == "select"))
+    extra.update(series_id="extra", game_id="extra", scheduled_start="2026-01-04T00:00:00Z")
+    with patch.object(card_holdout, "evaluate_all", wraps=card_holdout.evaluate_all) as candidates, \
+         patch.object(card_holdout, "evaluate_group", wraps=card_holdout.evaluate_group) as placebo:
+        card_holdout._nested_validation(prior + [extra], build_ids, {}, callouts, "recent:6")
+    units = candidates.call_args.kwargs["_units"]
+    own_unit = next(unit for unit in units if unit.team == "own")
+    assert own_unit.test_game[0] == "extra"
+    assert {row["series_id"] for row in own_unit.train} == build_ids - {"league"}
+    assert all(row["series_id"] in build_ids for unit in units for row, _ in unit.league)
+    assert {row["series_id"] for row in placebo.call_args.kwargs["_source_rounds"]} == build_ids
+    assert "league" in _eligible_source_teams(placebo.call_args.kwargs["_source_rounds"], own_unit)

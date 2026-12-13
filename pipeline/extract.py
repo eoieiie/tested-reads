@@ -436,6 +436,7 @@ def extract_casts(supplement_path: str | Path | None, rounds: list[dict[str, Any
     """Attach in-range ability casts from one compressed supplement to rounds."""
     for round_data in rounds:
         round_data["casts"] = []
+        round_data["gap_exceeded"] = None
     if supplement_path is None:
         return
     source = Path(supplement_path)
@@ -447,6 +448,8 @@ def extract_casts(supplement_path: str | Path | None, rounds: list[dict[str, Any
         for round_data in rounds
         if round_data.get("buy_end") is not None and round_data.get("started_at") is not None
     ]
+    for round_data in eligible_rounds:
+        round_data["gap_exceeded"] = False
     with ZstdFile(source, "rb") as stream:
         for line in stream:
             cast = json.loads(line)
@@ -463,6 +466,8 @@ def extract_casts(supplement_path: str | Path | None, rounds: list[dict[str, Any
             if not candidates:
                 continue
             round_data = max(candidates, key=lambda item: _epoch(item["started_at"]))
+            if cast.get("quality") == "gap_exceeded":
+                round_data["gap_exceeded"] = True
             relative_time = round(cast_epoch - round_data["buy_end"], 2)
             if not -30 <= relative_time <= 60:
                 continue
@@ -497,3 +502,33 @@ def extract_casts(supplement_path: str | Path | None, rounds: list[dict[str, Any
                     "y": y,
                 }
             )
+
+
+def backfill_sampling_gaps(
+    rounds: list[dict[str, Any]], data_directory: Path, supplement_name: str,
+) -> None:
+    """Recover missing gap flags from a supplement without changing saved casts."""
+    if not supplement_name or all(isinstance(row.get("gap_exceeded"), bool) for row in rounds):
+        return
+    name = Path(supplement_name)
+    paths = [name] if name.is_absolute() else [
+        data_directory / name,
+        data_directory / "val-ability-supplements" / name,
+        data_directory / "val" / name,
+    ]
+    source = next((path for path in paths if path.is_file()), None)
+    if source is None:
+        return
+    copies = [row.copy() for row in rounds]
+    extract_casts(source, copies)
+    for row, copy in zip(rounds, copies):
+        if not isinstance(row.get("gap_exceeded"), bool):
+            row["gap_exceeded"] = copy["gap_exceeded"]
+
+
+def sampling_gap_quality(rounds: list[dict[str, Any]]) -> dict[str, int]:
+    """Count rounds with observed cast-sampling gaps and unknown quality status."""
+    return {
+        "gap_exceeded_rounds": sum(row.get("gap_exceeded") is True for row in rounds),
+        "gap_status_unknown_rounds": sum(not isinstance(row.get("gap_exceeded"), bool) for row in rounds),
+    }
