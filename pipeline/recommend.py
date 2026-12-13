@@ -31,6 +31,10 @@ _ABILITY_FAMILIES = {
     **dict.fromkeys(("dark-cover", "sky-smoke", "nebula", "smoke-screen", "toxic-screen", "high-tide", "cascade", "cosmic-divide", "cove", "cloudburst"), "smoke"),
     **dict.fromkeys(("gravnet", "flashpoint", "curveball", "blindside", "guiding-light", "flash-drive", "aftershock", "fault-line", "rolling-thunder", "slow-orb", "incendiary", "hot-hands", "snake-bite", "paint-shells", "molly", "grenade"), "contact"),
 }
+_ABILITY_VERBS = {
+    **dict.fromkeys(("zero-point", "haunt", "seize", "curveball", "blindside", "flash-drive", "gravnet", "slow-orb", "hot-hands", "snake-bite", "paint-shells", "molly", "grenade"), "throws"),
+    **dict.fromkeys(("recon-bolt", "flashpoint", "aftershock", "fault-line", "rolling-thunder", "incendiary"), "fires"),
+}
 
 
 def _rate(k: int, n: int) -> float:
@@ -268,6 +272,8 @@ def _approach_for_spot(spot: str, counts: Counter[tuple[str, str]]) -> tuple[str
 def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "The player", approach: str | None = None) -> str:
     """Suggest an action using only the player's observed cast position."""
     family = _ABILITY_FAMILIES.get(ability.lower(), "other")
+    verb = "sets up" if family == "placed" else _ABILITY_VERBS.get(ability.lower(), "uses")
+    prefix = f"{agent} {verb} {display_ability} from {spot}"
     if family == "placed":
         action = {
             "turret": (f"clear {spot} with utility or a drone" if approach
@@ -275,21 +281,15 @@ def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "T
             "alarmbot": f"at {spot}, use a fast entry to trip it, or shoot it if you see it",
             "nanoswarm": f"at {spot}, keep moving on entry and consider a different plant position",
         }.get(ability.lower(), f"clear the {spot} approach with utility before you walk in")
-        prefix = f"{agent} sets up {display_ability} from {spot}"
     elif family == "recon":
         action = f"hold your first peek until the info utility ends, or break the line from {spot}"
-        prefix = f"{agent} casts {display_ability} from {spot}"
     elif family == "smoke":
         action = f"at {spot}, time your entry for when it fades, or take another lane"
-        prefix = f"Expect {display_ability} cast from {spot} early"
     elif family == "contact":
         action = f"at {spot}, don't stack at the entry"
-        prefix = f"Expect {display_ability} from {spot} on contact"
     else:
         action = f"at {spot}, play around it"
-        prefix = f"Expect {display_ability} from {spot} early"
     if approach:
-        prefix = f"{agent} sets up {display_ability} from {spot}"
         return f"{prefix}: attackers usually reach {spot} through {approach}; {action}."
     return f"{prefix}: {action}."
 

@@ -427,13 +427,13 @@ def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
         "The player sets up Trapwire from A Main: clear the A Main approach with utility before you walk in."
     )
     assert _utility_plan("recon-bolt", "Recon Bolt", "Mid Window") == (
-        "The player casts Recon Bolt from Mid Window: hold your first peek until the info utility ends, or break the line from Mid Window."
+        "The player fires Recon Bolt from Mid Window: hold your first peek until the info utility ends, or break the line from Mid Window."
     )
 
 
 def test_unknown_utility_uses_the_thrown_plan() -> None:
     assert _utility_plan("unknown-ability", "Unknown Ability", "Mid Window") == (
-        "Expect Unknown Ability from Mid Window early: at Mid Window, play around it."
+        "The player uses Unknown Ability from Mid Window: at Mid Window, play around it."
     )
     assert "cast spot" not in _utility_plan("unknown-ability", "Unknown Ability", "Mid Window")
 

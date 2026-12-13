@@ -64,22 +64,22 @@ def test_watch_context_uses_only_safe_opponent_names(tmp_path: Path) -> None:
             ],
             "bravo",
         ),
-        ([("alpha", 20, 12, [{}]), ("bravo", 25, 10, [{}])], "bravo"),
+        ([("alpha", 20, 12, [{}]), ("bravo", 25, 10, [{"n": 1}])], "bravo"),
         ([("bravo", 20, 10, [{}]), ("alpha", 20, 10, [{}])], "alpha"),
         ([("alpha", 25, 10, [{"scope": "other_map"}]), ("bravo", 20, 12, [])], "alpha"),
-        ([("bravo", 25, 10, []), ("alpha", 20, 10, [])], "bravo"),
+        ([("bravo", 25, 10, []), ("alpha", 20, 10, [])], "alpha"),
         ([], None),
     ],
 )
 def test_choose_default_map(maps: list[tuple[str, int, int, list[dict]]], expected: str | None) -> None:
-    """Rank exported on-map reads, defence rounds, and map names."""
+    """Rank exported on-map reads, counted uses, and map names."""
     candidates = [("Team", "team", name, rounds, today) for name, rounds, _, today in maps]
     selected = _choose_default_team_map(candidates)
     assert (selected["map"] if selected else None) == expected
 
 
 def test_choose_default_team_map_ranks_opponents_by_on_map_cards_rounds_and_name() -> None:
-    """Count only on-map cards, then use defence rounds and team/map names."""
+    """Count only on-map cards, then use team/map names for ties."""
     cards = [{"scope": "on_map"}] * 3
     candidates = [
         ("Zulu", "zulu", "ascent", 200, cards[:2] + [{"scope": "other_map"}]),
@@ -90,11 +90,11 @@ def test_choose_default_team_map_ranks_opponents_by_on_map_cards_rounds_and_name
     ]
     assert _choose_default_team_map(candidates) == {"team": "alpha", "map": "haven"}
     assert _choose_default_team_map([]) is None
-    assert _choose_default_team_map([("Zulu", "zulu", "ascent", 100, []), ("Alpha", "alpha", "haven", 50, [])]) == {"team": "zulu", "map": "ascent"}
+    assert _choose_default_team_map([("Zulu", "zulu", "ascent", 100, []), ("Alpha", "alpha", "haven", 50, [])]) == {"team": "alpha", "map": "haven"}
 
 
 def test_choose_default_team_map_prefers_distinct_on_map_players() -> None:
-    """Player variety breaks card-count ties before rounds, ignoring other maps."""
+    """Player variety breaks card-count and use-count ties, ignoring other maps."""
     same = [{"scope": "on_map", "player": "One"}] * 3
     varied = [{"scope": "on_map", "player": name} for name in ("One", "Two", "Three")]
     candidates = [
@@ -106,6 +106,22 @@ def test_choose_default_team_map_prefers_distinct_on_map_players() -> None:
     assert _choose_default_team_map([candidates[0], candidates[2]]) == {"team": "alpha", "map": "haven"}
     missing = [{"scope": "on_map"}, {"scope": "on_map", "player": None}, {"scope": "on_map", "player": ""}]
     assert _choose_default_team_map([("Zulu", "zulu", "haven", 200, missing), candidates[0]]) == {"team": "alpha", "map": "haven"}
+
+
+def test_choose_default_team_map_prioritizes_counted_uses_then_players_then_names() -> None:
+    """Use on-map card count, summed n, player variety, and names in that order."""
+    more_players = [{"scope": "on_map", "player": name, "n": 10} for name in ("One", "Two", "Three")]
+    more_uses = [{"scope": "on_map", "player": "One", "n": 20}] * 3
+    fewer_cards = more_uses[:2] + [{"scope": "other_map", "player": "Four", "n": 1000}]
+    candidates = [
+        ("Alpha", "alpha", "haven", 500, more_players),
+        ("Bravo", "bravo", "haven", 1, more_uses),
+        ("Charlie", "charlie", "haven", 1000, fewer_cards),
+    ]
+    assert _choose_default_team_map(candidates) == {"team": "bravo", "map": "haven"}
+    tied_uses = [{**card, "n": 20} for card in more_players]
+    assert _choose_default_team_map([candidates[1], ("Zulu", "zulu", "haven", 1, tied_uses)]) == {"team": "zulu", "map": "haven"}
+    assert _choose_default_team_map([("Zulu", "zulu", "haven", 500, tied_uses), ("Alpha", "alpha", "lotus", 1, tied_uses)]) == {"team": "alpha", "map": "lotus"}
 
 
 _ZONES = {
@@ -874,7 +890,7 @@ def test_cloud9_default_and_opponents_use_scheduled_series_order(tmp_path: Path)
     index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
     opponent = json.loads((tmp_path / "teams" / "opponent" / "secondmap.json").read_text(encoding="utf-8"))
 
-    assert index["default"] == {"team": "opponent", "map": "testmap"}
+    assert index["default"] == {"team": "opponent", "map": "secondmap"}
     assert index["cloud9_opponents"] == ["opponent"]
     assert opponent["self_scout"] is False
 

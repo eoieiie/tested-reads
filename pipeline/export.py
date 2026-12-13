@@ -856,17 +856,18 @@ def _today_scopes(items: list[dict[str, Any]]) -> set[str]:
 def _choose_default_team_map(
     candidates: list[tuple[str, str, str, int, list[dict[str, Any]]]],
 ) -> dict[str, str] | None:
-    """Choose by on-map reads, distinct players, defence rounds, and names."""
+    """Choose by on-map card count, counted uses, distinct players, and names."""
     if not candidates:
         return None
     _, slug, map_name, _, _ = min(
         candidates,
         key=lambda item: (
             -sum(card.get("scope") != "other_map" for card in item[4]),
+            -sum(int(card.get("n", 0) or 0) for card in item[4] if card.get("scope") != "other_map"),
             -len({str(card["player"]).strip().casefold() for card in item[4]
                   if card.get("scope") != "other_map" and card.get("player")
                   and str(card["player"]).strip().casefold() not in {"", "unknown player"}}),
-            -item[3], item[0].casefold(), item[2].casefold(), item[1],
+            item[0].casefold(), item[2].casefold(), item[1],
         ),
     )
     return {"team": slug, "map": map_name}

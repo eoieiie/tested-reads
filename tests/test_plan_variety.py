@@ -112,6 +112,25 @@ def test_utility_plan_adds_approach_and_preserves_family_actions() -> None:
     assert "keep moving on entry and consider a different plant position" in _utility_plan("nanoswarm", "Nanoswarm", "B Site", "Killjoy", "B Main")
 
 
+@pytest.mark.parametrize(
+    ("ability", "display", "verb"),
+    [
+        ("zero-point", "ZERO/POINT", "throws"),
+        ("recon-bolt", "Recon Bolt", "fires"),
+        ("curveball", "Curveball", "throws"),
+        ("flashpoint", "Flashpoint", "fires"),
+        ("owl-drone", "Owl Drone", "uses"),
+        ("dark-cover", "Dark Cover", "uses"),
+        ("turret", "Turret", "sets up"),
+        ("unknown", "Ability", "uses"),
+    ],
+)
+@pytest.mark.parametrize("approach", [None, "B Main"])
+def test_utility_plan_uses_ability_specific_verb(ability: str, display: str, verb: str, approach: str | None) -> None:
+    """Use natural ability verbs with and without a measured approach."""
+    assert _utility_plan(ability, display, "B Site", "Agent", approach).startswith(f"Agent {verb} {display} from B Site:")
+
+
 def test_weak_spot_actions_cover_all_situations_without_numbers() -> None:
     situations = [f"{side}:opening:{outcome}" for side in ("attacker", "defender") for outcome in ("won", "lost")]
     situations += [f"{side}:buy:{own}_vs_{other}" for side in ("attacker", "defender") for own in ("full", "eco_force") for other in ("full", "eco_force")]
