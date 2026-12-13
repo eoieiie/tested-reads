@@ -602,9 +602,7 @@ main {
   display: grid;
   min-width: 0;
   margin-top: 6px;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: baseline;
-  gap: 3px 8px;
+  gap: 3px;
   font-size: 10px;
 }
 
@@ -634,16 +632,23 @@ main {
   white-space: nowrap;
 }
 
-.legend-label,
+.legend-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+}
+
+.legend-unit,
 .map-key {
   color: var(--muted);
 }
 
 .legend-steps {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .legend-step {

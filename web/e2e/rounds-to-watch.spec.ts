@@ -24,7 +24,25 @@ for (const width of [1280, 390]) {
     await expect(row).toContainText("cast before barriers drop");
     await expect(row).toContainText(/round start \d{2}:\d{2} UTC/);
     await expect(page.getByLabel("Map legend")).toBeVisible();
-    await expect(page.getByLabel("Map legend")).toContainText("site markers");
+    await expect(page.getByLabel("Map legend")).toContainText("A B C sites");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`default map legend is compact and readable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const legend = page.getByLabel("Map legend");
+    await expect(legend.locator(".legend-title")).toHaveText("C Garage · Turret");
+    await expect(legend).toContainText("◎ cast spot");
+    await expect(legend).not.toContainText("(when available)");
+    await expect(legend).not.toContainText("Cast spot: C Garage");
+    await expect(legend).toContainText("heat: this player's early defence utility casts");
+    await expect(legend.locator(".legend-step")).toHaveText(["1", "2", "3", "4+"]);
+    await expect(legend.locator(".legend-unit")).toHaveText("casts");
+    await expect(legend).toContainText("A B C sites");
+    expect(await legend.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await legend.evaluate((element) => element.clientWidth));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
@@ -40,7 +58,7 @@ test("utility pointers avoid duplicate cards and select their map layer", async 
   await expect(pointer).toHaveClass(/selected/);
   await expect(page.locator(".today-section .today-card").nth(2)).toHaveClass(/selected/);
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-layer", await page.locator(".today-section .today-card").nth(2).getAttribute("data-layer-name") ?? "");
-  await expect(page.getByLabel("Map legend")).toContainText("utility cast locations");
+  await expect(page.getByLabel("Map legend")).toContainText("early defence utility casts");
 });
 
 test("Use today rounds open inline and stay visible at 1280x720", async ({ page }) => {
@@ -101,11 +119,12 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-ring", "Synthetic A Main spot");
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-render", "dots");
   await cards.nth(2).click();
-  await expect(page.locator(".legend-label")).toHaveText(["Cast spot: Synthetic B Main spot", "casts"]);
+  await expect(page.locator(".legend-title")).toHaveText("Synthetic B Main utility");
+  await expect(page.locator(".legend-unit")).toHaveText("casts");
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-ring", "Synthetic B Main spot");
   await cards.nth(1).click();
   await expect(cards.nth(0)).not.toHaveClass(/selected/);
-  await expect(page.locator(".legend-label")).toHaveText("rounds");
+  await expect(page.locator(".legend-unit")).toHaveText("rounds");
   const todayText = await page.locator(".today-section").innerText();
   const textWithoutDate = todayText
     .replace(/Matches [A-Z][a-z]{2} \d{4}(?: – [A-Z][a-z]{2} \d{4})?/, "")

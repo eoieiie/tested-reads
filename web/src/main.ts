@@ -459,7 +459,9 @@ if (mount) {
       updateUrl(false);
     }
 
+    let mapRead: RecommendationItem | undefined;
     if (selectedRecommendation) {
+      mapRead = selectedRecommendation;
       activeMapHighlight = selectedRecommendation.layer ? {
         feature: selectedRecommendation.feature,
         text: `${formatRecommendationHeadline(selectedRecommendation)} ${selectedRecommendation.line}`,
@@ -483,6 +485,7 @@ if (mount) {
       activeMapHighlight = { feature: "operator", text: "Operator holder positions", layer: teamData.operator.layers[layerKey] };
     } else {
       const mapItem = today.find((item) => item.layer);
+      mapRead = mapItem;
       activeMapHighlight = mapItem?.layer ? {
         feature: mapItem.feature,
         text: `${formatRecommendationHeadline(mapItem)} ${mapItem.line}`,
@@ -495,14 +498,15 @@ if (mount) {
     const renderMode = mapRenderMode(densityCells.length);
     const densityValues = densityThresholds(densityCells);
     const densityLabels = densityLegendLabels(densityValues);
-    const isCastSpot = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") && Boolean(activeMapHighlight?.layer?.spot);
-    const legendTitle = activeMapHighlight?.layer?.name
+    const legendTitle = (activeMapHighlight?.feature === "c" && mapRead
+      ? formatRecommendationHeadline(mapRead).replace(/ in first 20 s$/, "")
+      : undefined) ?? activeMapHighlight?.layer?.name
       ?? activeMapHighlight?.layer?.spot?.name
       ?? (operatorLayerActive ? "Operator holder positions" : activeMapHighlight?.text ?? "All player positions");
     const legendUnit = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") ? "casts" : "rounds";
     const heatDescription: Record<string, string> = {
-      c: "Heat: selected player's early defence utility cast locations",
-      p_util: "Heat: selected player's early pistol defence utility cast locations",
+      c: "heat: this player's early defence utility casts",
+      p_util: "heat: this player's early pistol defence utility casts",
       a40: "Heat: opponent defence positions at 40 s in rounds with this light site",
       habit: "Heat: selected opponent's defence positions at 15 s",
       operator: "Heat: opponent Operator holder defence positions at 10–15 s or 30 s",
@@ -511,7 +515,7 @@ if (mount) {
       s: "Heat: opponent attack plant locations at this site and buy",
       q: "Heat: selected opponent's positions 10 s after planting at this site",
     };
-    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span>${isCastSpot ? `<span class="legend-label">Cast spot: ${escapeHtml(activeMapHighlight!.layer!.spot!.name)}</span>` : ""}<span class="legend-label">${legendUnit}</span><span class="map-key">◎ Selected read's cast spot (when available)</span><span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="map-key">● A / B / C: site markers</span><div class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}</div></div>`;
+    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><div class="legend-row"><span class="map-key">◎ cast spot</span><span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}<span class="legend-unit">${legendUnit}</span></span><span class="map-key">A B C sites</span></div></div>`;
     const ringLabel = activeMapHighlight?.layer?.spot?.name
       ?? (activeMapHighlight?.site ? `Site ${activeMapHighlight.site}` : activeMapHighlight?.zone ?? "");
     const mapLayerName = activeMapHighlight?.layer?.name ?? activeMapHighlight?.feature ?? "";

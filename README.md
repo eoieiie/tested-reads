@@ -20,7 +20,7 @@ On Haven, FlyQuest Red's Jazzyk1ns (Killjoy) cast Turret from C Garage in 48 of 
 - Ratings and pins reorder reads to your style; your profile stays in your browser and can be exported or imported.
 - The Players tab offers a one-page card per Cloud9 player: their utility at your lane, their Operator angle on your lane, and your own readable habit.
 - Track habits by event, set a change-this-habit goal, and explore progress with the date slider.
-- In the demo, select FlyQuest Red on Pearl, open Coach, and apply Trap-first: B Hall · Turret replaces A Main · Haunt in Use today. This example profile adds a new read on 2 of 141 Cloud9-opponent team-maps and 6 of 321 team-maps overall.
+- In the demo, select FlyQuest Red on Pearl, open Coach, and apply Trap-first: B Hall · Turret replaces A Main · Haunt in Use today.
 
 ## How the reads are checked
 
