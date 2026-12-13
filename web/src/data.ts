@@ -163,6 +163,10 @@ export interface RecommendationItem {
   layer?: MapLayer | null;
   site?: string;
   spot?: string;
+  approach?: { zone: string; k: number; n: number };
+  approach_k?: number;
+  approach_n?: number;
+  approach_scope?: "opponent" | "league";
   scope?: "on_map" | "all_maps" | "other_map" | string;
   map?: string;
   descriptive?: boolean;

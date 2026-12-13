@@ -94,18 +94,18 @@ for (const width of [1280, 390]) {
     const index = await (await page.request.get("/data/index.json")).json();
     const exported = await (await page.request.get(`/data/teams/${index.default.team}/${index.default.map}.json`)).json();
     await expect(legend.locator(".legend-title")).toHaveText(exported.today[0].headline.split(",")[0]);
-    await expect(legend).toContainText("◎ cast spot");
+    await expect(legend).toContainText("◎ cast from: where the player stood when casting");
     await expect(legend).not.toContainText("(when available)");
-    await expect(legend).not.toContainText("Cast spot: C Garage");
-    await expect(legend).not.toContainText(`Cast spot: ${exported.today[0].spot}`);
-    await expect(legend).toContainText("heat: this player's early defence utility casts");
+    await expect(legend).not.toContainText("Cast from: C Garage");
+    await expect(legend).not.toContainText(`Cast from: ${exported.today[0].spot}`);
+    await expect(legend).toContainText("heat: this player's early defence utility casts (cast positions)");
     await expect(legend.locator(".legend-step")).toHaveText(densityLegendLabels(densityThresholds(exported.today[0].layer.cells)));
     await expect(legend.locator(".legend-unit")).toHaveText("casts");
     await expect(legend).toContainText("A B C sites");
     expect(await legend.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await legend.evaluate((element) => element.clientWidth));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.goto("/?team=flyquest-red&map=haven");
-    await expect(legend.locator(".legend-title")).toHaveText("C Garage · Turret");
+    await expect(legend.locator(".legend-title")).toHaveText("Cast from C Garage · Turret");
     await expect(legend.locator(".legend-step")).toHaveText(["1", "2", "3", "4+"]);
   });
 }
@@ -549,7 +549,7 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
   await expect(brief.locator(".brief-card").first()).toContainText("Check A Main for Trapwire before you commit there.");
   await expect(brief.locator(".brief-card").first().locator(".brief-evidence")).toContainText("vs Fake Opponent · Fake Event · Map 2 · Round 14");
   await expect(brief.locator(".brief-card").first().locator(".brief-evidence")).toContainText("vs Fake Other · Fake Stage · Map 1 · Round 5");
-  await expect(brief.locator(".brief-map")).toContainText("◎ marked spot");
+  await expect(brief.locator(".brief-map")).toContainText("◎ selected position");
   await expect(brief.locator(".brief-card").nth(1).locator("h3")).toHaveText("Sunset · Synthetic brief other map");
   await expect(brief.locator(".brief-map .legend-title")).toHaveText("Synthetic brief layer");
   await expect(brief.locator(".brief-notice")).toContainText("Official GRID esports data");
@@ -557,6 +557,11 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
   await expect(brief.locator("html")).toHaveAttribute("data-print-called", "true");
   const pdf = await brief.pdf({ printBackground: true });
   expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
+});
+
+test("utility brief explains that the marker is the player's cast position", async ({ page }) => {
+  await page.goto("/?view=brief");
+  await expect(page.locator(".brief-map")).toContainText("◎ cast from: where the player stood when casting");
 });
 
 test("About the numbers omits validation tables and removed status labels", async ({ page }) => {

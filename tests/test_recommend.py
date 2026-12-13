@@ -135,18 +135,18 @@ def test_score_rate_item_and_situation_title_signs() -> None:
 
 def test_weak_spot_copy_covers_sides_opening_and_buy_situations() -> None:
     cases = (
-        ("defender:opening:won", "Their defence after winning the first duel", "Down a player on attack? Keep playing the round: they won only 3/8 of these (league 42%)."),
-        ("defender:opening:lost", "Their defence after losing the first duel", "After an early pick on attack, push the advantage: they won only 3/8 of these (league 42%)."),
-        ("attacker:opening:won", "Their attack after winning the first duel", "Down a player on defence? Keep your positions: they won only 3/8 of these (league 42%)."),
-        ("attacker:opening:lost", "Their attack after losing the first duel", "After an early pick on defence, hold your positions: they won only 3/8 of these (league 42%)."),
-        ("defender:buy:eco_force_vs_full", "Their eco/force defence vs a full buy", "When they save on defence, take fights with your full buy: they won only 3/8 (league 42%)."),
-        ("defender:buy:full_vs_eco_force", "Their full-buy defence vs your eco/force", "Force buys can work here: they won only 3/8 of these (league 42%)."),
-        ("defender:buy:full_vs_full", "Their full-buy defence vs full buy", "In full-buy rounds, they won only 3/8 on defence (league 42%)."),
-        ("attacker:buy:eco_force_vs_full", "Their eco/force attack vs a full buy", "When they save on attack, contest space with your full buy: they won only 3/8 (league 42%)."),
-        ("attacker:buy:full_vs_eco_force", "Their full-buy attack vs your eco/force", "On defence against their full buy, keep your setup disciplined: they won only 3/8 on attack (league 42%)."),
-        ("attacker:buy:full_vs_full", "Their full-buy attack vs full buy", "In full-buy rounds, they won only 3/8 on attack (league 42%)."),
-        ("defender:buy:eco_force_vs_eco_force", "Their eco/force defence vs your eco/force", "In eco/force rounds, take fights on your terms: they won only 3/8 (league 42%)."),
-        ("attacker:buy:eco_force_vs_eco_force", "Their eco/force attack vs your eco/force", "Against their eco/force attack, hold defensive positions: they won only 3/8 on attack (league 42%)."),
+        ("defender:opening:won", "Their defence after winning the first duel", "Hold your standard setup: they won 3 of 8 rounds on defence after winning the opening duel (league 42%)."),
+        ("defender:opening:lost", "Their defence after losing the first duel", "Hold your standard setup: they won 3 of 8 rounds on defence after losing the opening duel (league 42%)."),
+        ("attacker:opening:won", "Their attack after winning the first duel", "Hold your standard setup: they won 3 of 8 rounds on attack after winning the opening duel (league 42%)."),
+        ("attacker:opening:lost", "Their attack after losing the first duel", "Hold your standard setup: they won 3 of 8 rounds on attack after losing the opening duel (league 42%)."),
+        ("defender:buy:eco_force_vs_full", "Their eco/force defence vs a full buy", "Hold your standard setup: they won 3 of 8 rounds on defence in eco/force vs full-buy rounds (league 42%)."),
+        ("defender:buy:full_vs_eco_force", "Their full-buy defence vs your eco/force", "Hold your standard setup: they won 3 of 8 rounds on defence in full-buy vs eco/force rounds (league 42%)."),
+        ("defender:buy:full_vs_full", "Their full-buy defence vs full buy", "Hold your standard setup: they won 3 of 8 rounds on defence in full-buy vs full-buy rounds (league 42%)."),
+        ("attacker:buy:eco_force_vs_full", "Their eco/force attack vs a full buy", "Hold your standard setup: they won 3 of 8 rounds on attack in eco/force vs full-buy rounds (league 42%)."),
+        ("attacker:buy:full_vs_eco_force", "Their full-buy attack vs your eco/force", "Hold your standard setup: they won 3 of 8 rounds on attack in full-buy vs eco/force rounds (league 42%)."),
+        ("attacker:buy:full_vs_full", "Their full-buy attack vs full buy", "On full-buy defence rounds, hold your standard setup: their full-buy attacks won 3 of 8 (league 42%)."),
+        ("defender:buy:eco_force_vs_eco_force", "Their eco/force defence vs your eco/force", "Hold your standard setup: they won 3 of 8 rounds on defence in eco/force vs eco/force rounds (league 42%)."),
+        ("attacker:buy:eco_force_vs_eco_force", "Their eco/force attack vs your eco/force", "Hold your standard setup: they won 3 of 8 rounds on attack in eco/force vs eco/force rounds (league 42%)."),
     )
 
     for situation, expected_headline, expected_plan in cases:
@@ -154,7 +154,7 @@ def test_weak_spot_copy_covers_sides_opening_and_buy_situations() -> None:
 
         assert headline == expected_headline
         assert plan == expected_plan
-        assert "they won only 3/8" in plan
+        assert "won 3 of 8" in plan
         assert headline.startswith("Their ")
         if situation.startswith("defender:"):
             assert " defence " in headline
@@ -183,7 +183,7 @@ def test_weak_spot_detail_uses_the_team_display_name() -> None:
     assert defensive_opening_loss["detail"].startswith("2GAME eSports won 0/1 rounds")
     assert "53367" not in defensive_opening_loss["detail"]
     assert defensive_opening_loss["stat"] == "0 of 1 won · league 100%"
-    assert defensive_opening_loss["plan"] == "After an early pick on attack, trade together and press the player advantage."
+    assert defensive_opening_loss["plan"] == "Hold your standard setup: they won 0 of 1 rounds on defence after losing the opening duel (league 100%)."
 
 
 def test_recommendation_pass_requires_a_sufficient_feature_baseline_and_habit_share() -> None:
@@ -333,7 +333,7 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
         "where they used it before or within 20 s after barriers drop "
         "(league Killjoy on Testmap: 17%)."
     )
-    assert item["plan"] == "Killjoy sets up Turret from A Main: clear likely angles around A Main with utility before you walk in."
+    assert item["plan"] == "Expect Killjoy at A Main. Killjoy sets up Turret early from there. Check A Main before you commit, or enter from another lane."
     assert item["stat"] == "6 of 6 uses · league 17%"
     assert item["validated"] is True
     assert item["watch"] and all("id" not in row for row in item["watch"])
@@ -351,8 +351,8 @@ def test_utility_families_cover_exported_abilities_and_produce_distinct_plans() 
     assert _ABILITY_FAMILIES["flashpoint"] == "contact"
     plans = [_utility_plan(ability, ability.title(), "C Garage", "Killjoy") for ability in ("turret", "alarmbot", "nanoswarm")]
     assert len(set(plans)) == 3
-    assert all("from C Garage" in plan for plan in plans)
-    assert "play around it" in _utility_plan("unknown", "Unknown", "Mid", "Agent")
+    assert all("Expect Killjoy at C Garage" in plan for plan in plans)
+    assert "Check Mid before you commit" in _utility_plan("unknown", "Unknown", "Mid", "Agent")
 
 
 def test_utility_title_counts_all_matched_casts_at_threshold() -> None:
@@ -363,12 +363,12 @@ def test_utility_title_counts_all_matched_casts_at_threshold() -> None:
     for row in rounds[-3:]:
         row["casts"][0]["t"] = 0
     item = utility_to_clear(rounds, _ZONES, _CALLOUTS, "Alpha", "testmap")[0]
-    assert item["headline"] == "A Main · Turret, early setup"
+    assert item["headline"] == "Cast from A Main · Turret"
     assert "before or within 20 s after barriers drop" in item["line"]
     assert item["watch"] and {row["t"] for row in item["watch"]} == {-1, 0}
     rounds[0]["casts"][0]["t"] = 1
     item = utility_to_clear(rounds, _ZONES, _CALLOUTS, "Alpha", "testmap")[0]
-    assert item["headline"] == "A Main · Turret, early setup"
+    assert item["headline"] == "Cast from A Main · Turret"
     assert any(row["t"] >= 0 for row in item["watch"])
 
 
@@ -413,7 +413,8 @@ def test_utility_and_pistol_cards_use_measured_approach(tmp_path: Path) -> None:
     assert len(ordinary) == len(pistol) == 1
     for item in ordinary + pistol:
         assert item["approach"] == {"zone": "B Main", "k": 8, "n": 10}
-        assert "attackers usually reach A Main through B Main; clear A Main" in item["plan"]
+        assert "Across the league, attackers reach A Main through B Main (8 of 10)" in item["plan"]
+        assert (item["approach_k"], item["approach_n"], item["approach_scope"]) == (8, 10, "league")
 
 
 def test_watch_rows_omit_unmeasured_moments() -> None:
@@ -424,16 +425,16 @@ def test_watch_rows_omit_unmeasured_moments() -> None:
 
 def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
     assert _utility_plan("trapwire", "Trapwire", "A Main") == (
-        "The player sets up Trapwire from A Main: clear the A Main approach with utility before you walk in."
+        "Expect The player at A Main. The player sets up Trapwire early from there. Check A Main before you commit, or enter from another lane."
     )
     assert _utility_plan("recon-bolt", "Recon Bolt", "Mid Window") == (
-        "The player fires Recon Bolt from Mid Window: hold your first peek until the info utility ends, or break the line from Mid Window."
+        "Expect The player at Mid Window. The player fires Recon Bolt early from there. Check Mid Window before you commit, or enter from another lane."
     )
 
 
 def test_unknown_utility_uses_the_thrown_plan() -> None:
     assert _utility_plan("unknown-ability", "Unknown Ability", "Mid Window") == (
-        "The player uses Unknown Ability from Mid Window: at Mid Window, play around it."
+        "Expect The player at Mid Window. The player uses Unknown Ability early from there. Check Mid Window before you commit, or enter from another lane."
     )
     assert "cast spot" not in _utility_plan("unknown-ability", "Unknown Ability", "Mid Window")
 

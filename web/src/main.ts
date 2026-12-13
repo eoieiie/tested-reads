@@ -157,6 +157,7 @@ if (mount) {
       <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
       <section><h3>Data</h3>${groups}</section>
       <section><h3>Headline result · Prediction test of the utility-read method</h3><p>${escapeHtml(formatHeadlineResult(index.headline))}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>Public-card test</h3><p>Cards selected from earlier matches are tested on eligible casts in the latest match against a pre-match league baseline. Differences use a series-cluster bootstrap 95% interval; cards are counted when they have an eligible test cast.</p>${publicCards}${firstScreen}<h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card, not necessarily every round on the map. For utility, it counts the player's defence rounds on that map in which they used the ability before or within 20 s after barriers drop. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
+      <p>Cast from means where the player stood when casting, not where the ability landed. Approach counts prefer rounds against this opponent, falling back to league-wide movement.</p>
       <p>Your coach profile stays in your browser.</p>
       <p>Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. Raw data is not included in this repository or the app; it can be loaded from the GRID starter repository through STL_DATA_DIR.</p>
       <p>Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games.</p>
@@ -555,8 +556,8 @@ if (mount) {
       ?? (operatorLayerActive ? "Operator holder positions" : activeMapHighlight?.text ?? "All player positions");
     const legendUnit = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") ? "casts" : "rounds";
     const heatDescription: Record<string, string> = {
-      c: "heat: this player's early defence utility casts",
-      p_util: "heat: this player's early pistol defence utility casts",
+      c: "heat: this player's early defence utility casts (cast positions)",
+      p_util: "heat: this player's early pistol defence utility casts (cast positions)",
       a40: "Heat: opponent defence positions at 40 s in rounds with this light site",
       habit: "Heat: selected opponent's defence positions at 15 s",
       operator: "Heat: opponent Operator holder defence positions at 10–15 s or 30 s",
@@ -565,7 +566,8 @@ if (mount) {
       s: "Heat: opponent attack plant locations at this site and buy",
       q: "Heat: selected opponent's positions 10 s after planting at this site",
     };
-    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><div class="legend-row"><span class="map-key">◎ cast spot</span><span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}<span class="legend-unit">${legendUnit}</span></span><span class="map-key">A B C sites</span></div></div>`;
+    const mapMarkerLegend = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") ? "◎ cast from: where the player stood when casting" : "◎ selected position";
+    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><div class="legend-row"><span class="map-key">${mapMarkerLegend}</span><span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}<span class="legend-unit">${legendUnit}</span></span><span class="map-key">A B C sites</span></div></div>`;
     const ringLabel = activeMapHighlight?.layer?.spot?.name
       ?? (activeMapHighlight?.site ? `Site ${activeMapHighlight.site}` : activeMapHighlight?.zone ?? "");
     const mapLayerName = activeMapHighlight?.layer?.name ?? activeMapHighlight?.feature ?? "";
@@ -577,6 +579,7 @@ if (mount) {
       const isSelfScout = teamData.self_scout;
       const briefMapTitle = topItem?.layer?.name ?? "All player positions";
       const briefRenderMode = mapRenderMode(topItem?.layer?.cells.length ?? mapData.cells.length);
+      const briefMarkerLegend = ["c", "p_util"].includes(topItem?.feature ?? "") ? "◎ cast from: where the player stood when casting" : "◎ selected position";
       const cards = briefItems.map((item) => {
         const baseHeadline = isSelfScout && item.kind !== "utility" ? item.self_headline ?? item.headline : item.headline;
         const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${baseHeadline ?? item.title}`;
@@ -597,7 +600,7 @@ if (mount) {
       mount.innerHTML = `<main class="brief-page">
         <header class="brief-header"><div><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1><p class="selection-period">${escapeHtml(matchPeriod)}</p></div><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}</section>
-          <section class="brief-map"><h2>Top item map layer</h2><canvas id="brief-map" data-render="${briefRenderMode}" aria-label="Map layer for the strongest item" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">◎ marked spot · heat: relative density · letters: sites</p></section>
+          <section class="brief-map"><h2>Top item map layer</h2><canvas id="brief-map" data-render="${briefRenderMode}" aria-label="Map layer for the strongest item" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${briefMarkerLegend} · heat: relative density · letters: sites</p></section>
         </div>
         <footer class="brief-notice">Official GRID esports data is provided for this hackathon and shown only as aggregates. Raw data is not included. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</footer>
       </main>`;

@@ -1112,6 +1112,7 @@ def export_data(
                 series_info=series_info,
                 validated="c" in passed_features,
                 movement_counts=movement_counts,
+                team_display_name=display_names[group].get(team, team),
             )
             weak = weak_spots(
                 recommendation_rounds,

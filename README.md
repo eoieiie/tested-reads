@@ -28,7 +28,7 @@ Each public card needs at least eight rounds, with the league rate outside the t
 
 Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.
 
-Utility approaches use league-wide attacker movement into the cast callout between the 20-, 30-, and 40-second samples. An approach is shown only when at least 10 eligible attacker-round transitions are observed and at least 40% came from that callout; spawn and unchanged positions are excluded.
+Utility cast-from positions show where the player stood, not where the ability landed. Approaches use attacker movement into that callout between the 20-, 30-, and 40-second samples, preferring rounds against the opponent and falling back to league-wide movement. An approach requires at least 10 eligible transitions and a 40% share; spawn, site, parent-area and unchanged origins, and transitions at or after a recorded plant are excluded.
 
 Prediction test without public-card selection thresholds: utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.2 pp in Game Changers (95% CI +2.8 pp to +9.5 pp).
 

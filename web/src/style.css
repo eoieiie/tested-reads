@@ -401,13 +401,6 @@ main {
   font-size: 11px;
 }
 
-.today-card.descriptive,
-.recommendation-row.descriptive {
-  border-color: #d7d9d9;
-  background: #f0f1f1;
-  color: #70797d;
-}
-
 .today-empty-card {
   cursor: default;
 }
@@ -1155,8 +1148,7 @@ dialog p {
   cursor: pointer;
 }
 
-.recommendation-detail,
-.descriptive-note {
+.recommendation-detail {
   margin: 3px 0;
   color: var(--muted);
   font-size: 11px;
@@ -1238,19 +1230,6 @@ dialog p {
   margin-top: 9px;
   color: var(--muted);
   font-size: 10px;
-}
-
-.descriptive-note {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.4;
-}
-
-.descriptive-note span {
-  margin-right: 5px;
-  font-weight: 650;
-  white-space: nowrap;
 }
 
 .loading-state,
@@ -1336,11 +1315,6 @@ dialog p {
 
 .brief-card:last-child {
   border-bottom: 1px solid var(--border);
-}
-
-.brief-card.descriptive {
-  background: #f0f1f1;
-  color: #70797d;
 }
 
 .brief-card h3 {

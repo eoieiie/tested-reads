@@ -116,7 +116,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.textAlign = "left";
       context.textBaseline = "bottom";
       context.fillStyle = "#54211b";
-      const spotLabel = ["c", "p_util"].includes(selected?.feature ?? "") ? `Cast spot: ${layer.spot.name}` : layer.spot.name;
+      const spotLabel = ["c", "p_util"].includes(selected?.feature ?? "") ? `Cast from: ${layer.spot.name}` : layer.spot.name;
       context.fillText(spotLabel, Math.min(width - 4, spotX + 11), Math.max(12, spotY - 5));
     }
   }

@@ -10,7 +10,8 @@ import pytest
 
 from pipeline.extract import extract_series
 from pipeline.export import _movement_at_reference
-from pipeline.recommend import _approach_for_spot, _movement_counts, _utility_plan, _weak_spot_action, today_top3
+from pipeline.recommend import _approach_for_spot, _movement_counts, _selected_approach, _utility_plan, _weak_spot_action, today_top3, utility_to_clear
+from pipeline.team_names import team_id
 from tools.make_fake_series import make_fake_series
 
 
@@ -29,6 +30,7 @@ def movement(tmp_path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         {"super": "B", "region": "Main", "x": 500, "y": 0},
     ]}
     for row in rows:
+        row["plant_t"] = None
         attacker = next(key for key, player in row["players"].items() if player["side"] == "attacker")
         defender = next(key for key, player in row["players"].items() if player["side"] == "defender")
         row["players"] = {key: row["players"][key] for key in (attacker, defender)}
@@ -96,20 +98,78 @@ def test_movement_reference_excludes_same_time_future_and_undated(movement: tupl
     assert _movement_at_reference(buckets, None, False) == Counter({key: value * 4 for key, value in counts.items()})
 
 
+def test_movement_excludes_site_parent_and_postplant_origins(movement: tuple[list[dict[str, Any]], dict[str, Any]]) -> None:
+    """Keep only approaches before the plant and outside sites or the parent area."""
+    rows, info = movement
+    info["callouts"].extend([
+        {"super": "A", "region": "Site", "x": 600, "y": 0},
+        {"super": "C", "region": "C", "x": 700, "y": 0},
+        {"super": "Mid", "region": "Market", "x": 800, "y": 0},
+    ])
+    for index, row in enumerate(rows):
+        attacker = next(key for key, player in row["players"].items() if player["side"] == "attacker")
+        row["samples"]["t20"][attacker] = [600 if index < 3 else 700 if index < 6 else 800, 0]
+        row["plant_t"] = 25 if index >= 9 else 35
+    counts = _movement_counts(rows, info)
+    assert counts[("C Garage", "A Site")] == 0
+    assert counts[("C Garage", "C")] == 0
+    assert counts[("C Garage", "Mid Market")] == 3
+    assert _approach_for_spot("C Garage", Counter({("C Garage", "A Site"): 10})) is None
+
+
+def test_weak_spot_plans_report_measured_counts() -> None:
+    """All situation plans explain the measured result without invented tactics."""
+    for side in ("attacker", "defender"):
+        for condition in ("opening:won", "opening:lost", "buy:full_vs_full", "buy:full_vs_eco_force", "buy:eco_force_vs_full", "buy:eco_force_vs_eco_force"):
+            plan = _weak_spot_action(f"{side}:{condition}", 10, 31, 0.53)
+            assert "10 of 31" in plan and "league 53%" in plan
+            assert not any(word in plan.lower() for word in ("retake", "crossfire", "trade", "weapon", "contest"))
+
+
+def test_selected_approach_prefers_opponent_and_falls_back() -> None:
+    """Use opponent data only when it meets both support thresholds."""
+    league = Counter({("C Garage", "Mid Doors"): 15, ("C Garage", "B Main"): 5})
+    opponent = Counter({("C Garage", "C Long"): 4, ("C Garage", "Mid Doors"): 3, ("C Garage", "B Main"): 3})
+    assert _selected_approach("C Garage", opponent, league) == ("C Long", 4, 10, "opponent")
+    opponent[("C Garage", "C Long")] -= 1
+    assert _selected_approach("C Garage", opponent, league) == ("Mid Doors", 15, 20, "league")
+    assert _selected_approach("C Garage", Counter(), Counter()) is None
+
+
+def test_utility_card_prefers_defender_rounds_over_league(movement: tuple[list[dict[str, Any]], dict[str, Any]]) -> None:
+    """Export the preferred approach and its scope on the utility card."""
+    rows, info = movement
+    for row in rows:
+        defender = next(key for key, player in row["players"].items() if player["side"] == "defender")
+        for player in row["players"].values():
+            player["team_id"] = f"fake-{player['side']}"
+        row["players"][defender]["agent"] = "killjoy"
+        row["casts"] = [{"player": defender, "ability": "turret", "t": 10, "x": 300, "y": 0}]
+    defender = next(player for player in rows[0]["players"].values() if player["side"] == "defender")
+    team = team_id(defender)
+    league = Counter({("C Garage", "Mid Doors"): 20})
+    card = utility_to_clear(rows, {}, {"testmap": info}, team, "testmap", movement_counts=league, team_display_name="Example")[0]
+    assert (card["approach_scope"], card["approach_k"], card["approach_n"]) == ("opponent", 12, 12)
+    assert "Teams attacking Example usually reach C Garage through C Long (12 of 12)" in card["plan"]
+    fallback = utility_to_clear(rows[:9], {}, {"testmap": info}, team, "testmap", movement_counts=league)[0]
+    assert (fallback["approach_scope"], fallback["approach_k"], fallback["approach_n"]) == ("league", 20, 20)
+    assert "Across the league, attackers reach C Garage through Mid Doors (20 of 20)" in fallback["plan"]
+
+
 def test_utility_plan_adds_approach_and_preserves_family_actions() -> None:
-    assert _utility_plan("turret", "Turret", "C Garage", "Killjoy", "C Long") == (
-        "Killjoy sets up Turret from C Garage: attackers usually reach C Garage through C Long; clear C Garage with utility or a drone."
+    assert _utility_plan("turret", "Turret", "C Garage", "Killjoy", ("C Long", 10, 12, "opponent"), "Example") == (
+        "Expect Killjoy at C Garage. Killjoy sets up Turret early from there. Check C Garage before you commit, or enter from another lane. Teams attacking Example usually reach C Garage through C Long (10 of 12)."
     )
-    assert _utility_plan("alarmbot", "Alarmbot", "B Site", "Killjoy", "Mid") == (
-        "Killjoy sets up Alarmbot from B Site: attackers usually reach B Site through Mid; at B Site, use a fast entry to trip it, or shoot it if you see it."
+    assert _utility_plan("alarmbot", "Alarmbot", "B Site", "Killjoy", ("Mid", 10, 11, "league")) == (
+        "Expect Killjoy at B Site. Killjoy sets up Alarmbot early from there. Check B Site before you commit, or enter from another lane. Across the league, attackers reach B Site through Mid (10 of 11)."
     )
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy") == (
-        "Killjoy sets up Turret from C Garage: clear likely angles around C Garage with utility before you walk in."
+        "Expect Killjoy at C Garage. Killjoy sets up Turret early from there. Check C Garage before you commit, or enter from another lane."
     )
-    assert "attackers usually reach Mid Window through B Main; hold your first peek" in _utility_plan("recon-bolt", "Recon Bolt", "Mid Window", "Sova", "B Main")
-    assert "time your entry for when it fades, or take another lane" in _utility_plan("dark-cover", "Dark Cover", "B Site", "Omen", "B Main")
-    assert "don't stack at the entry" in _utility_plan("flashpoint", "Flashpoint", "B Site", "Breach", "B Main")
-    assert "keep moving on entry and consider a different plant position" in _utility_plan("nanoswarm", "Nanoswarm", "B Site", "Killjoy", "B Main")
+    assert "Sova fires Recon Bolt" in _utility_plan("recon-bolt", "Recon Bolt", "Mid Window", "Sova")
+    assert "Check B Site before you commit" in _utility_plan("dark-cover", "Dark Cover", "B Site", "Omen")
+    assert "enter from another lane" in _utility_plan("flashpoint", "Flashpoint", "B Site", "Breach")
+    assert "Killjoy sets up Nanoswarm" in _utility_plan("nanoswarm", "Nanoswarm", "B Site", "Killjoy")
 
 
 @pytest.mark.parametrize(
@@ -125,20 +185,20 @@ def test_utility_plan_adds_approach_and_preserves_family_actions() -> None:
         ("unknown", "Ability", "uses"),
     ],
 )
-@pytest.mark.parametrize("approach", [None, "B Main"])
-def test_utility_plan_uses_ability_specific_verb(ability: str, display: str, verb: str, approach: str | None) -> None:
+@pytest.mark.parametrize("approach", [None, ("B Main", 10, 12, "league")])
+def test_utility_plan_uses_ability_specific_verb(ability: str, display: str, verb: str, approach: tuple[str, int, int, str] | None) -> None:
     """Use natural ability verbs with and without a measured approach."""
-    assert _utility_plan(ability, display, "B Site", "Agent", approach).startswith(f"Agent {verb} {display} from B Site:")
+    assert _utility_plan(ability, display, "B Site", "Agent", approach).startswith(f"Expect Agent at B Site. Agent {verb} {display} early from there.")
 
 
-def test_weak_spot_actions_cover_all_situations_without_numbers() -> None:
+def test_weak_spot_actions_cover_all_situations_with_numbers() -> None:
     situations = [f"{side}:opening:{outcome}" for side in ("attacker", "defender") for outcome in ("won", "lost")]
     situations += [f"{side}:buy:{own}_vs_{other}" for side in ("attacker", "defender") for own in ("full", "eco_force") for other in ("full", "eco_force")]
-    plans = [_weak_spot_action(situation) for situation in situations]
+    plans = [_weak_spot_action(situation, 10, 31, 0.53) for situation in situations]
     assert len(set(plans)) == len(situations)
-    assert all(not any(character.isdigit() for character in plan) for plan in plans)
-    assert _weak_spot_action("attacker:buy:full_vs_full") == (
-        "On full-buy defence rounds, hold your standard setup and play for retakes: their full-buy attacks convert less often than the league."
+    assert all("10 of 31" in plan and "league 53%" in plan for plan in plans)
+    assert _weak_spot_action("attacker:buy:full_vs_full", 10, 31, 0.53) == (
+        "On full-buy defence rounds, hold your standard setup: their full-buy attacks won 10 of 31 (league 53%)."
     )
 
 

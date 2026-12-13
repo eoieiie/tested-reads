@@ -78,7 +78,7 @@ describe("map canvas", () => {
       feature: "c",
       layer: { grid: 64, cells: [], spot: { u: 0.25, v: 0.35, name: "A Main" }, site: null },
     });
-    expect(context.fillText).toHaveBeenCalledWith("Cast spot: A Main", expect.any(Number), expect.any(Number));
+    expect(context.fillText).toHaveBeenCalledWith("Cast from: A Main", expect.any(Number), expect.any(Number));
     vi.mocked(context.arc).mockClear();
     drawMap(canvas, data, {
       feature: "c",

@@ -233,6 +233,10 @@ def _movement_counts(rounds: list[dict[str, Any]], info: dict[str, Any]) -> Coun
     if not info.get("callouts"):
         return counts
     positions: dict[tuple[int | float, int | float], str] = {}
+    parents = {
+        spot_of((callout["x"], callout["y"]), info): str(callout.get("super", "")).strip().casefold()
+        for callout in info["callouts"]
+    }
     for row in rounds:
         players, samples = row.get("players", {}), row.get("samples", {})
         if not isinstance(players, dict) or not isinstance(samples, dict):
@@ -242,6 +246,9 @@ def _movement_counts(rounds: list[dict[str, Any]], info: dict[str, Any]) -> Coun
                 continue
             names: dict[str, str] = {}
             for label in ("t20", "t30", "t40"):
+                plant_time = row.get("plant_t")
+                if isinstance(plant_time, (int, float)) and int(label[1:]) >= plant_time:
+                    continue
                 sample = samples.get(label, {})
                 position = sample.get(player_id) if isinstance(sample, dict) else None
                 if (not isinstance(position, (list, tuple)) or len(position) < 2
@@ -253,14 +260,18 @@ def _movement_counts(rounds: list[dict[str, Any]], info: dict[str, Any]) -> Coun
                 names[label] = positions[xy]
             for previous, current in (("t20", "t30"), ("t30", "t40")):
                 origin, destination = names.get(previous), names.get(current)
-                if origin and destination and origin != destination and "spawn" not in origin.casefold():
+                if (origin and destination and origin != destination
+                        and "spawn" not in origin.casefold()
+                        and not origin.casefold().endswith("site")
+                        and origin.casefold() != parents.get(destination)):
                     counts[(destination, origin)] += 1
     return counts
 
 
 def _approach_for_spot(spot: str, counts: Counter[tuple[str, str]]) -> tuple[str, int, int] | None:
     """Return a sufficiently common observed approach and its support."""
-    origins = {origin: count for (destination, origin), count in counts.items() if destination == spot and count > 0}
+    origins = {origin: count for (destination, origin), count in counts.items()
+               if destination == spot and count > 0 and not origin.casefold().endswith("site")}
     n = sum(origins.values())
     if n < 10:
         return None
@@ -269,29 +280,25 @@ def _approach_for_spot(spot: str, counts: Counter[tuple[str, str]]) -> tuple[str
     return (approach, k, n) if 5 * k >= 2 * n else None
 
 
-def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "The player", approach: str | None = None) -> str:
+def _selected_approach(spot: str, opponent: Counter[tuple[str, str]], league: Counter[tuple[str, str]]) -> tuple[str, int, int, str] | None:
+    """Prefer sufficiently supported opponent transitions, then league transitions."""
+    for scope, counts in (("opponent", opponent), ("league", league)):
+        result = _approach_for_spot(spot, counts)
+        if result:
+            return (*result, scope)
+    return None
+
+
+def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "The player", approach: tuple[str, int, int, str] | None = None, team: str = "the opponent") -> str:
     """Suggest an action using only the player's observed cast position."""
     family = _ABILITY_FAMILIES.get(ability.lower(), "other")
     verb = "sets up" if family == "placed" else _ABILITY_VERBS.get(ability.lower(), "uses")
-    prefix = f"{agent} {verb} {display_ability} from {spot}"
-    if family == "placed":
-        action = {
-            "turret": (f"clear {spot} with utility or a drone" if approach
-                       else f"clear likely angles around {spot} with utility before you walk in"),
-            "alarmbot": f"at {spot}, use a fast entry to trip it, or shoot it if you see it",
-            "nanoswarm": f"at {spot}, keep moving on entry and consider a different plant position",
-        }.get(ability.lower(), f"clear the {spot} approach with utility before you walk in")
-    elif family == "recon":
-        action = f"hold your first peek until the info utility ends, or break the line from {spot}"
-    elif family == "smoke":
-        action = f"at {spot}, time your entry for when it fades, or take another lane"
-    elif family == "contact":
-        action = f"at {spot}, don't stack at the entry"
-    else:
-        action = f"at {spot}, play around it"
+    plan = f"Expect {agent} at {spot}. {agent} {verb} {display_ability} early from there. Check {spot} before you commit, or enter from another lane."
     if approach:
-        return f"{prefix}: attackers usually reach {spot} through {approach}; {action}."
-    return f"{prefix}: {action}."
+        origin, k, n, scope = approach
+        subject = f"Teams attacking {team} usually" if scope == "opponent" else "Across the league, attackers"
+        plan += f" {subject} reach {spot} through {origin} ({k} of {n})."
+    return plan
 
 
 def attack_plan(
@@ -484,13 +491,17 @@ def utility_to_clear(
     validated: bool = True,
     include_player_id: bool = False,
     movement_counts: Counter[tuple[str, str]] | None = None,
+    team_display_name: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Find each opponent defender's most common early A3 utility cast spot."""
+    """Find where each opponent defender most often cast early A3 utility from."""
     del zones
     map_name = M.lower()
     map_rows = [row for row in rounds if str(row.get("map", "")).lower() == map_name]
     if movement_counts is None:
         movement_counts = _movement_counts(map_rows, callouts.get(map_name, {}))
+    opponent_movement = _movement_counts(
+        [row for row in map_rows if _team_sides(row).get(T) == "defender"], callouts.get(map_name, {})
+    )
     casts = _utility_casts(map_rows, callouts, map_name)
     team_counts: defaultdict[tuple[str, str, str, str, str], Counter[str]] = defaultdict(Counter)
     league_counts: defaultdict[tuple[str, str], Counter[str]] = defaultdict(Counter)
@@ -539,7 +550,7 @@ def utility_to_clear(
             f"defence rounds where they used it before or within 20 s after barriers drop "
             f"(league {display_agent} on {display_map(M)}: {100 * _rate(league_k, league_n):.0f}%)."
         )
-        approach = _approach_for_spot(spot, movement_counts)
+        approach = _selected_approach(spot, opponent_movement, movement_counts)
         item = _item(
                 feature="c",
                 kind="utility",
@@ -554,14 +565,15 @@ def utility_to_clear(
                     series_info,
                 ),
                 validated=validated,
-                headline=f"{spot} · {display_ability}, early setup",
-                plan=_utility_plan(ability, display_ability, spot, display_agent, approach[0] if approach else None),
+                headline=f"Cast from {spot} · {display_ability}",
+                plan=_utility_plan(ability, display_ability, spot, display_agent, approach, team_display_name or T),
                 matches_seen=matches_seen,
                 matches_total=matches_total,
             )
         item.update({"player": name, "agent": agent, "ability": ability, "spot": spot})
         if approach:
             item["approach"] = {"zone": approach[0], "k": approach[1], "n": approach[2]}
+            item.update(approach_k=approach[1], approach_n=approach[2], approach_scope=approach[3])
         if include_player_id:
             item["player_id"] = player_id
         item["stat"] = f"{k} of {n} uses · league {100 * _rate(league_k, league_n):.0f}%"
@@ -584,78 +596,25 @@ def _situation_title(situation: str) -> str:
 
 
 def _weak_spot_copy(situation: str, k: int, n: int, league_rate: float) -> tuple[str, str]:
-    """Describe the opponent's situation and suggest a Cloud9 response."""
+    """Describe the opponent's situation and its measured outcome."""
     side, kind, value = situation.split(":")
     side_name = "defence" if side == "defender" else "attack"
-    league = f"{100 * league_rate:.0f}%"
     if kind == "opening":
-        if side == "defender":
-            if value == "won":
-                return (
-                    "Their defence after winning the first duel",
-                    f"Down a player on attack? Keep playing the round: they won only {k}/{n} of these (league {league}).",
-                )
-            return (
-                "Their defence after losing the first duel",
-                f"After an early pick on attack, push the advantage: they won only {k}/{n} of these (league {league}).",
-            )
-        if value == "won":
-            return (
-                "Their attack after winning the first duel",
-                f"Down a player on defence? Keep your positions: they won only {k}/{n} of these (league {league}).",
-            )
-        return (
-            "Their attack after losing the first duel",
-            f"After an early pick on defence, hold your positions: they won only {k}/{n} of these (league {league}).",
-        )
-
-    their_buy, our_buy = value.split("_vs_")
-    their_buy_name = "full-buy" if their_buy == "full" else "eco/force"
-    our_buy_name = (
-        "a full buy"
-        if their_buy == "eco_force" and our_buy == "full"
-        else "full buy"
-        if our_buy == "full"
-        else "your eco/force"
-    )
-    headline = f"Their {their_buy_name} {side_name} vs {our_buy_name}"
-    if side == "defender":
-        if their_buy == "eco_force" and our_buy == "full":
-            plan = f"When they save on defence, take fights with your full buy: they won only {k}/{n} (league {league})."
-        elif their_buy == "full" and our_buy == "eco_force":
-            plan = f"Force buys can work here: they won only {k}/{n} of these (league {league})."
-        elif their_buy == "full" and our_buy == "full":
-            plan = f"In full-buy rounds, they won only {k}/{n} on defence (league {league})."
-        else:
-            plan = f"In eco/force rounds, take fights on your terms: they won only {k}/{n} (league {league})."
+        outcome = "winning" if value == "won" else "losing"
+        headline = f"Their {side_name} after {outcome} the first duel"
     else:
-        if their_buy == "eco_force" and our_buy == "full":
-            plan = f"When they save on attack, contest space with your full buy: they won only {k}/{n} (league {league})."
-        elif their_buy == "full" and our_buy == "eco_force":
-            plan = f"On defence against their full buy, keep your setup disciplined: they won only {k}/{n} on attack (league {league})."
-        elif their_buy == "full" and our_buy == "full":
-            plan = f"In full-buy rounds, they won only {k}/{n} on attack (league {league})."
-        else:
-            plan = f"Against their eco/force attack, hold defensive positions: they won only {k}/{n} on attack (league {league})."
-    return headline, plan
+        their_buy, our_buy = value.split("_vs_")
+        their_buy_name = "full-buy" if their_buy == "full" else "eco/force"
+        our_buy_name = "a full buy" if their_buy == "eco_force" and our_buy == "full" else "full buy" if our_buy == "full" else "your eco/force"
+        headline = f"Their {their_buy_name} {side_name} vs {our_buy_name}"
+    return headline, _weak_spot_action(situation, k, n, league_rate)
 
 
-def _weak_spot_action(situation: str) -> str:
-    """Suggest a specific response to each below-league situation."""
-    return {
-        "defender:opening:won": "Down a player on attack, regroup and trade together to keep the round alive.",
-        "defender:opening:lost": "After an early pick on attack, trade together and press the player advantage.",
-        "attacker:opening:won": "Down a player on defence, stay disciplined and play together for the retake.",
-        "attacker:opening:lost": "After an early pick on defence, hold your positions and trade the next contact.",
-        "defender:buy:eco_force_vs_full": "Against their eco/force defence, use your full buy to clear close angles and trade entries.",
-        "defender:buy:full_vs_eco_force": "On your eco/force attack, group for a traded entry and recover their weapons.",
-        "defender:buy:full_vs_full": "On full-buy attack rounds, take space together and trade into the site.",
-        "defender:buy:eco_force_vs_eco_force": "In eco/force attack rounds, group up and take fights on your terms.",
-        "attacker:buy:eco_force_vs_full": "Against their eco/force attack, use your full buy to contest space without giving away weapons.",
-        "attacker:buy:full_vs_eco_force": "On eco/force defence against their full buy, hold crossfires and trade together.",
-        "attacker:buy:full_vs_full": "On full-buy defence rounds, hold your standard setup and play for retakes: their full-buy attacks convert less often than the league.",
-        "attacker:buy:eco_force_vs_eco_force": "Against their eco/force attack with your own eco/force, hold defensive positions and trade contact.",
-    }[situation]
+def _weak_spot_action(situation: str, k: int, n: int, league_rate: float) -> str:
+    """Give a neutral response and the observed win rate for the situation."""
+    if situation == "attacker:buy:full_vs_full":
+        return f"On full-buy defence rounds, hold your standard setup: their full-buy attacks won {k} of {n} (league {100 * league_rate:.0f}%)."
+    return f"Hold your standard setup: they won {k} of {n} rounds {_situation_title(situation)} (league {100 * league_rate:.0f}%)."
 
 
 def weak_spots(
@@ -715,7 +674,7 @@ def weak_spots(
         side_name, condition, outcome = situation.split(":")
         side = "their_attack" if side_name == "attacker" else "their_defence"
         headline, _ = _weak_spot_copy(situation, k, n, _rate(league_k, league_n))
-        plan = _weak_spot_action(situation)
+        plan = _weak_spot_action(situation, k, n, _rate(league_k, league_n))
         line = (
             f"{team_display_name or T} won {k}/{n} rounds {_situation_title(situation)} on {display_map(M)} "
             f"(league {100 * _rate(league_k, league_n):.0f}%)."
@@ -814,7 +773,7 @@ def weak_spots_all_maps(
         }
         matches_seen, matches_total = _match_support(match_counts, league_rate, reverse=True)
         headline, _ = _weak_spot_copy(situation, k, n, league_rate)
-        plan = _weak_spot_action(situation)
+        plan = _weak_spot_action(situation, k, n, league_rate)
         recommendations.append(
             _item(
                 feature="f",
@@ -953,6 +912,9 @@ def candidate_signal_items(
             return result
         rounds = team_map_history_rounds(rounds, T, M, reference_time, history)
     map_rounds = [row for row in rounds if str(row.get("map", "")).lower() == M.lower()]
+    opponent_movement = _movement_counts(
+        [row for row in map_rounds if _team_sides(row).get(T) == "defender"], callouts.get(M.lower(), {})
+    ) if "p_util" in features else Counter()
     buy_types = _buy_types(rounds)
     for feature in sorted(features):
         team_records: list[tuple[Any, Any, Any, dict[str, Any]]] = []
@@ -1050,15 +1012,16 @@ def candidate_signal_items(
                 player_name = str(player.get("name") or "Unknown player")
                 display_ability = ability_name(str(ability))
                 title = headline = (
-                    f"Pistol utility: {player_name} ({agent_name(agent)}) at {label} {k}/{n}"
+                    f"Pistol utility: {player_name} ({agent_name(agent)}) cast from {label} {k}/{n}"
                 )
                 kind = "pistol_utility"
                 side = "their_defence"
-                approach = _approach_for_spot(label, movement_counts or Counter())
-                plan = f"On pistol, {_utility_plan(ability, display_ability, label, agent_name(agent), approach[0] if approach else None)}"
+                approach = _selected_approach(label, opponent_movement, movement_counts or Counter())
+                plan = f"On pistol, {_utility_plan(ability, display_ability, label, agent_name(agent), approach, (team_names or {}).get(T, T))}"
                 extra.update({"player": player_name, "agent": agent, "ability": ability, "spot": label})
                 if approach:
                     extra["approach"] = {"zone": approach[0], "k": approach[1], "n": approach[2]}
+                    extra.update(approach_k=approach[1], approach_n=approach[2], approach_scope=approach[3])
             elif feature == "s":
                 buy_class = str(model_key[0])
                 class_name = "bonus" if buy_class == "bonus" else buy_class
