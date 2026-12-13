@@ -102,7 +102,6 @@ export interface RecommendationItem {
   baseline?: "available" | "insufficient";
   use_today: boolean;
   matches_seen?: number;
-  matches_total?: number;
   k: number;
   n: number;
   rate: number;

@@ -750,6 +750,7 @@ def _public_recommendation(item: dict[str, Any]) -> dict[str, Any] | None:
         "measured",
         "not_built",
         "passed",
+        "matches_total",
     }
 
     def sanitize(value: Any) -> Any:
@@ -767,6 +768,19 @@ def _public_recommendation(item: dict[str, Any]) -> dict[str, Any] | None:
         return value
 
     return sanitize(deepcopy(item))
+
+
+def _without_match_totals(value: Any) -> Any:
+    """Remove internal match denominators from public JSON recursively."""
+    if isinstance(value, dict):
+        return {
+            key: _without_match_totals(child)
+            for key, child in value.items()
+            if str(key).casefold() != "matches_total"
+        }
+    if isinstance(value, list):
+        return [_without_match_totals(child) for child in value]
+    return value
 
 
 def _utility_headline(validation: dict[str, Any]) -> dict[str, Any]:
@@ -805,6 +819,10 @@ def _prune_stale_exports(root: Path, files: dict[str, bytes]) -> None:
         for path_parts in parts.values()
         if len(path_parts) >= 3 and path_parts[0] == "teams"
     }
+    team_map_files: defaultdict[str, set[str]] = defaultdict(set)
+    for path_parts in parts.values():
+        if len(path_parts) >= 3 and path_parts[0] == "teams":
+            team_map_files[path_parts[1]].add(path_parts[2])
     map_files = {
         path_parts[1]
         for path_parts in parts.values()
@@ -817,6 +835,12 @@ def _prune_stale_exports(root: Path, files: dict[str, bytes]) -> None:
     if teams_directory.is_dir():
         for team_directory in teams_directory.iterdir():
             if team_directory.name in team_slugs and not team_directory.is_symlink():
+                if team_directory.is_dir():
+                    for map_file in team_directory.iterdir():
+                        if map_file.name in team_map_files[team_directory.name] and not map_file.is_symlink():
+                            continue
+                        if map_file.suffix == ".json" and (map_file.is_symlink() or map_file.is_file()):
+                            map_file.unlink()
                 continue
             if team_directory.is_symlink():
                 team_directory.unlink()
@@ -1258,7 +1282,13 @@ def export_data(
         )
 
     files = {
-        name: json.dumps(document, ensure_ascii=False, separators=(",", ":"), sort_keys=True, allow_nan=False).encode("utf-8")
+        name: json.dumps(
+            _without_match_totals(document),
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+            allow_nan=False,
+        ).encode("utf-8")
         for name, document in documents.items()
     }
     total_size = validate_files(files)

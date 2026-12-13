@@ -31,7 +31,7 @@ import {
   formatRecommendationStat,
   formatTime,
 } from "./format";
-import { densityColors, densityLegendLabels, densityThresholds, drawMap, type MapHighlight } from "./map";
+import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, type MapHighlight } from "./map";
 import { parseUrlState, serializeUrlState, type AppState, type TabId } from "./state";
 import "./style.css";
 
@@ -150,7 +150,7 @@ if (mount) {
   const todayCard = (item: RecommendationItem, location: "today" | "list" = "today"): string => {
     const itemKey = keyForItem(item);
     const selected = item.layer && (state?.item === itemKey || (!state?.item && activeMapHighlight?.layer === item.layer)) ? " selected" : "";
-    const coverage = formatMatchCoverage(item.matches_seen, item.matches_total);
+    const coverage = formatMatchCoverage(item.matches_seen);
     const side = item.side ? `<span class="side-tag">${item.side === "their_attack" ? "Their attack" : "Their defence"}</span>` : "";
     const shownItem = teamData?.self_scout
       ? { ...item, headline: item.self_headline ?? item.headline, detail: "", plan: item.self_plan ?? item.plan }
@@ -311,6 +311,7 @@ if (mount) {
     }
 
     const densityCells = activeMapHighlight?.layer?.cells ?? mapData.cells;
+    const renderMode = mapRenderMode(densityCells.length);
     const densityValues = densityThresholds(densityCells);
     const densityLabels = densityLegendLabels(densityValues);
     const legendTitle = activeMapHighlight?.layer?.name
@@ -328,13 +329,15 @@ if (mount) {
       const topItem = briefItems[0];
       const isSelfScout = teamData.self_scout;
       const briefMapTitle = topItem?.layer?.name ?? "All player positions";
+      const briefRenderMode = mapRenderMode(topItem?.layer?.cells.length ?? mapData.cells.length);
       const cards = briefItems.map((item) => {
         const baseHeadline = isSelfScout ? item.self_headline ?? item.headline : item.headline;
         const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${baseHeadline ?? item.title}`;
         const plan = isSelfScout ? item.self_plan ?? item.plan : item.plan;
+        const coverage = formatMatchCoverage(item.matches_seen);
         return `<article class="brief-card">
           <h3>${escapeHtml(headline)}</h3>
-          <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))}${formatMatchCoverage(item.matches_seen, item.matches_total) ? ` · ${escapeHtml(formatMatchCoverage(item.matches_seen, item.matches_total)!)}` : ""}</p>
+          <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</p>
           ${isSelfScout ? "" : `<p>${escapeHtml(item.detail ?? item.line)}</p>`}
           ${plan ? `<p>${escapeHtml(plan)}</p>` : ""}
         </article>`;
@@ -342,7 +345,7 @@ if (mount) {
       mount.innerHTML = `<main class="brief-page">
         <header class="brief-header"><div><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1><p class="selection-period">${escapeHtml(matchPeriod)}</p></div><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}</section>
-          <section class="brief-map"><h2>Top item map layer</h2><canvas id="brief-map" aria-label="Map layer for the strongest item" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p></section>
+          <section class="brief-map"><h2>Top item map layer</h2><canvas id="brief-map" data-render="${briefRenderMode}" aria-label="Map layer for the strongest item" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p></section>
         </div>
         <footer class="brief-notice">Official GRID esports data is provided for this hackathon and shown only as aggregates. Raw data is not included. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</footer>
       </main>`;
@@ -385,7 +388,7 @@ if (mount) {
       <section class="workspace" aria-label="Opponent analysis">
         <div class="map-panel panel">
           <div class="panel-heading"><h2>${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h2><span>Defence tendencies</span></div>
-          <canvas id="map-canvas" data-layer="${escapeHtml(mapLayerName)}" data-ring="${escapeHtml(ringLabel)}" aria-label="Map density with sites and zones" role="img"></canvas>
+          <canvas id="map-canvas" data-layer="${escapeHtml(mapLayerName)}" data-ring="${escapeHtml(ringLabel)}" data-render="${renderMode}" aria-label="Map density with sites and zones" role="img"></canvas>
           ${mapLegend}
         </div>
         <section class="detail-panel panel" aria-label="Recommendation details">

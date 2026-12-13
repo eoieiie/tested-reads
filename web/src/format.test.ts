@@ -57,8 +57,8 @@ describe("display formatting", () => {
     expect(formatRecommendationHeadline(recommendation)).toBe("Fallback headline");
     expect(formatRecommendationStat({ ...recommendation, stat: "3/5 · league 40%" })).toBe("3/5 · league 40%");
     expect(formatRecommendationStat(recommendation)).toBe("3/5");
-    expect(formatMatchCoverage(2, 4)).toBe("seen in 2 of 4 matches");
-    expect(formatMatchCoverage(undefined, 4)).toBeNull();
+    expect(formatMatchCoverage(2)).toBe("seen in 2 matches");
+    expect(formatMatchCoverage(undefined)).toBeNull();
   });
 
   it("shows the Use today block only when there are items", () => {

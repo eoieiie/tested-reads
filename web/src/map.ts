@@ -10,6 +10,10 @@ export interface MapHighlight {
 
 export const densityColors = ["#fff2b2", "#ffd166", "#fca636", "#f46d43", "#b2182b"] as const;
 
+export function mapRenderMode(pointCount: number): "dots" | "heatmap" {
+  return pointCount < 10 ? "dots" : "heatmap";
+}
+
 export function densityThresholds(cells: [number, number, number][]): number[] {
   const sorted = cells.map((cell) => cell[2]).sort((left, right) => left - right);
   if (!sorted.length) return [];
@@ -59,24 +63,44 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     const layerCellX = width / Math.max(1, layer.grid);
     const layerCellY = height / Math.max(1, layer.grid);
     const thresholds = densityThresholds(layer.cells);
-    const layerCanvas = document.createElement("canvas");
-    layerCanvas.width = canvas.width;
-    layerCanvas.height = canvas.height;
-    const layerContext = layerCanvas.getContext("2d");
-    layerContext?.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    for (const [x, y, count] of layer.cells) {
-      const thresholdStep = thresholds.findIndex((threshold) => count <= threshold);
-      const step = thresholdStep === -1 ? densityColors.length - 1 : thresholdStep;
-      if (!layerContext) break;
-      layerContext.fillStyle = densityColors[step] ?? densityColors[densityColors.length - 1];
-      layerContext.fillRect(x * layerCellX, y * layerCellY, Math.max(1, layerCellX), Math.max(1, layerCellY));
-    }
-    if (layerContext && layer.cells.length) {
-      context.save();
-      context.globalAlpha = 0.72;
-      context.filter = `blur(${Math.min(layerCellX, layerCellY) * 1.2}px)`;
-      context.drawImage(layerCanvas, 0, 0, width, height);
-      context.restore();
+    if (mapRenderMode(layer.cells.length) === "dots") {
+      context.font = "600 10px system-ui, sans-serif";
+      context.textBaseline = "middle";
+      for (const [x, y, count] of layer.cells) {
+        const thresholdStep = thresholds.findIndex((threshold) => count <= threshold);
+        const step = thresholdStep === -1 ? densityColors.length - 1 : thresholdStep;
+        const centerX = (x + 0.5) * layerCellX;
+        const centerY = (y + 0.5) * layerCellY;
+        const radius = Math.max(3, Math.min(10, 2 + Math.sqrt(count) * 1.5));
+        context.beginPath();
+        context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+        context.fillStyle = densityColors[step] ?? densityColors[densityColors.length - 1];
+        context.fill();
+        const labelOnRight = centerX + radius + 3 < width;
+        context.textAlign = labelOnRight ? "left" : "right";
+        context.fillStyle = "#54211b";
+        context.fillText(String(count), labelOnRight ? centerX + radius + 3 : centerX - radius - 3, centerY);
+      }
+    } else {
+      const layerCanvas = document.createElement("canvas");
+      layerCanvas.width = canvas.width;
+      layerCanvas.height = canvas.height;
+      const layerContext = layerCanvas.getContext("2d");
+      layerContext?.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      for (const [x, y, count] of layer.cells) {
+        const thresholdStep = thresholds.findIndex((threshold) => count <= threshold);
+        const step = thresholdStep === -1 ? densityColors.length - 1 : thresholdStep;
+        if (!layerContext) break;
+        layerContext.fillStyle = densityColors[step] ?? densityColors[densityColors.length - 1];
+        layerContext.fillRect(x * layerCellX, y * layerCellY, Math.max(1, layerCellX), Math.max(1, layerCellY));
+      }
+      if (layerContext && layer.cells.length) {
+        context.save();
+        context.globalAlpha = 0.72;
+        context.filter = `blur(${Math.min(layerCellX, layerCellY) * 1.2}px)`;
+        context.drawImage(layerCanvas, 0, 0, width, height);
+        context.restore();
+      }
     }
     if (layer.spot) {
       const spotX = layer.spot.u * width;

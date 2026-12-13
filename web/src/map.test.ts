@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapData } from "./data";
-import { densityLegendLabels, densityThresholds, drawMap } from "./map";
+import { densityLegendLabels, densityThresholds, drawMap, mapRenderMode } from "./map";
 
 describe("map canvas", () => {
+  it("uses dots for fewer than ten occupied cells and heatmap at ten", () => {
+    expect(mapRenderMode(0)).toBe("dots");
+    expect(mapRenderMode(9)).toBe("dots");
+    expect(mapRenderMode(10)).toBe("heatmap");
+  });
+
   it("calculates five per-layer quantile thresholds", () => {
     expect(densityThresholds([[0, 0, 1], [1, 0, 2], [2, 0, 3], [3, 0, 4], [4, 0, 5], [5, 0, 6], [6, 0, 7], [7, 0, 8], [8, 0, 9], [9, 0, 10]])).toEqual([2, 4, 6, 8, 10]);
     expect(densityThresholds([[0, 0, 1], [1, 0, 1], [2, 0, 2]])).toEqual([1, 2]);
@@ -54,16 +60,65 @@ describe("map canvas", () => {
       site: "A",
       layer: {
         grid: 64,
-        cells: [[1, 2, 2]],
+        cells: [
+          [1, 2, 2], [2, 3, 3], [3, 4, 4], [4, 5, 5], [5, 6, 6],
+          [6, 7, 7], [7, 8, 8], [8, 9, 9], [9, 10, 10], [10, 11, 11],
+        ],
         spot: { u: 0.25, v: 0.35, name: "A Main" },
         site: "A",
       },
     });
 
-    expect(context.fillRect).toHaveBeenCalledTimes(3);
+    expect(context.fillRect).toHaveBeenCalledTimes(12);
     expect(context.filter).toBe("blur(3.75px)");
     expect(context.drawImage).toHaveBeenCalledWith(offscreen, 0, 0, 320, 200);
     expect(context.fillText).toHaveBeenCalledWith("A", 64, 60);
     expect(context.stroke).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws small layers as count-sized solid dots with labels", () => {
+    vi.stubGlobal("window", { devicePixelRatio: 1 });
+    const arc = vi.fn();
+    const context = {
+      arc,
+      beginPath: vi.fn(),
+      clearRect: vi.fn(),
+      fill: vi.fn(),
+      fillRect: vi.fn(),
+      fillText: vi.fn(),
+      drawImage: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      setTransform: vi.fn(),
+      stroke: vi.fn(),
+      filter: "none",
+    } as unknown as CanvasRenderingContext2D;
+    vi.stubGlobal("document", { createElement: vi.fn() });
+    const canvas = {
+      width: 0,
+      height: 0,
+      getBoundingClientRect: () => ({ width: 320, height: 200 }),
+      getContext: () => context,
+    } as unknown as HTMLCanvasElement;
+    const data: MapData = {
+      map: "testmap",
+      grid: 10,
+      cells: [],
+      sites: [],
+      zones: [],
+      callouts: [],
+    };
+
+    drawMap(canvas, data, {
+      layer: { grid: 64, cells: [[1, 2, 1], [3, 4, 4]], spot: null, site: null },
+    });
+
+    expect(context.drawImage).not.toHaveBeenCalled();
+    expect(context.filter).toBe("none");
+    expect(context.fillText).toHaveBeenCalledWith("1", expect.any(Number), expect.any(Number));
+    expect(context.fillText).toHaveBeenCalledWith("4", expect.any(Number), expect.any(Number));
+    const radii = arc.mock.calls.map((call) => call[2]);
+    expect(radii).toHaveLength(2);
+    expect(radii[1]).toBeGreaterThan(radii[0]);
   });
 });

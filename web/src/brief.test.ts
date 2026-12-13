@@ -62,6 +62,22 @@ describe("brief helpers", () => {
     expect(selectBriefItems(team)[1].scope).toBe("other_map");
   });
 
+  it("keeps only the highest-scoring other-map item in the brief", () => {
+    const onMap = recommendation("On-map signal", 8, { scope: "on_map" });
+    const lowerOtherMap = recommendation("Lower cross-map signal", 2, { scope: "other_map", map: "Ascent" });
+    const highestOtherMap = recommendation("Highest cross-map signal", 9, { scope: "other_map", map: "Sunset" });
+    const fallback = recommendation("Attack observation", 1, { kind: "attack_plan" });
+
+    const items = selectBriefItems(teamData([onMap, lowerOtherMap, highestOtherMap, fallback]));
+
+    expect(items.map((item) => item.title)).toEqual([
+      "On-map signal",
+      "Highest cross-map signal",
+      "Attack observation",
+    ]);
+    expect(items.filter((item) => item.scope === "other_map")).toHaveLength(1);
+  });
+
   it("caps the brief at three unique items and formats match periods", () => {
     const today = Array.from({ length: 6 }, (_value, index) => recommendation(`Fake ${index}`, 6 - index));
     const items = selectBriefItems(teamData([...today, today[0]]));

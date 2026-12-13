@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+test.afterEach(async ({ page }) => {
+  const pageText = await page.locator("body").innerText().catch(() => "");
+  expect(pageText).not.toMatch(/\bof\s+\d+\s+matches\b/i);
+});
+
 test("Use today rounds open inline and stay visible at 1280x720", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
@@ -16,7 +21,6 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
       plan: "Fake-only suggestion.",
       use_today: true,
       matches_seen: 2,
-      matches_total: 3,
       passes: true,
       validated: true,
       k: 2,
@@ -50,12 +54,14 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
 
   const cards = page.locator(".today-card");
   await expect(cards).toHaveCount(3);
+  await expect(cards.nth(1)).toContainText("seen in 2 matches");
   await expect(page.locator(".legend-title")).toHaveText("Synthetic A Main layer");
   await expect(cards.nth(1)).toHaveClass(/selected/);
   await expect(cards.nth(1)).toHaveAttribute("data-layer-name", await page.locator(".legend-title").textContent() ?? "");
   await cards.nth(1).click();
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-layer", "Synthetic A Main layer");
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-ring", "Synthetic A Main spot");
+  await expect(page.locator("#map-canvas")).toHaveAttribute("data-render", "dots");
   await cards.nth(2).click();
   await expect(page.locator(".legend-label")).toHaveText("casts");
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-ring", "Synthetic B Main spot");
@@ -110,7 +116,7 @@ test("map shows all player positions when Use today has no layered items", async
     const layeredItem = {
       feature: "a40", title: "Synthetic tab layer", headline: "Synthetic tab layer", line: "Fake aggregate",
       detail: "Fake aggregate", stat: "2/3", side: "their_defence", plan: "Fake suggestion", use_today: false,
-      matches_seen: 2, matches_total: 3, passes: true, validated: true, k: 2, n: 3, rate: 2 / 3,
+      matches_seen: 2, passes: true, validated: true, k: 2, n: 3, rate: 2 / 3,
       league_k: 1, league_n: 3, league_rate: 1 / 3, score: 1, watch: [],
       layer: { name: "Synthetic tab layer", grid: 64, cells: [[1, 2, 1]], spot: null, site: null },
     };
@@ -139,7 +145,7 @@ test("Use today is hidden when a fake team-map has no items", async ({ page }) =
     data.today = empty ? [] : [{
       feature: "a40", title: "Synthetic fake item", headline: "Synthetic fake item", line: "Fake aggregate",
       stat: "1/2", side: "their_defence", plan: "Fake suggestion", use_today: true, matches_seen: 1,
-      matches_total: 2, k: 1, n: 2, rate: 0.5, league_k: 1, league_n: 3, league_rate: 1 / 3,
+      k: 1, n: 2, rate: 0.5, league_k: 1, league_n: 3, league_rate: 1 / 3,
       score: 1, watch: [],
     }];
     await route.fulfill({ response, json: data });
@@ -312,7 +318,7 @@ test("Use today separates other-map standouts and prefixes their map", async ({ 
     const data = await response.json();
     const item = {
       feature: "a40", title: "Synthetic scope card", headline: "Synthetic scope headline", line: "Fake aggregate",
-      stat: "2/3", plan: "Fake plan", use_today: true, matches_seen: 2, matches_total: 3,
+      stat: "2/3", plan: "Fake plan", use_today: true, matches_seen: 2,
       passes: true, validated: true, k: 2, n: 3, rate: 2 / 3, league_k: 1, league_n: 3,
       league_rate: 1 / 3, score: 1, watch: [], layer: null,
     };
@@ -345,7 +351,7 @@ test("self-scout uses private-team copy and labels the block", async ({ page }) 
     data.today = [{
       feature: "a40", title: "Synthetic public headline", headline: "Synthetic public headline",
       self_headline: "Synthetic self headline", self_plan: "Synthetic self plan", line: "Fake aggregate",
-      stat: "2/3", plan: "Not the self plan", use_today: true, matches_seen: 2, matches_total: 3,
+      stat: "2/3", plan: "Not the self plan", use_today: true, matches_seen: 2,
       passes: true, validated: true, k: 2, n: 3, rate: 2 / 3, league_k: 1, league_n: 3,
       league_rate: 1 / 3, score: 1, watch: [], layer: null,
     }];
@@ -377,7 +383,7 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
     data.data_period = { start: "2025-01-16", end: "2025-08-31" };
     const top = {
       feature: "a40", title: "Synthetic brief top", headline: "Synthetic brief headline", line: "Fake aggregate",
-      stat: "6/8 · league 4/8", plan: "Synthetic brief plan", use_today: true, matches_seen: 4, matches_total: 6,
+      stat: "6/8 · league 4/8", plan: "Synthetic brief plan", use_today: true, matches_seen: 4,
       passes: true, validated: true, k: 6, n: 8, rate: 0.75, league_k: 4, league_n: 8,
       league_rate: 1 / 3, score: 4, watch: [], scope: "on_map",
       layer: { name: "Synthetic brief layer", grid: 10, cells: [[1, 2, 1]], spot: null, site: null },
@@ -397,6 +403,7 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
   await expect(brief.getByRole("heading", { name: "Synthetic brief headline" })).toBeVisible();
   await expect(brief.locator(".brief-header")).toContainText("Matches Jan 2025 – Aug 2025");
   await expect(brief.locator(".brief-card")).toHaveCount(2);
+  await expect(brief.locator(".brief-card").first().locator(".brief-stat")).toContainText("seen in 4 matches");
   await expect(brief.locator(".brief-card").nth(1).locator("h3")).toHaveText("Sunset · Synthetic brief other map");
   await expect(brief.locator(".brief-map .legend-title")).toHaveText("Synthetic brief layer");
   await expect(brief.locator(".brief-notice")).toContainText("Official GRID esports data");
@@ -467,7 +474,7 @@ test("Attack plan tab displays its items without a separate summary card", async
     const sample = {
       feature: "a40", title: "Synthetic top", headline: "Synthetic top passing item", line: "Fake aggregate",
       stat: "8/12 · league 4/12", side: "their_defence", plan: "Fake suggestion", use_today: false,
-      matches_seen: 4, matches_total: 6, passes: true, validated: true, k: 8, n: 12, rate: 2 / 3,
+      matches_seen: 4, passes: true, validated: true, k: 8, n: 12, rate: 2 / 3,
       league_k: 4, league_n: 12, league_rate: 1 / 3, score: 1, watch: [],
     };
     data.today = [];
@@ -479,6 +486,7 @@ test("Attack plan tab displays its items without a separate summary card", async
   const cards = page.locator('.tab-content .today-card[data-card-location="list"]');
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText("Synthetic top passing item");
+  await expect(cards.nth(0)).toContainText("seen in 4 matches");
   await expect(cards.nth(1)).toContainText("Synthetic second passing item");
   await expect(page.locator(".conclusion, .conclusion-primary")).toHaveCount(0);
   await expect(page.locator(".tabs small")).toHaveCount(0);

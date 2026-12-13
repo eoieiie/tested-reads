@@ -1018,7 +1018,7 @@ def today_top3(
             and _is_passing_item(item)
         ),
         key=lambda value: (-float(value.get("score", 0.0)), -int(value.get("n", 0)), str(value.get("title", ""))),
-    )[: 3 - len(result)]
+    )[:1]
     for item in other_candidates:
         item["scope"] = "other_map"
         item["use_today"] = True

@@ -8,7 +8,17 @@ export function selectBriefItems(team: TeamMapData): RecommendationItem[] {
       === `${item.feature}|${item.scope === "other_map" ? `${item.map ?? ""}|` : ""}${item.title}`,
     ) === index,
   );
-  return uniqueItems.slice(0, 3);
+  const bestOtherMapItem = uniqueItems
+    .filter((item) => item.scope === "other_map")
+    .sort((left, right) => right.score - left.score)[0];
+  let includedOtherMap = false;
+  const cappedItems = uniqueItems.flatMap((item) => {
+    if (item.scope !== "other_map") return [item];
+    if (includedOtherMap || !bestOtherMapItem) return [];
+    includedOtherMap = true;
+    return [bestOtherMapItem];
+  });
+  return cappedItems.slice(0, 3);
 }
 
 export function formatMatchPeriod(period?: DataPeriod | null): string {

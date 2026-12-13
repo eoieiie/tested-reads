@@ -20,6 +20,7 @@ from pipeline.export import (
     _self_scout_copy,
     _coverage_stats,
     _data_period,
+    _without_match_totals,
     _event_coverage,
     _public_recommendation,
     _spot_marker,
@@ -353,6 +354,7 @@ def test_public_recommendation_exports_standouts_without_validation_metadata() -
         "feature": "c", "kind": "utility", "title": "Utility", "k": 80, "n": 100,
         "league_rate": 0.4, "league_n": 100, "validated": True, "passes": False,
         "baseline": "available", "descriptive": True, "team_specific": False,
+        "matches_seen": 2, "matches_total": 3,
         "note": "private note", "detail": "measured detail",
         "attack_plan_t20_note": "private attack detail", "utility_summary": "private summary",
         "watch": [{"note": "private round note", "round_number": 12}],
@@ -364,6 +366,8 @@ def test_public_recommendation_exports_standouts_without_validation_metadata() -
 
     assert public_item is not None
     assert public_item["detail"] == "measured detail"
+    assert public_item["matches_seen"] == 2
+    assert "matches_total" not in public_item
     assert not {"descriptive", "team_specific", "note", "passes", "validated", "baseline"} & public_item.keys()
     assert public_item["watch"] == [{"round_number": 12}]
     assert "attack_plan_t20_note" not in public_item
@@ -375,6 +379,19 @@ def test_public_recommendation_exports_standouts_without_validation_metadata() -
     assert _public_recommendation({**item, "n": 7}) is None
     assert _public_recommendation({**item, "validated": False}) is None
     assert _public_recommendation({**item, "baseline": "insufficient"}) is None
+
+
+def test_public_json_removes_match_denominators_recursively() -> None:
+    document = {
+        "matches_total": 4,
+        "today": [{"matches_seen": 2, "matches_total": 3}],
+        "nested": {"Matches_Total": 8, "kept": "aggregate"},
+    }
+
+    assert _without_match_totals(document) == {
+        "today": [{"matches_seen": 2}],
+        "nested": {"kept": "aggregate"},
+    }
 
 
 def test_utility_headline_copies_validation_measurements() -> None:
@@ -689,6 +706,7 @@ def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> 
     assert index["method"].startswith("Each utility read is built from earlier matches")
     assert alpha["data_period"] == {"start": "2026-01-01", "end": "2026-01-01"}
     assert all(stands_out(item) and item["n"] >= 8 for item in public_items)
+    assert all("matches_total" not in item for item in public_items)
     assert all("team_specific" not in item and "descriptive" not in item for item in public_items)
     assert all("note" not in item and "validated" not in item for item in public_items)
     assert all(not any(key.endswith("_summary") for key in item) for item in public_items)
@@ -806,6 +824,30 @@ def test_export_prunes_stale_teams_and_maps_without_touching_outside_output(tmp_
     assert (output_directory / "teams" / "renamed-alpha" / "testmap.json").is_file()
     assert {path.name for path in (output_directory / "maps").glob("*.json")} == {"testmap.json"}
     assert outside_marker.read_text(encoding="utf-8") == "untouched"
+
+    renamed_directory = output_directory / "teams" / "renamed-alpha"
+    stale_team_map = renamed_directory / "stale-map.json"
+    preserved_note = renamed_directory / "review.txt"
+    stale_team_map.write_text("{}", encoding="utf-8")
+    preserved_note.write_text("keep", encoding="utf-8")
+    export_data(
+        renamed_rounds,
+        export_zones,
+        export_callouts,
+        metrics,
+        candidates,
+        {"fake-series": "vct"},
+        {"fake-series": {"event": "VCT Fake Event", "date": "2026-01-01"}},
+        output_directory,
+    )
+
+    assert not stale_team_map.exists()
+    assert preserved_note.read_text(encoding="utf-8") == "keep"
+    assert all(
+        _without_match_totals(json.loads(path.read_text(encoding="utf-8")))
+        == json.loads(path.read_text(encoding="utf-8"))
+        for path in output_directory.rglob("*.json")
+    )
 
 
 def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp_path: Path) -> None:

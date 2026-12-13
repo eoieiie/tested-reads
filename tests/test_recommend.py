@@ -618,6 +618,23 @@ def test_today_top3_limits_features_and_fills_other_map_standouts() -> None:
     assert "descriptive" not in other_common and "note" not in other_common
 
 
+def test_today_top3_selects_only_the_highest_scoring_other_map_item() -> None:
+    other_maps = [
+        {
+            "feature": "c", "kind": "utility", "title": f"Cross-map signal {score}",
+            "score": score, "passes": True, "validated": True, "baseline": "available",
+            "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100, "map": f"Map {score}",
+        }
+        for score in (3, 9, 6)
+    ]
+
+    selected = today_top3([], other_map_items=other_maps)
+
+    assert [item["title"] for item in selected] == ["Cross-map signal 9"]
+    assert selected[0]["scope"] == "other_map"
+    assert [item["use_today"] for item in other_maps] == [False, True, False]
+
+
 def test_today_top3_uses_standout_wilson_items_in_the_new_priority_order() -> None:
     on_map_utility = {
         "feature": "c", "kind": "utility", "title": "On-map utility", "score": 1,

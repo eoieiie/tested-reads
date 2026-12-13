@@ -23,18 +23,15 @@ export function formatRecommendationStat(item: RecommendationItem): string {
   return item.stat ?? formatKn(item.k, item.n);
 }
 
-export function formatMatchCoverage(seen?: number, total?: number): string | null {
+export function formatMatchCoverage(seen?: number): string | null {
   if (
     seen === undefined
-    || total === undefined
     || !Number.isInteger(seen)
-    || !Number.isInteger(total)
     || seen < 0
-    || total < 0
   ) {
     return null;
   }
-  return `seen in ${seen} of ${total} matches`;
+  return `seen in ${seen} matches`;
 }
 
 export function hasTodayItems<T>(items: readonly T[]): boolean {
