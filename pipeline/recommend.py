@@ -130,9 +130,13 @@ def _watch_rows(
     """Convert internal round matches to recent privacy-safe watch references."""
     ordered = sorted(rows, key=lambda match: _recent_key(match[0]), reverse=True)
     result: list[dict[str, Any]] = []
+    groups: dict[str, int] = {}
     for round_data, time, note in ordered[:12]:
-        metadata = (series_info or {}).get(str(round_data.get("series_id", "")), {})
+        series_id = str(round_data.get("series_id", ""))
+        groups.setdefault(series_id, len(groups) + 1)
+        metadata = (series_info or {}).get(series_id, {})
         reference = {
+            "match_group": groups[series_id],
             "event": str(metadata.get("event", round_data.get("event", ""))),
             "date": str(metadata.get("date", round_data.get("date", ""))),
             "map_number": int(round_data.get("game_index", 0) or 0) + 1,
@@ -473,7 +477,6 @@ def utility_to_clear(
         display_agent = agent_name(agent)
         display_ability = ability_name(ability)
         selected_casts = team_cast_rows[(*key, spot)]
-        timing = "before barriers drop" if 5 * sum(time < 0 for _, time in selected_casts) >= 4 * k else "early"
         line = (
             f"{name} ({display_agent}) cast {display_ability} from {spot} in {k} of the {n} "
             f"defence rounds where they used it before or within 20 s after barriers drop "
@@ -489,15 +492,11 @@ def utility_to_clear(
                 league_k=league_k,
                 league_n=league_n,
                 watch=_watch_rows(
-                    [
-                        (row, time, spot)
-                        for row, time in selected_casts
-                        if timing != "before barriers drop" or time < 0
-                    ],
+                    [(row, time, spot) for row, time in selected_casts],
                     series_info,
                 ),
                 validated=validated,
-                headline=f"{spot} · {display_ability}, set {timing}",
+                headline=f"{spot} · {display_ability}, early setup",
                 plan=_utility_plan(ability, display_ability, spot, display_agent),
                 matches_seen=matches_seen,
                 matches_total=matches_total,

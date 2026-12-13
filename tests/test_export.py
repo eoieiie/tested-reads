@@ -758,6 +758,12 @@ def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> 
         "difference_interval": [0.1, 0.4],
         "n": 20,
     })
+    validation["vct"]["public_card_test"] = {
+        "cards": 3, "selected_cards": 4, "excluded_no_casts": 1,
+        "use_today": {"cards": 1, "selected_cards": 2, "excluded_no_casts": 1,
+                      "rounds": 5, "hit_rate": 0.6, "baseline_rate": 0.2,
+                      "difference": 0.4, "difference_interval": [0.1, 0.7]},
+    }
 
     export_data(
         rounds,
@@ -779,6 +785,7 @@ def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> 
         for item in alpha[section]
     ]
     assert "validation" not in index
+    assert index["public_card_test"]["vct"] == validation["vct"]["public_card_test"]
     assert index["team_specific_headline"] == {"vct": False, "gc": False}
     assert index["team_specific_other_history_mean_rate"]["vct"] == 0.3
     assert index["headline"]["vct"] == {

@@ -69,12 +69,26 @@ export function formatTime(seconds: number): string {
 export function formatWatchRound(round: WatchRound, feature: string): { main: string; meta: string } {
   const prefix = ["c", "p_util"].includes(feature) ? "cast " : feature === "f" ? "opening duel " : "";
   const moment = typeof round.t === "number" && Number.isFinite(round.t)
-    ? `${prefix}${round.t < 0 ? "before" : `${round.t} s after`} barriers drop`
+    ? `${prefix}${round.t < 0 ? `${Math.abs(round.t)} s before` : `${round.t} s after`} barriers drop`
     : "";
   return {
     main: [round.map, `Map ${round.map_number}`, `Round ${round.round_number}`, moment].filter(Boolean).join(" · "),
     meta: [round.opponent ? `vs ${round.opponent}` : "", round.event, round.date.replace(/^(\d{4}-\d{2}-\d{2})T.*/, "$1"), round.round_start_utc ? `round start ${round.round_start_utc} UTC` : ""].filter(Boolean).join(" · "),
   };
+}
+
+/** Group round references by match, ordered from newest to oldest. */
+export function groupWatchRounds(rounds: WatchRound[]): WatchRound[][] {
+  const groups = new Map<string, WatchRound[]>();
+  for (const round of rounds) {
+    const key = round.match_group === undefined
+      ? JSON.stringify([round.opponent, round.event, round.date]) : `group:${round.match_group}`;
+    const group = groups.get(key) ?? [];
+    group.push(round);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => b[0].date.localeCompare(a[0].date)
+    || (a[0].match_group ?? 0) - (b[0].match_group ?? 0));
 }
 
 export function featureLabel(feature: string): string {

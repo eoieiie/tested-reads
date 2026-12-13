@@ -173,7 +173,10 @@ def main() -> int:
             }
             strong = holdout["strong"]
             validation_group = validation_output.setdefault(group, {})
-            validation_group["public_card_test"] = evaluate_public_cards(group_rounds, callouts, history)
+            validation_group["public_card_test"] = evaluate_public_cards(
+                group_rounds, callouts, history, zones=zones, validation=validation_group
+            )
+            output[group]["public_card_test"] = validation_group["public_card_test"]
             validation_group["habits_strong"] = {
                 "model_rate": strong.get("card"),
                 "baseline_rate": strong.get("agent"),

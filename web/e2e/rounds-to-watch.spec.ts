@@ -13,6 +13,32 @@ test("default watch rows show each actual moment, not the utility window", async
   for (const row of await rows.all()) await expect(row).not.toContainText("0:20 (");
 });
 
+test("watch rounds have one newest-first header per match", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.today = [{ feature: "c", title: "Fake utility", headline: "Fake utility", line: "Fake detail", plan: "Fake plan",
+      kind: "utility", side: "their_defence", k: 8, n: 10, league_k: 2, league_n: 10,
+      league_rate: 0.2, score: 2, use_today: true, watch: [
+      { match_group: 2, opponent: "Fake Older", event: "Fake Event", date: "2026-01-01", map: "Fake Map", map_number: 1, round_number: 3, t: 4, round_start_utc: "10:00" },
+      { match_group: 1, opponent: "Fake Newer", event: "Fake Event", date: "2026-02-01", map: "Fake Map", map_number: 2, round_number: 8, t: -2, round_start_utc: "12:00" },
+      { match_group: 1, opponent: "Fake Newer", event: "Fake Event", date: "2026-02-01", map: "Fake Map", map_number: 2, round_number: 7, t: 12, round_start_utc: "11:59" },
+    ] }];
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa");
+  await page.locator(".today-card").first().getByRole("button", { name: "Rounds to watch" }).click();
+  const groups = page.locator(".today-section > .watch-panel .watch-match");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.locator(".watch-match-header")).toHaveText([
+    "vs Fake Newer · Fake Event · 2026-02-01", "vs Fake Older · Fake Event · 2026-01-01",
+  ]);
+  await expect(groups.first().locator(".watch-row")).toHaveCount(2);
+  await expect(groups.last().locator(".watch-row")).toHaveCount(1);
+  await expect(groups.first().locator(".watch-row").first()).toContainText("2 s before barriers drop");
+  await expect(groups.first().locator(".watch-row").first()).toContainText("round start 12:00 UTC");
+});
+
 test("default plans are distinct, details expand, and tabs contain actual reads", async ({ page }) => {
   await page.goto("/");
   const cards = page.locator(".today-section .today-card");
@@ -44,9 +70,9 @@ for (const width of [1280, 390]) {
     await page.goto("/?team=nrg&map=ascent");
     await page.locator(".today-section .today-card").first().getByRole("button", { name: "Rounds to watch" }).click();
     const row = page.locator(".today-section .watch-row").first();
-    await expect(row.locator(".watch-row-meta")).toContainText(/vs .+ · .+ · \d{4}-\d{2}-\d{2}/);
+    await expect(row.locator("..").locator(".watch-match-header")).toContainText(/vs .+ · .+ · \d{4}-\d{2}-\d{2}/);
     await expect(row.locator(".watch-row-main")).toContainText(/\w+ · Map \d+ · Round \d+/);
-    await expect(row).toContainText("cast before barriers drop");
+    await expect(row).toContainText(/cast \d+(?:\.\d+)? s before barriers drop/);
     await expect(row).toContainText(/round start \d{2}:\d{2} UTC/);
     await expect(page.getByLabel("Map legend")).toBeVisible();
     await expect(page.getByLabel("Map legend")).toContainText("A B C sites");
@@ -177,7 +203,7 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   const firstRow = rows.first();
   await expect(firstRow).toBeVisible();
   await expect(firstRow.locator(".watch-row-main")).toHaveText("Map 2 · Round 14 · opening duel 0 s after barriers drop");
-  await expect(firstRow.locator(".watch-row-meta")).toContainText(/VCT Fake Event · 2026-01-01/);
+  await expect(panel.locator(".watch-match-header")).toContainText([/VCT Fake Event · 2026-01-01/]);
   await expect(firstRow.locator(".watch-row-note")).toHaveCount(0);
   const bounds = await firstRow.boundingBox();
   expect(bounds).not.toBeNull();

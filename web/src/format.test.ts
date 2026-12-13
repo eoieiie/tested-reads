@@ -12,6 +12,7 @@ import {
   formatRecommendationStat,
   formatTime,
   formatWatchRound,
+  groupWatchRounds,
   hasTodayItems,
   isBelowRoundThreshold,
 } from "./format";
@@ -172,9 +173,20 @@ describe("display formatting", () => {
     expect(formatWatchRound({ ...round, date: "2026-01-01T22:00:00Z" }, "c").meta).toContain("2026-01-01 · round start");
     expect(formatWatchRound({ ...round, t: 7 }, "c").main).toContain("cast 7 s after barriers drop");
     expect(formatWatchRound({ ...round, t: 0 }, "p_util").main).toContain("cast 0 s after barriers drop");
-    expect(formatWatchRound({ ...round, t: -3 }, "c").main).toContain("cast before barriers drop");
+    expect(formatWatchRound({ ...round, t: -3 }, "c").main).toContain("cast 3 s before barriers drop");
     expect(formatWatchRound({ ...round, t: undefined }, "c").main).toBe("Lotus · Map 2 · Round 14");
     expect(formatWatchRound({ ...round, t: -3 }, "a40").main).toContain("before barriers drop");
+  });
+
+  it("groups each match separately and keeps the newest matches first", () => {
+    const round = { opponent: "Fake", event: "Event", date: "2026-01-02", map_number: 1, round_number: 2 };
+    const old = { ...round, date: "2026-01-01", match_group: 3 };
+    const first = { ...round, match_group: 1 };
+    const second = { ...round, match_group: 2 };
+    const another = { ...first, round_number: 1 };
+    expect(groupWatchRounds([old, first, second, another])).toEqual([[first, another], [second], [old]]);
+    expect(groupWatchRounds([{ ...round }, { ...round, round_number: 1 }])).toHaveLength(1);
+    expect(groupWatchRounds([])).toEqual([]);
   });
 
   it("labels recommendation features and readable unknown IDs", () => {

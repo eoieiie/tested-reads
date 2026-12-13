@@ -122,6 +122,7 @@ export interface PlayerRoster {
 }
 
 export interface WatchRound {
+  match_group?: number;
   opponent?: string;
   event: string;
   date: string;

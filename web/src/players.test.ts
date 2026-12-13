@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RecommendationItem, RosterPlayer, TeamMapData } from "./data";
-import { formatHabitLine, playerLines, playerMap, spotSite } from "./players";
+import { formatHabitLine, playerLines, playerMap, spotSite, visibleHabits } from "./players";
 
 const player: RosterPlayer = {
   player: "Fake Player", agents: ["Sova"],
@@ -24,6 +24,14 @@ const opponent = (map: string, utility: RecommendationItem[], today: Recommendat
 });
 
 describe("player cards", () => {
+  it("never summarizes a habit from another map or below the detail threshold", () => {
+    const other = { ...player.habits[1], k: 19 };
+    const short = { ...player.habits[0], n: 7, k: 7 };
+    expect(playerLines({ ...player, habits: [other, short] }, "haven", {}).filter((line) => line.kind === "habit")).toEqual([]);
+    expect(playerLines({ ...player, habits: [other, player.habits[0]] }, "haven", {})).toMatchObject([{ kind: "habit", habit: { key: "a" } }]);
+    expect(visibleHabits(player, "HAVEN").map((habit) => habit.key)).toEqual(["a"]);
+    expect(visibleHabits(player, "haven", true).map((habit) => habit.key)).toEqual(["a", "b"]);
+  });
   it("describes timing and status habits with their side, zone, counts and only a different map", () => {
     for (const label of ["Strong", "Lean", "Changes often", ""]) {
       expect(formatHabitLine({ ...player.habits[0], label }, "haven")).toBe("Holds A on defence · 7/10 defence rounds with a position sample");
@@ -47,7 +55,7 @@ describe("player cards", () => {
       .toEqual(["A", "B", "C", "Mid", null, null]);
   });
 
-  it("selects the best matching defence item, Operator spot and highest-rate habit across maps", () => {
+  it("selects the best matching defence item, Operator spot and highest-rate habit on the selected map", () => {
     const data = opponent("haven", [item("A Main", 2), item("B Site", 99)], [
       item("A Site", 4), item("A Lobby", 50, { side: "their_attack" }),
       item("A Window", 100, { scope: "other_map", map: "abyss" }),
@@ -58,7 +66,7 @@ describe("player cards", () => {
     expect(lines[1]).toMatchObject({ spot: "A Site", k: 5, n: 12, map: "haven" });
     expect(lines[2]).toMatchObject({ habit: { key: "a" } });
     expect(playerLines({ ...player, habits: [...player.habits, { ...player.habits[1], key: "high", k: 18 }] }, "haven", { haven: data })[2])
-      .toMatchObject({ habit: { key: "high" } });
+      .toMatchObject({ habit: { key: "a" } });
   });
 
   it("uses fallback opponent data and drops missing, unsupported or mismatched sources", () => {
@@ -66,7 +74,6 @@ describe("player cards", () => {
     expect(playerLines(player, "missing", { abyss: data })).toMatchObject([
       { kind: "utility", map: "abyss", item: { spot: "B Main" } },
       { kind: "operator", map: "abyss", spot: "B Main", k: 9 },
-      { kind: "habit", habit: { key: "a" } },
     ]);
     expect(playerLines(player, "haven", {})).toMatchObject([{ kind: "habit", habit: { key: "a" } }]);
     expect(playerLines({ ...player, lanes: {}, habits: [{ ...player.habits[0], n: 0 }] }, "haven", { haven: data })).toEqual([]);

@@ -232,6 +232,7 @@ def test_watch_rows_are_recent_id_free_round_references() -> None:
         {"private-id": {"event": "Fake Event", "date": "2026-01-01"}},
     )
     assert watch[0] == {
+        "match_group": 1,
         "event": "Fake Event",
         "date": "2026-01-01",
         "map_number": 2,
@@ -239,7 +240,9 @@ def test_watch_rows_are_recent_id_free_round_references() -> None:
         "t": 40,
         "note": "new note",
     }
-    assert all(set(row) == {"event", "date", "map_number", "round_number", "t", "note"} for row in watch)
+    assert all(set(row) == {"match_group", "event", "date", "map_number", "round_number", "t", "note"} for row in watch)
+    other = {**old, "series_id": "another-private-id", "buy_end": 3}
+    assert [row["match_group"] for row in _watch_rows([(old, 1, ""), (new, 1, ""), (other, 1, "")])] == [1, 2, 2]
     serialized = json.dumps(watch)
     assert "private-id" not in serialized
     assert "uuid" not in serialized.lower()
@@ -358,12 +361,12 @@ def test_utility_title_counts_all_matched_casts_at_threshold() -> None:
     for row in rounds[-3:]:
         row["casts"][0]["t"] = 0
     item = utility_to_clear(rounds, _ZONES, _CALLOUTS, "Alpha", "testmap")[0]
-    assert item["headline"] == "A Main · Turret, set before barriers drop"
+    assert item["headline"] == "A Main · Turret, early setup"
     assert "before or within 20 s after barriers drop" in item["line"]
-    assert item["watch"] and all(row["t"] < 0 for row in item["watch"])
+    assert item["watch"] and {row["t"] for row in item["watch"]} == {-1, 0}
     rounds[0]["casts"][0]["t"] = 1
     item = utility_to_clear(rounds, _ZONES, _CALLOUTS, "Alpha", "testmap")[0]
-    assert item["headline"] == "A Main · Turret, set early"
+    assert item["headline"] == "A Main · Turret, early setup"
     assert any(row["t"] >= 0 for row in item["watch"])
 
 

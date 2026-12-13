@@ -26,7 +26,12 @@ export function spotSite(spot: string): string | null {
   return match ? match[1].toLowerCase() === "mid" ? "Mid" : match[1].toUpperCase() : null;
 }
 
-/** Select up to three numeric lines using the lane map and all player habits. */
+/** Return habits visible in the selected detail view. */
+export function visibleHabits(player: RosterPlayer, map: string, allMaps = false): RosterHabit[] {
+  return player.habits.filter((habit) => habit.n >= 8 && (allMaps || habit.map.toLowerCase() === map.toLowerCase()));
+}
+
+/** Select up to three numeric lines using the lane map and selected-map habits. */
 export function playerLines(player: RosterPlayer, selectedMap: string, opponents: Record<string, TeamMapData>): PlayerLine[] {
   const lines: PlayerLine[] = [];
   const map = playerMap(player, selectedMap);
@@ -43,7 +48,7 @@ export function playerLines(player: RosterPlayer, selectedMap: string, opponents
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
     if (spot && window && window.n > 0) lines.push({ kind: "operator", map, spot: spot[0], k: spot[1], n: window.n });
   }
-  const habit = player.habits.filter((entry) => entry.n >= 8)
+  const habit = visibleHabits(player, selectedMap)
     .sort((a, b) => b.k / b.n - a.k / a.n || b.n - a.n || a.key.localeCompare(b.key))[0];
   if (habit) lines.push({ kind: "habit", habit });
   return lines;

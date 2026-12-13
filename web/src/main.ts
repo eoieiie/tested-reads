@@ -36,6 +36,7 @@ import {
   formatRecommendationStat,
   formatTime,
   formatWatchRound,
+  groupWatchRounds,
 } from "./format";
 import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, type MapHighlight } from "./map";
 import { parseUrlState, serializeUrlState, type AppState, type TabId } from "./state";
@@ -57,7 +58,7 @@ import {
   type PrepFirst,
 } from "./coach";
 import { COACH_PRESETS } from "./coachPresets";
-import { formatHabitLine, playerLines, playerMap } from "./players";
+import { formatHabitLine, playerLines, playerMap, visibleHabits } from "./players";
 import { recomputeUntil, sortEventsByDate, splitAtGoal } from "./habits";
 import "./style.css";
 
@@ -238,7 +239,7 @@ if (mount) {
       <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>
       <div class="today-metric"><strong>${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</strong></div>
       ${shownItem.plan ? `<p class="recommendation-plan"><strong>Plan for it</strong> ${escapeHtml(shownItem.plan)}</p>` : ""}
-      <details class="recommendation-details"><summary>Details</summary><p class="recommendation-detail">${escapeHtml(shownItem.detail ?? item.line)}</p></details>
+      <details class="recommendation-details"><summary>Details</summary><p class="recommendation-detail">${escapeHtml(shownItem.detail ?? item.line)}${item.feature === "c" ? " Early = buy phase through 20 s after barriers drop." : ""}</p></details>
       ${item.watch?.length ? `<button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>` : ""}
       ${coachActions(item)}
       ${reason ? `<p class="coach-reason">${escapeHtml(reason)}</p>` : ""}
@@ -361,26 +362,25 @@ if (mount) {
       group.players.push(roster.roster[index].player);
       operatorGroups.set(key, group);
     });
-    const shared = [...operatorGroups.entries()].filter(([, group]) => group.players.length > 1);
-    const sharedKeys = new Set(shared.map(([key]) => key));
+    const shared = [...operatorGroups.values()];
     const operatorText = (line: Extract<ReturnType<typeof playerLines>[number], { kind: "operator" }>): string =>
       `Operator at ${line.spot} · ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop${line.map !== map ? ` · ${featureLabel(line.map)}` : ""}`;
-    return `${shared.map(([, group]) => `<p class="shared-operator"><strong>Their Operator</strong> · ${escapeHtml(operatorText(group.line))} · ${escapeHtml(group.players.join(", "))}</p>`).join("")}<div class="roster-cards">${roster.roster.map((player, index) => {
+    return `${shared.length ? `<p class="shared-operator"><strong>Their Operator</strong> · ${shared.map((group) => `${escapeHtml(operatorText(group.line))} · ${escapeHtml(group.players.join(", "))}`).join("; ")}</p>` : ""}<div class="roster-cards">${roster.roster.map((player, index) => {
     const chosenMap = playerMap(player, map);
     const lane = chosenMap ? player.lanes[chosenMap] : null;
     const lines = rosterLines[index];
     return `<article class="roster-card" data-player-card="${index}">
       <div class="roster-card-head"><h3>${escapeHtml(player.player)}</h3><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button></div>
       <p class="roster-meta">${escapeHtml([roster.team, player.agents.map((agent) => agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent)).join(", "), chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : ""].filter(Boolean).join(" · "))}</p>
-      ${lane ? `<p><strong>Lane</strong> · Attack at ${escapeHtml(lane.site)} 30 s after barriers drop in ${formatPercent(lane.share)} of ${lane.n} attack rounds with a position sample</p>` : ""}
+      ${lane && lane.share >= 0.3 ? `<p${lane.share < 0.5 ? ' class="changes-often"' : ""}><strong>${lane.share >= 0.5 ? "Lane" : "Most used lane"}</strong> · Attack at ${escapeHtml(lane.site)} 30 s after barriers drop · ${formatPercent(lane.share)} of entries (${lane.n} attack rounds with a position sample)</p>` : ""}
       ${lines.map((line) => {
         if (line.kind === "utility") return `<p><strong>Their utility</strong> · ${escapeHtml(line.item.agent!.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(line.item.agent!))} ${escapeHtml(line.item.ability!.toLowerCase() === "zero-point" ? "ZERO/POINT" : featureLabel(line.item.ability!))} cast from ${escapeHtml(line.item.spot!)} · ${line.item.k} of ${line.item.n} defence rounds where the player used it before or within 20 s after barriers drop${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}${line.item.plan ? ` · ${escapeHtml(line.item.plan)}` : ""}</p>`;
-        if (line.kind === "operator") return sharedKeys.has(JSON.stringify(line)) ? `<p><strong>Their Operator</strong> · See shared line above</p>` : `<p><strong>Their Operator</strong> · ${escapeHtml(operatorText(line))}</p>`;
+        if (line.kind === "operator") return "";
         const habit = line.habit;
         return `<p><strong>Your habit</strong> · ${escapeHtml(formatHabitLine(habit, map))}</p>`;
       }).join("")}
       <button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>
-      ${openPlayerHabits.has(player.player) ? `<div class="player-habits"><button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>${player.habits.map((habit, habitIndex) => habit.n >= 8 && (allMapPlayerHabits.has(player.player) || habit.map.toLowerCase() === map.toLowerCase()) ? playerHabit(player, habit, habitIndex) : "").join("") || "<p>No measured habits on this map.</p>"}</div>` : ""}
+      ${openPlayerHabits.has(player.player) ? `<div class="player-habits"><button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>${visibleHabits(player, map, allMapPlayerHabits.has(player.player)).map((habit) => playerHabit(player, habit, player.habits.indexOf(habit))).join("") || "<p>No measured habits on this map.</p>"}</div>` : ""}
     </article>`;
     }).join("")}</div>`;
   };
@@ -403,16 +403,16 @@ if (mount) {
     if (!rows.length) return "";
     return `<section class="watch-panel" aria-labelledby="watch-title">
       <div class="watch-head"><h2 id="watch-title">Rounds to watch</h2><button class="text-button" data-action="close-watch">Close</button></div>
-      <div class="watch-list">${rows.slice(0, 12).map((round) => {
+      <div class="watch-list">${groupWatchRounds(rows.slice(0, 12)).map((group) => `<section class="watch-match"><h3 class="watch-match-header">${escapeHtml([group[0].opponent ? `vs ${group[0].opponent}` : "", group[0].event, group[0].date.replace(/^(\d{4}-\d{2}-\d{2})T.*/, "$1")].filter(Boolean).join(" · "))}</h3>${group.map((round) => {
         const note = (round.note ?? "").trim().replace(/[.!?]+$/, "");
         const showNote = note && !item.line.toLocaleLowerCase().includes(note.toLocaleLowerCase());
         const reference = formatWatchRound(round, item.feature);
         return `<article class="watch-row">
           <div class="watch-row-main">${escapeHtml(reference.main)}</div>
-          <p class="watch-row-meta">${escapeHtml(reference.meta)}</p>
+          ${round.round_start_utc ? `<p class="watch-row-meta">round start ${escapeHtml(round.round_start_utc)} UTC</p>` : ""}
           ${showNote ? `<p class="watch-row-note">${escapeHtml(note)}</p>` : ""}
         </article>`;
-      }).join("")}</div>
+      }).join("")}</section>`).join("")}</div>
     </section>`;
   };
 
@@ -544,7 +544,7 @@ if (mount) {
     const densityValues = densityThresholds(densityCells);
     const densityLabels = densityLegendLabels(densityValues);
     const legendTitle = (activeMapHighlight?.feature === "c" && mapRead
-      ? formatRecommendationHeadline(mapRead).replace(/, set (?:early|before barriers drop)$/, "")
+      ? formatRecommendationHeadline(mapRead).replace(/, (?:set (?:early|before barriers drop)|early setup)$/, "")
       : undefined) ?? activeMapHighlight?.layer?.name
       ?? activeMapHighlight?.layer?.spot?.name
       ?? (operatorLayerActive ? "Operator holder positions" : activeMapHighlight?.text ?? "All player positions");
