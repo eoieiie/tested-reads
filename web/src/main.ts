@@ -139,7 +139,7 @@ if (mount) {
     return `<dialog id="about-dialog" aria-labelledby="about-title">
       <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
       <section><h3>Data</h3>${groups}</section>
-      <section><h3>Headline result</h3><p>${escapeHtml(formatHeadlineResult(index.headline))}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>How to read a card</h3><p>k/n = rounds with the pattern / rounds we saw on that map, next to the league rate for the same map and agent or situation.</p></section>
+      <section><h3>Headline result</h3><p>${escapeHtml(formatHeadlineResult(index.headline))}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card, not necessarily every round on the map. For utility, it counts the player's defence rounds on that map in which they used the ability by 20 s after barriers drop, including the buy phase. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
       <p>Your coach profile stays in your browser.</p>
       <p>Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. Raw data is not included in this repository or the app; it can be loaded from the GRID starter repository through STL_DATA_DIR.</p>
       <p>Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games.</p>
@@ -181,7 +181,7 @@ if (mount) {
       <div class="operator-window-grid">${spots}</div>
       <h4>Forward</h4><ul>${forward}</ul>
       ${layerActions}
-      <p class="method-note">Holder: player with an Operator at the end of the buy phase.</p>
+      <p class="method-note">Holder: player with an Operator at the end of the buy phase. Position and forward counts use Operator defence rounds where the holder was alive at the sample time; samples are 10 or 15 s and 30 s after barriers drop.</p>
     </section>`;
   };
 
@@ -280,7 +280,7 @@ if (mount) {
     const habits = data.habits ?? [];
     const top = habits[0];
     const conclusion = top
-      ? `<p class="conclusion">${escapeHtml(`${top.player} (${top.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(top.agent)}) most often held ${top.zone} in ${formatKn(top.k, top.n)} rounds.`)}</p>`
+      ? `<p class="conclusion">${escapeHtml(`${top.player} (${top.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(top.agent)}) most often held ${top.zone} in ${formatKn(top.k, top.n)} defence rounds with a position sample 15 s after barriers drop.`)}</p>`
       : "";
     const habitRows = habits.map((habit) => {
       const key = keyForHabit(habit);
@@ -296,12 +296,12 @@ if (mount) {
     const cards: PlayerCard[] = data.players.slice(0, 5);
     return `${viewSwitch}${conclusion}
       ${habitRows ? `<div class="habit-list">${habitRows}</div>` : ""}
-      <h3 class="player-cards-title">Player cards</h3>
+      <h3 class="player-cards-title">Player cards</h3><p>Counts are defence rounds with the player's position sampled at the indicated time after barriers drop.</p>
       <div class="player-cards">${cards.map((card) => {
         const changing = card.share < 0.55;
         const agent = card.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(card.agent);
         return `<article class="player-card">
-          <strong>${escapeHtml(card.player)}</strong><span>${escapeHtml(agent)} · ${escapeHtml(card.top_zone)}</span>
+          <strong>${escapeHtml(card.player)}</strong><span>${escapeHtml(agent)} · ${escapeHtml(card.top_zone)} · ${escapeHtml(card.window.replace(/^t/, ""))} s after barriers drop</span>
           <span>${formatKn(card.k, card.n)} · ${formatPercent(card.share)} share · league ${formatPercent(card.league_rate)}</span>
           ${changing ? `<span class="changes-often">Changes often</span>` : ""}
         </article>`;
@@ -340,10 +340,10 @@ if (mount) {
     return `<article class="roster-card" data-player-card="${index}">
       <div class="roster-card-head"><h3>${escapeHtml(player.player)}</h3><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button></div>
       <p class="roster-meta">${escapeHtml([roster.team, player.agents.map((agent) => agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent)).join(", "), chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : ""].filter(Boolean).join(" · "))}</p>
-      ${lane ? `<p><strong>Lane</strong> · Attack at ${escapeHtml(lane.site)} in ${formatPercent(lane.share)} of ${lane.n} rounds</p>` : ""}
+      ${lane ? `<p><strong>Lane</strong> · Attack at ${escapeHtml(lane.site)} 30 s after barriers drop in ${formatPercent(lane.share)} of ${lane.n} attack rounds with a position sample</p>` : ""}
       ${lines.map((line) => {
-        if (line.kind === "utility") return `<p><strong>Their utility</strong> · ${escapeHtml(line.item.agent!.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(line.item.agent!))} ${escapeHtml(line.item.ability!.toLowerCase() === "zero-point" ? "ZERO/POINT" : featureLabel(line.item.ability!))} at ${escapeHtml(line.item.spot!)} · ${formatKn(line.item.k, line.item.n)}${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
-        if (line.kind === "operator") return `<p><strong>Their Operator</strong> · Operator at ${escapeHtml(line.spot)} · ${line.k} of ${line.n} Operator rounds${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
+        if (line.kind === "utility") return `<p><strong>Their utility</strong> · ${escapeHtml(line.item.agent!.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(line.item.agent!))} ${escapeHtml(line.item.ability!.toLowerCase() === "zero-point" ? "ZERO/POINT" : featureLabel(line.item.ability!))} cast from ${escapeHtml(line.item.spot!)} · ${line.item.k} of ${line.item.n} defence rounds where the player used it by 20 s after barriers drop${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
+        if (line.kind === "operator") return `<p><strong>Their Operator</strong> · Operator at ${escapeHtml(line.spot)} · ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
         const habit = line.habit;
         return `<p><strong>Your habit</strong> · ${escapeHtml(formatHabitLine(habit, map))}</p>`;
       }).join("")}
@@ -375,7 +375,7 @@ if (mount) {
         const showNote = note && !item.line.toLocaleLowerCase().includes(note.toLocaleLowerCase());
         const eventDate = [round.event, round.date].filter(Boolean).join(" · ");
         return `<article class="watch-row">
-          <div class="watch-row-main"><span>Map&nbsp;${round.map_number}</span><span aria-hidden="true">&nbsp;·&nbsp;</span><span>Round&nbsp;${round.round_number}</span><span aria-hidden="true">&nbsp;·&nbsp;</span><span>${formatTime(round.t)}</span></div>
+          <div class="watch-row-main"><span>Map&nbsp;${round.map_number}</span><span aria-hidden="true">&nbsp;·&nbsp;</span><span>Round&nbsp;${round.round_number}</span><span aria-hidden="true">&nbsp;·&nbsp;</span><span>${formatTime(round.t)} after barriers drop</span></div>
           <p class="watch-row-meta">${escapeHtml(eventDate)}</p>
           ${showNote ? `<p class="watch-row-note">${escapeHtml(note)}</p>` : ""}
         </article>`;
@@ -464,7 +464,7 @@ if (mount) {
       } : null;
       operatorLayerActive = false;
     } else if (selectedHabit) {
-      const selectedHabitTitle = `${selectedHabit.player} holds ${selectedHabit.zone} at 0:15`;
+      const selectedHabitTitle = `${selectedHabit.player} holds ${selectedHabit.zone} 15 s after barriers drop`;
       const habitLayer = teamData.habit_items?.find(
         (item) => item.title === selectedHabitTitle,
       )?.layer;
@@ -491,11 +491,12 @@ if (mount) {
     const renderMode = mapRenderMode(densityCells.length);
     const densityValues = densityThresholds(densityCells);
     const densityLabels = densityLegendLabels(densityValues);
+    const isCastSpot = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") && Boolean(activeMapHighlight?.layer?.spot);
     const legendTitle = activeMapHighlight?.layer?.name
       ?? activeMapHighlight?.layer?.spot?.name
       ?? (operatorLayerActive ? "Operator holder positions" : activeMapHighlight?.text ?? "All player positions");
     const legendUnit = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") ? "casts" : "rounds";
-    const mapLegend = `<div class="map-legend" aria-label="${legendUnit === "casts" ? "Casts" : "Rounds"} density legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><span class="legend-label">${legendUnit}</span><div class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}</div></div>`;
+    const mapLegend = `<div class="map-legend" aria-label="${legendUnit === "casts" ? "Casts" : "Rounds"} density legend"><span class="legend-title">${escapeHtml(legendTitle)}</span>${isCastSpot ? `<span class="legend-label">Cast spot: ${escapeHtml(activeMapHighlight!.layer!.spot!.name)}</span>` : ""}<span class="legend-label">${legendUnit}</span><div class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}</div></div>`;
     const ringLabel = activeMapHighlight?.layer?.spot?.name
       ?? (activeMapHighlight?.site ? `Site ${activeMapHighlight.site}` : activeMapHighlight?.zone ?? "");
     const mapLayerName = activeMapHighlight?.layer?.name ?? activeMapHighlight?.feature ?? "";

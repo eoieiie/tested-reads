@@ -674,6 +674,11 @@ def opening_timing_stats(
     }
 
 
+def utility_cast_in_window(time: Any) -> bool:
+    """Match the evaluation window, including casts before barriers drop."""
+    return isinstance(time, (int, float)) and not time > 20
+
+
 def _utility_spots(
     observations: list[tuple[dict[str, Any], str]],
     callouts: dict[str, dict[str, Any]],
@@ -690,8 +695,7 @@ def _utility_spots(
             if (
                 not isinstance(cast, dict)
                 or cast.get("ability") not in _UTILITY_ABILITIES
-                or not isinstance(cast.get("t"), (int, float))
-                or cast["t"] > 20
+                or not utility_cast_in_window(cast.get("t"))
             ):
                 continue
             player_id = str(cast.get("player", ""))

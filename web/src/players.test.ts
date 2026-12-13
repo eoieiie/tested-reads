@@ -26,15 +26,15 @@ const opponent = (map: string, utility: RecommendationItem[], today: Recommendat
 describe("player cards", () => {
   it("describes timing and status habits with their side, zone, counts and only a different map", () => {
     for (const label of ["Strong", "Lean", "Changes often", ""]) {
-      expect(formatHabitLine({ ...player.habits[0], label }, "haven")).toBe("Holds A on defence · 7/10");
-      expect(formatHabitLine({ ...player.habits[0], label }, "abyss")).toBe("Holds A on defence · 7/10 · Haven");
+      expect(formatHabitLine({ ...player.habits[0], label }, "haven")).toBe("Holds A on defence · 7/10 defence rounds with a position sample");
+      expect(formatHabitLine({ ...player.habits[0], label }, "abyss")).toBe("Holds A on defence · 7/10 defence rounds with a position sample · Haven");
     }
     expect(formatHabitLine({ ...player.habits[0], label: "Defence at 0:15" }, "haven"))
-      .toBe("Defence at A by 0:15 · 7/10");
+      .toBe("Defence at A 15 s after barriers drop · 7/10 defence rounds with a position sample");
     expect(formatHabitLine({ ...player.habits[0], label: "Defence at 0:30" }, "abyss"))
-      .toBe("Defence at A by 0:30 · 7/10 · Haven");
+      .toBe("Defence at A 30 s after barriers drop · 7/10 defence rounds with a position sample · Haven");
     expect(formatHabitLine({ ...player.habits[0], map: undefined, label: "Strong" }, "haven"))
-      .toBe("Holds A on defence · 7/10");
+      .toBe("Holds A on defence · 7/10 defence rounds with a position sample");
   });
   it("prefers the selected map and falls back by coverage", () => {
     expect(playerMap(player, "haven")).toBe("haven");

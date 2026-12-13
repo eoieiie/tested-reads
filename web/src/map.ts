@@ -114,7 +114,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.textAlign = "left";
       context.textBaseline = "bottom";
       context.fillStyle = "#54211b";
-      context.fillText(layer.spot.name, Math.min(width - 4, spotX + 11), Math.max(12, spotY - 5));
+      const spotLabel = ["c", "p_util"].includes(selected?.feature ?? "") ? `Cast spot: ${layer.spot.name}` : layer.spot.name;
+      context.fillText(spotLabel, Math.min(width - 4, spotX + 11), Math.max(12, spotY - 5));
     }
   }
 
@@ -131,7 +132,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       selectedSiteLetters.add(letter);
     }
   }
-  const spotMatch = (selected?.text ?? "").match(/\bat\s+(.+?)(?:\s+by\s+0:20|\s+in\s+\d+\/\d+|$)/i);
+  const spotMatch = (selected?.text ?? "").match(/\b(?:from|at)\s+(.+?)(?:\s+by\s+(?:0:20|\d+\s+s)|\s+in\s+\d+(?:\/\d+|\s+of\s+(?:the\s+)?\d+)|$)/i);
   const selectedSpot = spotMatch?.[1]?.trim().toLowerCase();
   const selectedCallouts = data.callouts.filter((callout) => {
     const name = callout.name?.toLowerCase() ?? "";

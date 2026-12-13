@@ -188,6 +188,9 @@ def test_export_safety_rejects_uuid_long_id_and_lines_without_k_n() -> None:
     with pytest.raises(ExportError, match="omits k/n"):
         validate_files({"bad.json": b'{"k":2,"n":4,"line":"An observation."}'})
     assert validate_files({"ok.json": b'{"k":2,"n":4,"line":"2/4 rounds."}'}) > 0
+    assert validate_files({"ok.json": b'{"k":2,"n":4,"line":"2 of the 4 rounds."}'}) > 0
+    with pytest.raises(ExportError, match="omits k/n"):
+        validate_files({"bad.json": b'{"k":2,"n":4,"line":"12 of the 4 rounds."}'})
     assert validate_files({"aggregate.json": b'{"rate":0.123456}'}) > 0
 
 
@@ -279,10 +282,16 @@ def test_item_and_operator_layers_use_the_requested_source_samples() -> None:
     operator = _operator_layers(rounds, "alpha", "testmap", _CALLOUTS["testmap"])
 
     assert utility is not None and utility["name"] == "A Main" and utility["cells"] == [[0, 0, 1]]
-    assert attack is not None and attack["name"] == "Site A light at 0:40" and attack["site"] == "A"
+    assert attack is not None and attack["name"] == "Site A light 40 s after barriers drop" and attack["site"] == "A"
     assert attack is not None and attack["cells"] == [[0, 0, 1]]
-    assert habit is not None and habit["name"] == "Alpha Player holds A at 0:15"
+    assert habit is not None and habit["name"] == "Alpha Player holds A 15 s after barriers drop"
     assert habit is not None and habit["cells"] == [[0, 0, 1]]
+    attack_row = {**row, "players": {"p1": {**player, "side": "attacker"}}}
+    habit_both_sides = _item_layer(
+        {"kind": "habit", "player": "Alpha Player", "agent": "jett", "zone": "A"},
+        [row, attack_row], _ZONES, _CALLOUTS["testmap"], "alpha", "testmap",
+    )
+    assert habit_both_sides is not None and habit_both_sides["cells"] == [[0, 0, 1]]
     assert operator["0_20"]["name"] == "Operator holder positions"
     assert operator["0_20"]["cells"] == [[0, 0, 1]]
     assert operator["20_40"]["cells"] == [[63, 63, 1]]
@@ -629,7 +638,8 @@ def test_self_scout_copy_uses_second_person_for_each_card_kind() -> None:
 
     assert utility_headline.startswith("Your ") and "set from A Main" in utility_headline
     assert "league Killjoy on Ascent: 50%" in utility_headline
-    assert utility_plan == "Expect your Turret set from A Main before 0:20: check it before you commit there."
+    assert "4 of the 8 defence rounds where you used it by 20 s after barriers drop" in utility_headline
+    assert utility_plan == "Review your Turret set from A Main by 20 s after barriers drop."
     assert attack_headline.startswith("Your lighter site") and attack_plan.startswith("Review these rounds")
     assert weak_headline.startswith("You won 2/8 rounds") and weak_plan.startswith("Review these rounds")
     common_headline, common_plan = _self_scout_copy(

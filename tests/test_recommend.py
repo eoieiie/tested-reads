@@ -258,18 +258,18 @@ def test_attack_plan_builds_validated_items_at_040_only() -> None:
     items = attack_plan(rounds, _ZONES, "Alpha", "testmap")
 
     assert {item["feature"] for item in items} == {"a40"}
-    assert {item["title"] for item in items} == {"Thin site at 0:40: B"}
+    assert {item["title"] for item in items} == {"Thin site 40 s after barriers drop: B"}
     assert all(item["k"] == 10 and item["n"] == 10 for item in items)
     assert all(item["score"] > 0 for item in items)
-    assert all(f"{item['k']}/{item['n']}" in item["line"] for item in items)
+    assert all(f"{item['k']} of the {item['n']} defence rounds with position samples" in item["line"] for item in items)
     assert {item["validated"] for item in items} == {True}
-    assert next(item for item in items if "0:40" in item["title"])["line"] == (
-        "On Testmap defence, site B had the fewest defenders at 0:40 in 10/10 rounds "
-        "(league 90%). Attackers who planted B against them won 10/10 (league 0%)."
+    assert next(item for item in items if "40 s after barriers drop" in item["title"])["line"] == (
+        "On Testmap, site B had the fewest defenders 40 s after barriers drop in 10 of the 10 defence rounds with position samples "
+        "(league 90%). Attackers won 10 of 10 rounds where they planted B against them (league 0%)."
     )
-    assert items[0]["headline"] == "Site B light at 0:40"
-    assert items[0]["plan"] == "On a late hit, site B has been their lighter site at 0:40."
-    assert "0:20" in attack_plan_t20_note(rounds, _ZONES, "Alpha", "testmap")
+    assert items[0]["headline"] == "Site B light 40 s after barriers drop"
+    assert items[0]["plan"] == "On a late hit, site B has been their lighter site 40 s after barriers drop."
+    assert "20 s after barriers drop" in attack_plan_t20_note(rounds, _ZONES, "Alpha", "testmap")
     assert all(item["site_attack_stats"]["team_n"] == 10 for item in items)
     assert all(item["watch"] and len(item["watch"]) <= 12 for item in items)
 
@@ -300,26 +300,28 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
     assert item["league_k"] == 1 and item["league_n"] == 6
     assert item["score"] > 0
     assert item["line"] == (
-        "Alpha Player 0 (Killjoy) used Turret from A Main by 0:20 in 6/6 defence rounds "
+        "Alpha Player 0 (Killjoy) cast Turret from A Main in 6 of the 6 defence rounds "
+        "where they used it by 20 s after barriers drop "
         "(league Killjoy on Testmap: 17%)."
     )
-    assert item["plan"] == "Expect Turret set from A Main before 0:20: check it before you commit there."
+    assert item["plan"] == "Check for Turret set from A Main by 20 s after barriers drop. 6 of 6 uses came from there."
+    assert item["stat"] == "6 of 6 uses · league 17%"
     assert item["validated"] is True
     assert item["watch"] and all("id" not in row for row in item["watch"])
 
 
 def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
     assert _utility_plan("trapwire", "Trapwire", "A Main") == (
-        "Expect Trapwire set from A Main before 0:20: check it before you commit there."
+        "Check for Trapwire set from A Main by 20 s after barriers drop."
     )
     assert _utility_plan("recon-bolt", "Recon Bolt", "Mid Window") == (
-        "Expect Recon Bolt from Mid Window before 0:20: contest that spot early or play around the info."
+        "Watch for Recon Bolt cast from Mid Window by 20 s after barriers drop."
     )
 
 
 def test_unknown_utility_uses_the_thrown_plan() -> None:
     assert _utility_plan("unknown-ability", "Unknown Ability", "Mid Window") == (
-        "Expect Unknown Ability from Mid Window before 0:20: contest that spot early or play around the info."
+        "Watch for Unknown Ability cast from Mid Window by 20 s after barriers drop."
     )
     assert "cast spot" not in _utility_plan("unknown-ability", "Unknown Ability", "Mid Window")
 
@@ -730,4 +732,4 @@ def test_wilson_match_support_and_habit_item_apply_card_evidence_rules() -> None
     assert habit["baseline"] == "insufficient"
     assert habit["validated"] is False
     assert habit["matches_seen"] == habit["matches_total"] == 2
-    assert habit["plan"] == "Check A first for Alpha Player 0 around 0:15."
+    assert habit["plan"] == "Check A first for Alpha Player 0 around 15 s after barriers drop."

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from pipeline.callouts import to_minimap
-from pipeline.candidates import _plant_site
+from pipeline.candidates import _plant_site, utility_cast_in_window
 from pipeline.candidates2 import _buy_types
 from pipeline.holdout import evaluate
 from pipeline.history import DEFAULT_HISTORY, history_for_group, team_map_history_rounds
@@ -187,7 +187,7 @@ def validate_files(files: dict[str, bytes]) -> int:
                     k, n, line = value.get("k"), value.get("n"), value.get("line")
                     if not isinstance(k, int) or not isinstance(n, int) or not isinstance(line, str):
                         raise ExportError(f"recommendation line is missing k/n: {filename}")
-                    if f"{k}/{n}" not in line:
+                    if not re.search(rf"(?<!\d)(?:{k}/{n}|{k} of the {n})(?!\d)", line):
                         raise ExportError(f"recommendation line omits k/n: {filename}")
                 for child in value.values():
                     check_lines(child)
@@ -377,8 +377,7 @@ def _item_layer(
                 if (
                     not isinstance(cast, dict)
                     or cast.get("ability") != item.get("ability")
-                    or not isinstance(cast.get("t"), (int, float))
-                    or not 0 <= cast["t"] <= 20
+                    or not utility_cast_in_window(cast.get("t"))
                     or (kind == "pistol_utility" and row.get("round_number") not in {1, 13})
                 ):
                     continue
@@ -399,6 +398,7 @@ def _item_layer(
                 if (
                     not isinstance(player, dict)
                     or team_identity(player) != team
+                    or player.get("side") != "defender"
                     or str(player.get("name") or "Unknown player") != item.get("player")
                     or str(player.get("agent") or "unknown").lower() != item.get("agent")
                 ):
@@ -466,11 +466,11 @@ def _item_layer(
         layer_name = str(
             item.get("headline")
             or item.get("title")
-            or f"{item.get('player', 'Player')} holds {item.get('zone', 'a zone')} at 0:15"
+            or f"{item.get('player', 'Player')} holds {item.get('zone', 'a zone')} 15 s after barriers drop"
         )
     elif kind == "attack_plan":
         layer_name = str(
-            item.get("headline") or item.get("title") or f"Site {site or 'unknown'} light at 0:40"
+            item.get("headline") or item.get("title") or f"Site {site or 'unknown'} light 40 s after barriers drop"
         )
     else:
         layer_name = str(spot or item.get("headline") or item.get("title") or "")
@@ -577,19 +577,19 @@ def _self_scout_copy(item: dict[str, Any]) -> tuple[str, str]:
         }
         if placed:
             return (
-                f"Your {ability} set from {spot} before 0:20 appears in {k}/{n} defence rounds "
+                f"Your {ability} was set from {spot} in {k} of the {n} defence rounds where you used it by 20 s after barriers drop "
                 f"(league {agent} on {map_label}: {league}%).",
-                f"Expect your {ability} set from {spot} before 0:20: check it before you commit there.",
+                f"Review your {ability} set from {spot} by 20 s after barriers drop.",
             )
         return (
-            f"Your {ability} from {spot} by 0:20 in {k}/{n} defence rounds "
+            f"Your {ability} was cast from {spot} in {k} of the {n} defence rounds where you used it by 20 s after barriers drop "
             f"(league {agent} on {map_label}: {league}%).",
-            f"Expect your {ability} from {spot} before 0:20: contest that spot early or play around the info.",
+            f"Review your {ability} cast from {spot} by 20 s after barriers drop.",
         )
     if kind == "attack_plan":
         site = str(item.get("site", "unknown"))
         return (
-            f"Your lighter site at 0:40 is {site} in {k}/{n} rounds (league {league}%).",
+            f"Your lighter site 40 s after barriers drop was {site} in {k} of {n} defence rounds with position samples (league {league}%).",
             "Review these rounds and vary your holds.",
         )
     if kind == "weak_spot":
@@ -601,7 +601,7 @@ def _self_scout_copy(item: dict[str, Any]) -> tuple[str, str]:
     if kind == "habit":
         zone = str(item.get("zone", "a zone"))
         return (
-            f"You held {zone} in {k}/{n} rounds (league {league}%).",
+            f"You held {zone} 15 s after barriers drop in {k} of {n} defence rounds with your position sampled (league {league}%).",
             "Consider varying your setup.",
         )
     return (
@@ -775,10 +775,19 @@ def _public_recommendation(item: dict[str, Any]) -> dict[str, Any] | None:
     return public_item
 
 
+def _eligible_public_recommendation(item: dict[str, Any]) -> dict[str, Any] | None:
+    """Export only recommendations that passed their full selection procedure."""
+    if item.get("passes") is not True:
+        return None
+    return _public_recommendation(item)
+
+
 def _recommendation_window(item: dict[str, Any]) -> str | None:
     """Return the supported time window named in a recommendation headline or title."""
     for text in (item.get("headline"), item.get("title")):
         match = re.search(r"(?<![\d:])0:(\d{2})(?!\d)", str(text or ""))
+        if match is None:
+            match = re.search(r"\b(\d{1,2})\s+s\b", str(text or ""))
         if match is None:
             continue
         seconds = int(match.group(1))
@@ -1090,9 +1099,9 @@ def export_data(
             )
             attacks.extend(signal_items["attacks"])
             utility.extend(signal_items["utility"])
-            attacks = [item for item in attacks if stands_out(item)]
-            utility = [item for item in utility if stands_out(item)]
-            weak = [item for item in weak if stands_out(item)]
+            attacks = [item for item in attacks if item.get("passes") is True and stands_out(item)]
+            utility = [item for item in utility if item.get("passes") is True and stands_out(item)]
+            weak = [item for item in weak if item.get("passes") is True and stands_out(item)]
             for item in attacks + utility + weak:
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
                 if display_names[group].get(team, team) in {"Cloud9", "Cloud9 GC"}:
@@ -1149,7 +1158,7 @@ def export_data(
                 habit_item({**habit, "team": team}, recommendation_rounds, zones, validated=habits_strong_passed)
                 for habit in habits
             ]
-            habit_items = [item for item in habit_items if stands_out(item)]
+            habit_items = [item for item in habit_items if item.get("passes") is True and stands_out(item)]
             for item in habit_items:
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
                 if team_display in {"Cloud9", "Cloud9 GC"}:
@@ -1190,16 +1199,16 @@ def export_data(
             public_today = [
                 public_item
                 for item in today_items
-                if (public_item := _public_recommendation(item)) is not None
+                if (public_item := _eligible_public_recommendation(item)) is not None
             ]
             public_habit_items = [
                 public_item
                 for item in habit_items
-                if (public_item := _public_recommendation(item)) is not None
+                if (public_item := _eligible_public_recommendation(item)) is not None
             ]
-            public_attacks = [item for entry in attacks if (item := _public_recommendation(entry)) is not None]
-            public_utility = [item for entry in utility if (item := _public_recommendation(entry)) is not None]
-            public_weak = [item for entry in weak if (item := _public_recommendation(entry)) is not None]
+            public_attacks = [item for entry in attacks if (item := _eligible_public_recommendation(entry)) is not None]
+            public_utility = [item for entry in utility if (item := _eligible_public_recommendation(entry)) is not None]
+            public_weak = [item for entry in weak if (item := _eligible_public_recommendation(entry)) is not None]
             operator_has_items = bool(
                 operator
                 and (

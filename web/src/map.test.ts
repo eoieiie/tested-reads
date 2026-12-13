@@ -74,6 +74,17 @@ describe("map canvas", () => {
     expect(context.drawImage).toHaveBeenCalledWith(offscreen, 0, 0, 320, 200);
     expect(context.fillText).toHaveBeenCalledWith("A", 64, 60);
     expect(context.stroke).toHaveBeenCalledTimes(2);
+    drawMap(canvas, data, {
+      feature: "c",
+      layer: { grid: 64, cells: [], spot: { u: 0.25, v: 0.35, name: "A Main" }, site: null },
+    });
+    expect(context.fillText).toHaveBeenCalledWith("Cast spot: A Main", expect.any(Number), expect.any(Number));
+    vi.mocked(context.arc).mockClear();
+    drawMap(canvas, data, {
+      feature: "c",
+      text: "Player cast Recon Bolt from A Main in 4 of the 8 defence rounds where they used it by 20 s after barriers drop",
+    });
+    expect(context.arc).toHaveBeenCalledWith(80, 70, 5, 0, Math.PI * 2);
   });
 
   it("draws small layers as count-sized solid dots with labels", () => {

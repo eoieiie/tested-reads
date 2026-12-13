@@ -14,6 +14,7 @@ from pipeline.candidates import (
     _top,
     _team_sides,
     site_attack_stats,
+    utility_cast_in_window,
 )
 from pipeline.candidates2 import _MIN_TRAIN, _buy_types, _feature_observations
 from pipeline.history import team_map_history_rounds, validate_history
@@ -201,8 +202,8 @@ def _item(
 def _utility_plan(ability: str, display_ability: str, spot: str) -> str:
     """Describe an early check for placed or thrown utility."""
     if ability.lower() in _PLACED_UTILITY_ABILITIES:
-        return f"Expect {display_ability} set from {spot} before 0:20: check it before you commit there."
-    return f"Expect {display_ability} from {spot} before 0:20: contest that spot early or play around the info."
+        return f"Check for {display_ability} set from {spot} by 20 s after barriers drop."
+    return f"Watch for {display_ability} cast from {spot} by 20 s after barriers drop."
 
 
 def attack_plan(
@@ -269,15 +270,15 @@ def attack_plan(
             league_attack_k = int(stats.get("league_k", 0))
             league_attack_n = int(stats.get("league_n", 0))
             line = (
-                f"On {display_map(M)} defence, site {site} had the fewest defenders at 0:{seconds:02d} "
-                f"in {k}/{team_n} rounds (league {100 * _rate(league_k, league_n):.0f}%). "
-                f"Attackers who planted {site} against them won {attack_k}/{attack_n} "
+                f"On {display_map(M)}, site {site} had the fewest defenders {seconds} s after barriers drop "
+                f"in {k} of the {team_n} defence rounds with position samples (league {100 * _rate(league_k, league_n):.0f}%). "
+                f"Attackers won {attack_k} of {attack_n} rounds where they planted {site} against them "
                 f"(league {100 * _rate(league_attack_k, league_attack_n):.0f}%)."
             )
             item = _item(
                 feature="a40",
                 kind="attack_plan",
-                title=f"Thin site at 0:{seconds:02d}: {site}",
+                title=f"Thin site {seconds} s after barriers drop: {site}",
                 line=line,
                 k=k,
                 n=team_n,
@@ -291,8 +292,8 @@ def attack_plan(
                     series_info,
                 ),
                 validated=validated,
-                headline=f"Site {site} light at 0:40",
-                plan=f"On a late hit, site {site} has been their lighter site at 0:40.",
+                headline=f"Site {site} light 40 s after barriers drop",
+                plan=f"On a late hit, site {site} has been their lighter site 40 s after barriers drop.",
                 matches_seen=matches_seen,
                 matches_total=matches_total,
             )
@@ -329,7 +330,7 @@ def attack_plan_t20_note(
         return ""
     site = min(team_counts, key=lambda item: (-team_counts[item], item))
     return (
-        f"Site {site} was their light site at 0:20 in {team_counts[site]}/{team_n} rounds; "
+        f"Site {site} was their light site 20 s after barriers drop in {team_counts[site]} of {team_n} defence rounds with position samples; "
         f"league {100 * _rate(league_counts[site], league_n):.0f}%."
     )
 
@@ -352,8 +353,7 @@ def _utility_casts(
             if (
                 not isinstance(cast, dict)
                 or cast.get("ability") not in _UTILITY_ABILITIES
-                or not isinstance(cast.get("t"), (int, float))
-                or not 0 <= cast["t"] <= 20
+                or not utility_cast_in_window(cast.get("t"))
             ):
                 continue
             player_id, ability = str(cast.get("player", "")), str(cast["ability"])
@@ -441,14 +441,14 @@ def utility_to_clear(
         display_agent = agent_name(agent)
         display_ability = ability_name(ability)
         line = (
-            f"{name} ({display_agent}) used {display_ability} from {spot} by 0:20 "
-            f"in {k}/{n} defence rounds (league {display_agent} on {display_map(M)}: "
-            f"{100 * _rate(league_k, league_n):.0f}%)."
+            f"{name} ({display_agent}) cast {display_ability} from {spot} in {k} of the {n} "
+            f"defence rounds where they used it by 20 s after barriers drop "
+            f"(league {display_agent} on {display_map(M)}: {100 * _rate(league_k, league_n):.0f}%)."
         )
         item = _item(
                 feature="c",
                 kind="utility",
-                title=f"Clear {possessive_name(name)} {display_ability} at {spot}",
+                title=f"{possessive_name(name)} {display_ability} cast from {spot}",
                 line=line,
                 k=k,
                 n=n,
@@ -462,12 +462,13 @@ def utility_to_clear(
                     series_info,
                 ),
                 validated=validated,
-                headline=f"{spot} · {display_ability} by 0:20",
-                plan=_utility_plan(ability, display_ability, spot),
+                headline=f"{spot} · {display_ability} in first 20 s",
+                plan=f"{_utility_plan(ability, display_ability, spot)} {k} of {n} uses came from there.",
                 matches_seen=matches_seen,
                 matches_total=matches_total,
             )
         item.update({"player": name, "agent": agent, "ability": ability, "spot": spot})
+        item["stat"] = f"{k} of {n} uses · league {100 * _rate(league_k, league_n):.0f}%"
         recommendations.append(item)
     recommendations.sort(key=lambda item: (-item["score"], -item["n"], item["title"].casefold()))
     return recommendations
@@ -776,13 +777,13 @@ def habit_item(
     matches_seen, matches_total = _match_support(support, _rate(league_k, league_n))
     k, n = int(habit.get("k", 0)), int(habit.get("n", 0))
     line = (
-        f"{player_name} ({agent_name(agent)}) held {zone} at 0:15 in {k}/{n} rounds "
+        f"{player_name} ({agent_name(agent)}) held {zone} 15 s after barriers drop in {k} of the {n} defence rounds with their position sampled "
         f"(league {100 * _rate(league_k, league_n):.0f}%)."
     )
     item = _item(
         feature="habit",
         kind="habit",
-        title=f"{player_name} holds {zone} at 0:15",
+        title=f"{player_name} holds {zone} 15 s after barriers drop",
         line=line,
         k=k,
         n=n,
@@ -791,8 +792,8 @@ def habit_item(
         watch=[],
         validated=validated,
         side="their_defence",
-        headline=f"Holds {zone} at 0:15",
-        plan=f"Check {zone} first for {player_name} around 0:15.",
+        headline=f"Holds {zone} 15 s after barriers drop",
+        plan=f"Check {zone} first for {player_name} around 15 s after barriers drop.",
         matches_seen=matches_seen,
         matches_total=matches_total,
     )
@@ -932,10 +933,10 @@ def candidate_signal_items(
                 plan = f"If they plant {site}, clear {label} during the post-plant retake."
                 extra.update({"player": player_name, "agent": agent, "site": site, "spot": label})
             else:
-                class_name = {"fast": "Fast hit by 0:20", "mid": "Mid hit at 0:30 or 0:40", "slow": "No site hit by 0:40"}.get(label, label)
+                class_name = {"fast": "Fast hit by 20 s after barriers drop", "mid": "Mid hit 30 or 40 s after barriers drop", "slow": "No site hit by 40 s after barriers drop"}.get(label, label)
                 title = headline = f"{class_name} in {k}/{n} attack rounds"
                 kind = "execution"
-                plan = "Keep early utility ready across both sites through 0:20; avoid over-rotating before the hit forms."
+                plan = "Keep early utility ready across both sites through the first 20 s after barriers drop; avoid over-rotating before the hit forms."
             line = f"{k}/{n} rounds ({100 * _rate(k, n):.0f}%); league {100 * league_rate:.0f}%"
             item = _item(
                 feature=feature,

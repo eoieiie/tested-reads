@@ -48,7 +48,7 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
     ];
     await route.fulfill({ response, json: data });
   });
-  await page.goto("/?data=fake&team=fake-bravo");
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa");
   await expect(page.getByRole("heading", { name: "Use today" })).toBeVisible();
   await expect(page.locator(".selection-period")).toHaveText(/^Matches [A-Z][a-z]{2} \d{4}(?: – [A-Z][a-z]{2} \d{4})?$/);
 
@@ -63,7 +63,7 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-ring", "Synthetic A Main spot");
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-render", "dots");
   await cards.nth(2).click();
-  await expect(page.locator(".legend-label")).toHaveText("casts");
+  await expect(page.locator(".legend-label")).toHaveText(["Cast spot: Synthetic B Main spot", "casts"]);
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-ring", "Synthetic B Main spot");
   await cards.nth(1).click();
   await expect(cards.nth(0)).not.toHaveClass(/selected/);
@@ -534,7 +534,7 @@ test("Operator view shows holders, timed layers, and its descriptive note", asyn
   await expect(page.locator('.habit-switch button[data-view="operator"]')).toHaveAttribute("aria-pressed", "true");
 
   await expect(page.locator(".operator-summary .method-note")).toHaveText(
-    "Holder: player with an Operator at the end of the buy phase.",
+    "Holder: player with an Operator at the end of the buy phase. Position and forward counts use Operator defence rounds where the holder was alive at the sample time; samples are 10 or 15 s and 30 s after barriers drop.",
   );
   await expect(page.getByRole("button", { name: "Show 0–20 s holder layer" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show 20–40 s holder layer" })).toBeVisible();
@@ -612,7 +612,7 @@ test("default page separates recommendation grids and formats About coverage", a
   const defaultMap = index.default.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter: string) => letter.toUpperCase());
   await page.goto("/");
   await expect(page.locator(".section-heading .eyebrow")).toContainText(`${defaultTeam.team} · ${defaultMap}`);
-  await expect(page.locator(".today-section .today-card")).toHaveCount(3);
+  await expect(page.locator(".today-section .today-card")).toHaveCount(2);
 
   const mixedTeam = index.groups.vct.find((team) => team.slug === "nrg");
   const mixedMap = mixedTeam.maps.find((map) => map.map === "corrode").map;

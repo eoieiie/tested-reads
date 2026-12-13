@@ -24,6 +24,8 @@ Each public card needs at least eight rounds, with the league rate outside the t
 
 Utility reads use earlier matches to test each team's latest match against a league baseline built from matches before it. Other cards are shown only when their measured rate stands out from the corresponding league baseline.
 
+Time zero is the end of the buy phase, when barriers drop. Utility reads include buy-phase casts and casts through 20 s after barriers drop; their denominator is the player's defence rounds on the map in which they used that ability in that window. The league rate compares the same agent and ability on the same map, excluding the opponent team. A cast spot is where the player stood when using the ability.
+
 Utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.2 pp in Game Changers (95% CI +2.8 pp to +9.5 pp).
 
 They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.
