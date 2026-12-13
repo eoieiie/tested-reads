@@ -4,7 +4,7 @@ import { selectUseToday, type CoachProfile } from "./coach";
 
 export function selectBriefItems(team: TeamMapData, profile?: CoachProfile): RecommendationItem[] {
   const source = profile
-    ? selectUseToday(team.today, team.team, team.map, profile)
+    ? selectUseToday(team.today, team.team, team.map, profile, [...team.utility, ...team.weak_spots, ...team.attack_plan])
     : team.today;
   const uniqueItems = source.filter((item, index) =>
     source.findIndex((candidate) =>

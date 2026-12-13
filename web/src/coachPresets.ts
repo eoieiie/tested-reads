@@ -40,4 +40,38 @@ export const COACH_PRESETS: { name: string; profile: CoachProfile }[] = [
       goals: [],
     },
   },
+  {
+    name: "Info-first",
+    profile: {
+      version: 1,
+      prep_first: null,
+      events: [
+        rating("info-recon-early-1", "useful", { ...utilityRecon, window: "0-20" }, 1),
+        rating("info-recon-early-2", "useful", { ...utilityRecon, window: "0-20" }, 2),
+        rating("info-recon-3", "useful", utilityRecon, 3),
+        rating("info-trap-1", "not_useful", utilityTrap, 4),
+        rating("info-trap-2", "not_useful", utilityTrap, 5),
+      ],
+      pins: [],
+      notes: {},
+      goals: [],
+    },
+  },
+  {
+    name: "Trap-first",
+    profile: {
+      version: 1,
+      prep_first: null,
+      events: [
+        rating("trap-late-1", "useful", { ...utilityTrap, window: "20-40" }, 1),
+        rating("trap-late-2", "useful", { ...utilityTrap, window: "20-40" }, 2),
+        rating("trap-3", "useful", utilityTrap, 3),
+        rating("trap-recon-1", "not_useful", utilityRecon, 4),
+        rating("trap-recon-2", "not_useful", utilityRecon, 5),
+      ],
+      pins: [],
+      notes: {},
+      goals: [],
+    },
+  },
 ];

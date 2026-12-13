@@ -137,6 +137,7 @@ if (mount) {
       <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
       <section><h3>Data</h3>${groups}</section>
       <section><h3>Headline result</h3><p>${escapeHtml(formatHeadlineResult(index.headline))}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>How to read a card</h3><p>k/n = rounds with the pattern / rounds we saw on that map, next to the league rate for the same map and agent or situation.</p></section>
+      <p>Your coach profile stays in your browser.</p>
       <p>Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. Raw data is not included in this repository or the app; it can be loaded from the GRID starter repository through STL_DATA_DIR.</p>
       <p>Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games.</p>
       <p>This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
@@ -401,7 +402,7 @@ if (mount) {
       habits: [],
       players: [],
     };
-    const today = selectUseToday(teamData.today, teamData.team, state.map, coachProfile);
+    const today = selectUseToday(teamData.today, teamData.team, state.map, coachProfile, [...teamData.utility, ...teamData.weak_spots, ...teamData.attack_plan]);
     const originalToday = teamData.today;
     const todayPanelItem = today.find((item) => keyForItem(item) === state?.item);
     const tabs: [TabId, string][] = [

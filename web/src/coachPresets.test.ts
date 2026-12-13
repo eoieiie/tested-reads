@@ -19,4 +19,16 @@ describe("coach example profiles", () => {
     expect(habit.profile.events.filter((event) => event.facets.ability_class === "recon" && event.verdict === "not_useful"))
       .toHaveLength(1);
   });
+
+  it("models contrasting information and trap preferences with timing", () => {
+    for (const [name, usefulClass, rejectedClass, window] of [
+      ["Info-first", "recon", "trap", "0-20"],
+      ["Trap-first", "trap", "recon", "20-40"],
+    ]) {
+      const profile = COACH_PRESETS.find((preset) => preset.name === name)!.profile;
+      expect(profile.events.some((event) => event.facets.ability_class === usefulClass && event.verdict === "useful")).toBe(true);
+      expect(profile.events.some((event) => event.facets.ability_class === rejectedClass && event.verdict === "not_useful")).toBe(true);
+      expect(profile.events.some((event) => event.facets.window === window && event.verdict === "useful")).toBe(true);
+    }
+  });
 });

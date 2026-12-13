@@ -83,6 +83,35 @@ test("coach ratings personalize Use today, reset and import restore order, and p
   expect(horizontalOverflow).toBe(false);
 });
 
+test("example profiles change validated Use today reads and reset restores the export", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const neutral = fakeCard("Fake neutral", "utility", "c", 1.05, { validated: true });
+    const trap = fakeCard("Fake trap", "utility", "c", 1, { validated: true, ability: "trapwire", window: "20-40" });
+    const recon = fakeCard("Fake recon", "utility", "c", 0.95, { validated: true, ability: "recon-bolt", window: "0-20" });
+    const extra = fakeCard("Fake extra recon", "utility", "c", 1, { validated: true, ability: "owl-drone", window: "0-20" });
+    data.today = [neutral, trap, recon];
+    data.utility = [neutral, trap, recon, extra];
+    data.weak_spots = [];
+    data.attack_plan = [];
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo");
+  await expect(page.getByRole("heading", { name: "Use today" })).toBeVisible();
+  const original = await visibleTitles(page);
+  expect(original).toEqual(["Fake neutral", "Fake trap", "Fake recon"]);
+  await page.getByRole("button", { name: "Coach", exact: true }).click();
+  for (const preset of ["Info-first", "Trap-first"]) {
+    await page.getByRole("button", { name: preset, exact: true }).click();
+    await expect(page.getByText("Example profile", { exact: true })).toBeVisible();
+    await expect.poll(() => visibleTitles(page)).not.toEqual(original);
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    await expect.poll(() => visibleTitles(page)).toEqual(original);
+  }
+});
+
 test("first-visit prep choice changes the default analysis tab", async ({ page }) => {
   await installFakeCoachCards(page);
   await page.goto("/?data=fake&team=fake-bravo");

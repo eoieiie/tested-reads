@@ -153,13 +153,32 @@ describe("coach profile", () => {
   });
 
   it("keeps at most one other-map card while selecting three cards", () => {
-    const profile = emptyProfile();
+    const profile = setPrepFirst(emptyProfile(), "utility");
     const onMapOne = item("On map 1", 4);
     const otherOne = item("Other map 1", 3, { scope: "other_map" });
     const otherTwo = item("Other map 2", 2, { scope: "other_map" });
     const onMapTwo = item("On map 2", 1);
     expect(selectUseToday([onMapOne, otherOne, otherTwo, onMapTwo], "Fake Team", "fakemapa", profile)
       .map((card) => card.title)).toEqual(["On map 1", "Other map 1", "On map 2"]);
+  });
+
+  it("preserves the export until a rating, pin, or prep preference expands the validated pool", () => {
+    const first = item("First", 1);
+    const second = item("Second", 3);
+    const third = item("Third", 2);
+    const outsider = item("Outside today", 2.5, { ability: "recon-bolt" });
+    const invalid = item("Unvalidated", 100, { use_today: false, validated: false });
+    const today = [first, second, third];
+    const candidates = [outsider, outsider, invalid];
+    expect(selectUseToday(today, "Fake Team", "fakemapa", emptyProfile(), candidates)).toEqual(today);
+    expect(selectUseToday(today, "Fake Team", "fakemapa", { ...emptyProfile(), notes: { note: "hello" } }, candidates)).toEqual(today);
+    const profile = rateCard(emptyProfile(), cardKey("Fake Team", "fakemapa", outsider), cardFacets(outsider, "fakemapa"), "useful", 1);
+    const selected = selectUseToday(today, "Fake Team", "fakemapa", profile, candidates);
+    expect(selected).toContain(outsider);
+    expect(selected).not.toContain(invalid);
+    expect(selected.filter((card) => card.title === outsider.title)).toHaveLength(1);
+    expect(selectUseToday(today, "Fake Team", "fakemapa", togglePin(emptyProfile(), cardKey("Fake Team", "fakemapa", outsider)), candidates)[0]).toBe(outsider);
+    expect(selectUseToday(today, "Fake Team", "fakemapa", setPrepFirst(emptyProfile(), "utility"), candidates)).not.toEqual(today);
   });
 
   it("exports and validates versioned profiles and round-trips ranking", () => {

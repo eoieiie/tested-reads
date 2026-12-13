@@ -259,10 +259,19 @@ export function selectUseToday<T extends RecommendationItem>(
   team: string,
   map: string,
   profile: CoachProfile,
+  candidates: T[] = [],
 ): T[] {
+  if (!profile.events.length && !profile.pins.length && !profile.prep_first) return items;
   const selected: T[] = [];
+  const seen = new Set<string>();
   let hasOtherMap = false;
-  for (const item of rankCards(items.filter((card) => card.use_today === true), team, map, profile)) {
+  const pool = [...items, ...candidates].filter((card) => {
+    const key = cardKey(team, map, card);
+    if (card.use_today !== true || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  for (const item of rankCards(pool, team, map, profile)) {
     if (item.scope === "other_map") {
       if (hasOtherMap) continue;
       hasOtherMap = true;

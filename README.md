@@ -11,6 +11,13 @@ VALORANT opponent scouting for Cloud9 and Game Changers coaches
 - Cloud9 teams can use self-scout to review their own tendencies.
 - A one-page brief brings the scouting notes together for sharing.
 
+## For coaches
+
+- Ratings and pins reorder reads to your style; your profile stays in your browser and can be exported or imported.
+- The Players tab offers a one-page card per Cloud9 player: their utility at your lane, their Operator angle on your lane, and your own readable habit.
+- Track habits by event, set a change-this-habit goal, and explore progress with the date slider.
+- In the demo, select 100 Thieves on Icebox, open Coach, and apply an example profile.
+
 ## How the reads are checked
 
 Each public card needs at least eight rounds, with the league rate outside the team's Wilson 95% interval. The headline, interval, and method below are generated from `web/public/data/index.json` by `.venv/bin/python tools/readme_numbers.py`.
