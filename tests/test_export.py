@@ -14,6 +14,7 @@ import pytest
 
 from pipeline.export import (
     ExportError,
+    _choose_default_map,
     _item_layer,
     _map_layer,
     _operator_layers,
@@ -36,6 +37,30 @@ from pipeline.export import (
 from pipeline.recommend import stands_out
 
 _ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize(
+    ("maps", "expected"),
+    [
+        (
+            [
+                ("alpha", 25, 13, [{"scope": "on_map"}, {"scope": "other_map"}, {"scope": "other_map"}]),
+                ("bravo", 20, 10, [{"scope": "on_map"}, {}]),
+            ],
+            "bravo",
+        ),
+        ([("alpha", 20, 12, [{}]), ("bravo", 25, 10, [{}])], "bravo"),
+        ([("bravo", 20, 10, [{}]), ("alpha", 20, 10, [{}])], "alpha"),
+        ([("alpha", 25, 10, [{"scope": "other_map"}]), ("bravo", 20, 12, [])], "bravo"),
+        ([("bravo", 25, 10, []), ("alpha", 20, 10, [])], "alpha"),
+        ([], None),
+    ],
+)
+def test_choose_default_map(maps: list[tuple[str, int, int, list[dict]]], expected: str | None) -> None:
+    """Rank exported on-map reads, series rounds, and the original fallback."""
+    assert _choose_default_map(maps) == expected
+
+
 _ZONES = {
     "testmap": {
         "sites": [

@@ -603,7 +603,20 @@ test("player cards show only measured entries with at least eight rounds", async
 
 test("default page separates recommendation grids and formats About coverage", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
+  const indexResponse = await page.request.get("/data/index.json");
+  const index = await indexResponse.json();
+  const defaultTeam = [...index.groups.vct, ...index.groups.gc].find(
+    (team) => team.slug === index.default.team,
+  );
+  expect(defaultTeam).toBeDefined();
+  const defaultMap = index.default.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter: string) => letter.toUpperCase());
   await page.goto("/");
+  await expect(page.locator(".section-heading .eyebrow")).toContainText(`${defaultTeam.team} · ${defaultMap}`);
+  await expect(page.locator(".today-section .today-card")).toHaveCount(3);
+
+  const mixedTeam = index.groups.vct.find((team) => team.slug === "nrg");
+  const mixedMap = mixedTeam.maps.find((map) => map.map === "corrode").map;
+  await page.goto("/?team=nrg&map=corrode");
 
   const teamMap = page.locator(".section-heading .eyebrow");
   const period = page.locator(".section-heading .selection-period");
@@ -611,7 +624,7 @@ test("default page separates recommendation grids and formats About coverage", a
   const onMapGrid = page.locator(".on-map-grid");
   const otherMapsHeading = page.getByRole("heading", { name: "From their other maps" });
   const otherMapGrid = page.locator(".other-map-grid");
-  await expect(teamMap).toContainText("NRG · Corrode");
+  await expect(teamMap).toContainText(`${mixedTeam.team} · ${mixedMap[0].toUpperCase()}${mixedMap.slice(1)}`);
   await expect(period).toBeVisible();
   await expect(todayHeading).toBeVisible();
   await expect(onMapGrid).toBeVisible();
@@ -649,8 +662,6 @@ test("default page separates recommendation grids and formats About coverage", a
   const onMapBottom = Math.max(...onMapBoundsList.map((bounds) => bounds!.y + bounds!.height));
   expect(otherHeadingBounds!.y).toBeGreaterThanOrEqual(onMapBottom);
 
-  const indexResponse = await page.request.get("/data/index.json");
-  const index = await indexResponse.json();
   const vctRoundCount = Number(index.coverage.vct.rounds).toLocaleString("en-US");
   await page.getByRole("button", { name: "About the numbers" }).click();
   await expect(page.locator("#about-dialog .event-coverage").first()).toContainText(`${vctRoundCount} rounds`);

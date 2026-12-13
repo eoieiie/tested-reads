@@ -830,6 +830,18 @@ def _today_scopes(items: list[dict[str, Any]]) -> set[str]:
     return scopes
 
 
+def _choose_default_map(
+    maps: list[tuple[str, int, int, list[dict[str, Any]]]],
+) -> str | None:
+    """Choose by exported on-map reads and series rounds, retaining the old fallback."""
+    if not maps:
+        return None
+    counts = [sum(item.get("scope") != "other_map" for item in today) for _, _, _, today in maps]
+    if not any(counts):
+        return min(maps, key=lambda item: (-item[2], item[0]))[0]
+    return min(zip(maps, counts), key=lambda entry: (-entry[1], -entry[0][1], entry[0][0]))[0][0]
+
+
 def _prune_stale_exports(root: Path, files: dict[str, bytes]) -> None:
     """Remove stale team folders and map JSON files from the export root only."""
     parts = {name: Path(name).parts for name in files}
@@ -933,7 +945,7 @@ def export_data(
     documents: dict[str, Any] = {}
     player_paths: dict[str, str] = {}
     use_today_counts: dict[str, Counter[int]] = {"vct": Counter(), "gc": Counter()}
-    scope_by_map: dict[tuple[str, str, str], set[str]] = {}
+    today_by_map: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     today_counts_by_map: dict[tuple[str, str, str], int] = {}
     hidden_tabs_by_map: dict[tuple[str, str, str], set[str]] = {}
     feature_counts_by_map: dict[tuple[str, str, str], Counter[str]] = {}
@@ -1201,7 +1213,7 @@ def export_data(
             today_counts_by_map[key] = len(public_today)
             use_today_counts[group][len(public_today)] += 1
             feature_counts_by_map[key] = Counter(str(item.get("feature", "")) for item in public_today)
-            scope_by_map[key] = _today_scopes(today_items)
+            today_by_map[key] = public_today
             hidden_tabs_by_map[key] = {
                 tab
                 for tab, has_items in (
@@ -1277,17 +1289,20 @@ def export_data(
     )
     if latest_vct_series is not None:
         _start, latest_series_id, opponent = latest_vct_series
-        map_rounds: list[tuple[str, int, bool]] = []
+        series_rounds = Counter(
+            str(row.get("map", "")).lower()
+            for row in grouped_rounds["vct"]
+            if str(row.get("series_id", "")) == latest_series_id
+        )
+        map_rounds: list[tuple[str, int, int, list[dict[str, Any]]]] = []
         for (group, team, map_name), rows in team_maps.items():
             if group != "vct" or team != opponent:
                 continue
             rounds_in_latest = sum(str(row.get("series_id", "")) == latest_series_id for row in rows)
             if rounds_in_latest:
-                has_on_map = "on_map" in scope_by_map.get((group, team, map_name), set())
-                map_rounds.append((map_name, rounds_in_latest, has_on_map))
-        if map_rounds:
-            map_rounds.sort(key=lambda item: (-item[1], item[0]))
-            selected_map = next((name for name, _count, on_map in map_rounds if on_map), map_rounds[0][0])
+                map_rounds.append((map_name, series_rounds[map_name], rounds_in_latest, today_by_map[(group, team, map_name)]))
+        selected_map = _choose_default_map(map_rounds)
+        if selected_map is not None:
             display_name = display_names["vct"].get(opponent, opponent)
             default_entry = {
                 "team": team_slugs[(f"vct:{opponent}", display_name)],
