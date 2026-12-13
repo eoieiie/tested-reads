@@ -67,9 +67,12 @@ export function formatTime(seconds: number): string {
 }
 
 export function formatWatchRound(round: WatchRound, feature: string): { main: string; meta: string } {
-  const moment = `${["c", "p_util"].includes(feature) ? "by " : ""}${round.t} s after barriers drop`;
+  const prefix = ["c", "p_util"].includes(feature) ? "cast " : feature === "f" ? "opening duel " : "";
+  const moment = typeof round.t === "number" && Number.isFinite(round.t)
+    ? `${prefix}${round.t < 0 ? "before" : `${round.t} s after`} barriers drop`
+    : "";
   return {
-    main: [round.map, `Map ${round.map_number}`, `Round ${round.round_number}`, `${formatTime(round.t)} (${moment})`].filter(Boolean).join(" · "),
+    main: [round.map, `Map ${round.map_number}`, `Round ${round.round_number}`, moment].filter(Boolean).join(" · "),
     meta: [round.opponent ? `vs ${round.opponent}` : "", round.event, round.date.replace(/^(\d{4}-\d{2}-\d{2})T.*/, "$1"), round.round_start_utc ? `round start ${round.round_start_utc} UTC` : ""].filter(Boolean).join(" · "),
   };
 }

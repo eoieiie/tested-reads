@@ -5,6 +5,14 @@ test.afterEach(async ({ page }) => {
   expect(pageText).not.toMatch(/\bof\s+\d+\s+matches\b/i);
 });
 
+test("default watch rows show each actual moment, not the utility window", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".today-section .today-card").first().getByRole("button", { name: "Rounds to watch" }).click();
+  const rows = page.locator(".today-section > .watch-panel .watch-row");
+  await expect(rows.first()).toContainText(/(?:after|before) barriers drop/);
+  for (const row of await rows.all()) await expect(row).not.toContainText("0:20 (");
+});
+
 for (const width of [1280, 390]) {
   test(`NRG Ascent watch reference and map legend are readable at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -13,7 +21,7 @@ for (const width of [1280, 390]) {
     const row = page.locator(".today-section .watch-row").first();
     await expect(row.locator(".watch-row-meta")).toContainText(/vs .+ · .+ · \d{4}-\d{2}-\d{2}/);
     await expect(row.locator(".watch-row-main")).toContainText(/\w+ · Map \d+ · Round \d+/);
-    await expect(row).toContainText(/\d+ s after barriers drop/);
+    await expect(row).toContainText("cast before barriers drop");
     await expect(row).toContainText(/round start \d{2}:\d{2} UTC/);
     await expect(page.getByLabel("Map legend")).toBeVisible();
     await expect(page.getByLabel("Map legend")).toContainText("site markers");
@@ -124,7 +132,7 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   expect(await rows.count()).toBeLessThanOrEqual(12);
   const firstRow = rows.first();
   await expect(firstRow).toBeVisible();
-  await expect(firstRow.locator(".watch-row-main")).toContainText(/Map\s+\d+\s+·\s+Round\s+\d+\s+·\s+0:\d{2}/);
+  await expect(firstRow.locator(".watch-row-main")).toHaveText("Map 2 · Round 14 · opening duel 0 s after barriers drop");
   await expect(firstRow.locator(".watch-row-meta")).toContainText(/VCT Fake Event · 2026-01-01/);
   await expect(firstRow.locator(".watch-row-note")).toHaveCount(0);
   const bounds = await firstRow.boundingBox();

@@ -118,7 +118,7 @@ export interface WatchRound {
   map?: string;
   map_number: number;
   round_number: number;
-  t: number;
+  t?: number;
   round_start_utc?: string;
   note?: string;
 }

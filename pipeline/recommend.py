@@ -9,6 +9,7 @@ from typing import Any
 
 from pipeline.candidates import (
     _UTILITY_ABILITIES,
+    _plant_site,
     _resolve_winners,
     _situation_records,
     _site_counts,
@@ -130,7 +131,7 @@ def _watch_context(row: dict[str, Any], team: str, names: dict[str, str]) -> dic
 
 
 def _watch_rows(
-    rows: list[tuple[dict[str, Any], int, str]],
+    rows: list[tuple[dict[str, Any], int | float | None, str]],
     series_info: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Convert internal round matches to recent privacy-safe watch references."""
@@ -143,9 +144,10 @@ def _watch_rows(
             "date": str(metadata.get("date", round_data.get("date", ""))),
             "map_number": int(round_data.get("game_index", 0) or 0) + 1,
             "round_number": int(round_data.get("round_number", 0) or 0),
-            "t": time,
             "note": note,
         }
+        if isinstance(time, (int, float)) and math.isfinite(time):
+            reference["t"] = time
         if round_data.get("watch_opponent"):
             reference["opponent"] = str(round_data["watch_opponent"])
         if round_data.get("map"):
@@ -362,9 +364,9 @@ def _utility_casts(
     rounds: list[dict[str, Any]],
     callouts: dict[str, dict[str, Any]],
     map_name: str,
-) -> list[tuple[dict[str, Any], str, str, str, str, str, str]]:
+) -> list[tuple[dict[str, Any], str, str, str, str, str, str, int | float]]:
     """Return one earliest qualifying cast per defender-player ability and round."""
-    result: list[tuple[dict[str, Any], str, str, str, str, str, str]] = []
+    result: list[tuple[dict[str, Any], str, str, str, str, str, str, int | float]] = []
     for row in rounds:
         players = row.get("players", {})
         casts = row.get("casts", [])
@@ -402,6 +404,7 @@ def _utility_casts(
                     str(player.get("agent") or "unknown").lower(),
                     ability,
                     spot_of((x, y), map_callouts),
+                    cast["t"],
                 )
             )
     return result
@@ -424,7 +427,7 @@ def utility_to_clear(
     casts = _utility_casts(map_rows, callouts, map_name)
     team_counts: defaultdict[tuple[str, str, str, str, str], Counter[str]] = defaultdict(Counter)
     league_counts: defaultdict[tuple[str, str], Counter[str]] = defaultdict(Counter)
-    team_cast_rows: defaultdict[tuple[str, str, str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    team_cast_rows: defaultdict[tuple[str, str, str, str, str, str], list[tuple[dict[str, Any], int | float]]] = defaultdict(list)
     team_match_casts: defaultdict[tuple[str, str, str, str, str], defaultdict[str, Counter[str]]] = defaultdict(
         lambda: defaultdict(Counter)
     )
@@ -432,11 +435,11 @@ def utility_to_clear(
     for row in map_rows:
         if T in _team_sides(row):
             relevant_rounds[str(row.get("series_id", ""))] += 1
-    for row, team, player_id, name, agent, ability, spot in casts:
+    for row, team, player_id, name, agent, ability, spot, time in casts:
         if team == T:
             key = (player_id, name, agent, ability, team)
             team_counts[key][spot] += 1
-            team_cast_rows[(*key, spot)].append(row)
+            team_cast_rows[(*key, spot)].append((row, time))
             series_id = str(row.get("series_id", ""))
             team_match_casts[key][series_id]["n"] += 1
             team_match_casts[key][series_id][spot] += 1
@@ -479,8 +482,8 @@ def utility_to_clear(
                 league_n=league_n,
                 watch=_watch_rows(
                     [
-                        (row, 20, spot)
-                        for row in team_cast_rows[(*key, spot)]
+                        (row, time, spot)
+                        for row, time in team_cast_rows[(*key, spot)]
                     ],
                     series_info,
                 ),
@@ -639,7 +642,7 @@ def weak_spots(
                 league_k=league_k,
                 league_n=league_n,
                 watch=_watch_rows(
-                    [(row, 0, _situation_title(situation)) for row in team_rows[situation]],
+                    [(row, (row.get("first_kill") or {}).get("t") if condition == "opening" else None, _situation_title(situation)) for row in team_rows[situation]],
                     series_info,
                 ),
                 reverse=True,
@@ -736,7 +739,7 @@ def weak_spots_all_maps(
                 league_k=league_k,
                 league_n=league_n,
                 watch=_watch_rows(
-                    [(row, 0, _situation_title(situation)) for row in team_rows[situation]],
+                    [(row, (row.get("first_kill") or {}).get("t") if ":opening:" in situation else None, _situation_title(situation)) for row in team_rows[situation]],
                     series_info,
                 ),
                 reverse=True,
@@ -889,20 +892,31 @@ def candidate_signal_items(
             league_k = baseline[selected]
             league_rate = _rate(league_k, league_n)
             match_counts: defaultdict[str, list[int]] = defaultdict(lambda: [0, 0])
-            watch_matches: list[tuple[dict[str, Any], int, str]] = []
+            watch_matches: list[tuple[dict[str, Any], int | float | None, str]] = []
             for _key, _baseline_key, actual, row in records:
                 series_id = str(row.get("series_id", ""))
                 match_counts[series_id][1] += 1
                 match_counts[series_id][0] += actual == selected
                 if actual == selected:
-                    time = 20
-                    if feature in {"p_att", "s"}:
-                        plant_t = row.get("plant_t")
-                        time = int(plant_t) if isinstance(plant_t, (int, float)) else 40
+                    time = None
+                    if feature == "p_def":
+                        time = 20
+                    elif feature == "p_util":
+                        time = next(
+                            (cast_time for _, team, player_id, _, _, ability, spot, cast_time
+                             in _utility_casts([row], callouts, M.lower())
+                             if team == T and (player_id, ability) == model_key and spot == selected),
+                            None,
+                        )
+                    elif feature in {"p_att", "s"}:
+                        sites = zones.get(M.lower(), {}).get("sites", [])
+                        if _plant_site(row.get("plant"), sites) is not None:
+                            time = row.get("plant_t")
+                        elif feature == "s":
+                            time = 40
                     elif feature == "q":
-                        time = int((row.get("plant_t") or 0) + 10)
-                    elif feature == "x":
-                        time = {"fast": 20, "mid": 40, "slow": 40}.get(str(actual), 40)
+                        plant_t = row.get("plant_t")
+                        time = plant_t + 10 if isinstance(plant_t, (int, float)) else None
                     watch_matches.append((row, time, f"Observed {selected}"))
             match_summary = {
                 series: (values[0], values[1]) for series, values in match_counts.items()

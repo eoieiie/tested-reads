@@ -19,6 +19,7 @@ from pipeline.recommend import (
     _watch_rows,
     attack_plan,
     attack_plan_t20_note,
+    candidate_signal_items,
     habit_item,
     today_top3,
     _utility_plan,
@@ -331,6 +332,35 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
     assert item["stat"] == "6 of 6 uses · league 17%"
     assert item["validated"] is True
     assert item["watch"] and all("id" not in row for row in item["watch"])
+
+
+def test_utility_watch_rows_use_each_selected_cast_time(tmp_path: Path) -> None:
+    """Keep the matched earliest cast, including buy-phase and fractional times."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=1, rounds_per_game=6, maps=("testmap",))
+    rounds = extract_series(source)[:3]
+    times = [-4, 0, 7.25]
+    for row, time in zip(rounds, times, strict=True):
+        row["round_number"] = 1
+        row["casts"] = [
+            {"player": "fake-p06", "ability": "turret", "t": time + 1, "x": 950, "y": 0},
+            {"player": "fake-p06", "ability": "turret", "t": time, "x": 50, "y": 0},
+        ]
+
+    utility = utility_to_clear(rounds, _ZONES, _CALLOUTS, "fake-t2", "testmap")
+    pistol = candidate_signal_items(
+        rounds, _ZONES, _CALLOUTS, "fake-t2", "testmap", usable_features={"p_util"}
+    )["utility"]
+
+    assert len(utility) == len(pistol) == 1
+    assert [row["t"] for row in utility[0]["watch"]] == list(reversed(times))
+    assert [row["t"] for row in pistol[0]["watch"]] == list(reversed(times))
+
+
+def test_watch_rows_omit_unmeasured_moments() -> None:
+    """Do not export a fabricated moment when no observation has one."""
+    watch = _watch_rows([({"round_number": 1}, None, "no moment")])
+    assert "t" not in watch[0]
 
 
 def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
