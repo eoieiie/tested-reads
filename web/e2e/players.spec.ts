@@ -18,7 +18,7 @@ test("player cards use the group roster, fall back by map and print one card", a
     ],
   } }));
   const recommendation = (spot: string, score: number) => ({
-    feature: "c", kind: "utility", title: `Clear ${spot}`, line: `Clear ${spot}`, spot, side: "their_defence",
+    feature: "c", kind: "utility", title: `Clear ${spot}`, line: `Clear ${spot}`, spot, agent: "sova", ability: "recon-bolt", side: "their_defence",
     score, k: 6, n: 10, rate: 0.6, league_k: 2, league_n: 10, league_rate: 0.2, use_today: true, watch: [],
   });
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
@@ -50,21 +50,33 @@ test("player cards use the group roster, fall back by map and print one card", a
   const cards = page.locator(".roster-card");
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toContainText("Attack · A · 60% · 10 rounds");
-  await expect(cards.first()).toContainText("Opponent · Clear A Site · 6/10");
-  await expect(cards.first()).toContainText("Operator · A Site at 0:10 · 5/10 Operator rounds");
+  await expect(cards.first()).toContainText("Sova Recon Bolt at A Site · 6/10");
+  await expect(cards.first()).toContainText("Operator at A Site · 5 of 10 Operator rounds");
   await expect(cards.first()).not.toContainText("B Main");
-  await expect(cards.first()).toContainText("7/10 (70%)");
+  await expect(cards.first()).toContainText("You: Strong · 7/10");
   await expect(cards.nth(1)).toContainText("Other · other map");
-  await expect(cards.nth(1)).toContainText("Opponent · Clear B Window · 6/10 · Other");
-  await expect(cards.nth(1)).toContainText("Operator · B Main at 0:10 · 4/10 Operator rounds · Other");
-  await expect(cards.nth(1)).toContainText("8/20 (40%)");
+  await expect(cards.nth(1)).toContainText("Sova Recon Bolt at B Window · 6/10 · Other");
+  await expect(cards.nth(1)).toContainText("Operator at B Main · 4 of 10 Operator rounds · Other");
+  await expect(cards.nth(1)).toContainText("You: Lean · 8/20");
   await expect(cards.nth(1)).not.toContainText("league");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const widths = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth, body: document.body.scrollWidth }));
+  expect(widths.document).toBeLessThanOrEqual(widths.viewport);
+  expect(widths.body).toBeLessThanOrEqual(widths.viewport);
   await page.emulateMedia({ media: "print" });
   await cards.nth(1).getByRole("button", { name: "Print player" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-printed", "Fake Two");
   await expect(page.locator("body")).toHaveAttribute("data-print-header", "none");
   await page.emulateMedia({ media: "screen" });
   await expect(cards).toHaveCount(2);
+});
+
+test("Players is hidden for each Cloud9 roster team", async ({ page }) => {
+  for (const team of ["cloud9", "cloud9-gc"]) {
+    await page.goto(`/?data=fake&team=${team}&tab=players`);
+    await expect(page.locator(".workspace")).toBeVisible();
+    await expect(page.locator('.tab-button[data-tab="players"]')).toHaveCount(0);
+  }
 });
 
 test("Players is hidden for self-scout and when the roster is unavailable", async ({ page }) => {

@@ -155,13 +155,14 @@ def habit_timelines(
             )
             for series, zone_counts in ordered_counts:
                 k, n = zone_counts[zone], sum(zone_counts.values())
+                if n < 3:
+                    continue
                 info = series_info.get(series, {})
                 event = str(info.get("event") or row_info[series].get("event") or "")
                 date = str(info.get("scheduled_start") or info.get("date") or row_info[series].get("scheduled_start") or "")
                 event_order.setdefault(event, (parse_scheduled_start(date) or datetime.max.replace(tzinfo=timezone.utc), event))
                 events[event].update({"k": k, "n": n})
-                if n >= 3:
-                    points.append({"date": date, "event": event, "k": k, "n": n})
+                points.append({"date": date, "event": event, "k": k, "n": n})
             result[player_id].append({
                 "key": f"{map_name}|{name}|{agent}|{zone}|{feature}",
                 "map": map_name, "agent": agent, "zone": zone,

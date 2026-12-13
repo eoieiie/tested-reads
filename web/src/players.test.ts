@@ -12,7 +12,7 @@ const player: RosterPlayer = {
 };
 
 const item = (spot: string, score: number, extra: Partial<RecommendationItem> = {}): RecommendationItem => ({
-  feature: "c", title: spot, line: spot, spot, score, k: 7, n: 10, rate: 0.7,
+  feature: "c", title: spot, line: spot, spot, agent: "sova", ability: "recon-bolt", score, k: 7, n: 10, rate: 0.7,
   league_k: 2, league_n: 10, league_rate: 0.2, use_today: true, watch: [], side: "their_defence", ...extra,
 });
 
@@ -59,5 +59,14 @@ describe("player cards", () => {
     expect(playerLines(player, "haven", {})).toMatchObject([{ kind: "habit", habit: { key: "a" } }]);
     expect(playerLines({ ...player, lanes: {}, habits: [{ ...player.habits[0], n: 0 }] }, "haven", { haven: data })).toEqual([]);
     expect(playerLines({ ...player, habits: [{ ...player.habits[0], n: 7 }] }, "haven", { haven: opponent("haven", [item("B Main", 3)]) }).map((line) => line.kind)).toEqual(["operator"]);
+  });
+
+  it("requires a defence utility source with a measured agent, ability and spot", () => {
+    const data = opponent("haven", [
+      item("A Main", 1), item("A Site", 10, { side: undefined }),
+      item("A Site", 20, { agent: undefined }), item("A Site", 30, { ability: undefined }),
+      item("", 40, { site: "A" }),
+    ]);
+    expect(playerLines(player, "haven", { haven: data })[0]).toMatchObject({ item: { spot: "A Main" } });
   });
 });

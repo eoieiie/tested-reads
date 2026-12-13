@@ -102,7 +102,8 @@ def test_habit_timelines_match_definitions_history_and_series_threshold(fake_rou
     assert entry["label"] == "Strong" and entry["league_rate"] == 0.4
     assert (entry["k"], entry["n"]) == (6, 6)
     assert [(point["k"], point["n"]) for point in entry["series"]] == [(4, 4)]
-    assert entry["by_event"] == [{"event": "Game Changers NA - Fake 2026", "k": 6, "n": 6}]
+    assert entry["by_event"] == [{"event": "Game Changers NA - Fake 2026", "k": 4, "n": 4}]
+    assert sum(point["n"] for point in entry["series"]) == sum(event["n"] for event in entry["by_event"])
     reversed_entry = next(item for item in habit_timelines([("fakemapa", "fake-t1", list(reversed(selected)), [card], [habit])], roster, _ZONES, info)["fake-p01"] if item["key"].endswith("|habit"))
     assert reversed_entry == entry
 
@@ -132,11 +133,13 @@ def test_timeline_event_order_distinct_features_and_source_totals(fake_rounds: l
     habit = next(entry for entry in entries if entry["key"].endswith("|habit"))
     assert habit["key"] == "fakemapa|Player01|jett|B|habit"
     assert (habit["label"], habit["k"], habit["n"], habit["league_rate"]) == ("Lean", 3, 8, 0.25)
-    assert habit["by_event"] == [{"event": "Z early", "k": 2, "n": 5}, {"event": "A later", "k": 1, "n": 3}]
+    assert habit["by_event"] == [{"event": "A later", "k": 1, "n": 3}, {"event": "Z early", "k": 1, "n": 3}]
     assert [(point["event"], point["k"], point["n"]) for point in habit["series"]] == [("A later", 1, 3), ("Z early", 1, 3)]
+    assert sum(point["k"] for point in habit["series"]) == sum(event["k"] for event in habit["by_event"])
+    assert sum(point["n"] for point in habit["series"]) == sum(event["n"] for event in habit["by_event"])
     t30 = next(entry for entry in entries if entry["key"].endswith("|t30"))
     assert (t30["k"], t30["n"], t30["league_rate"]) == (8, 8, 0.3)
-    assert sum(event["k"] for event in t30["by_event"]) == 8
+    assert sum(event["k"] for event in t30["by_event"]) == 6
 
 
 def test_export_writes_roster_and_matches_exported_cards(fake_rounds: list[dict], tmp_path: Path) -> None:

@@ -153,6 +153,9 @@ def build_fake_export(output_directory: str | Path, seed: int = 17) -> dict[str,
                     if player.get("team_name") == "Fake Alpha":
                         player["team_name"] = team
                         player["team_id"] = f"fake-c9-{group}"
+                    elif player.get("team_name") == "Fake Bravo":
+                        player["team_name"] = f"Fake Opponent {group.upper()}"
+                        player["team_id"] = f"fake-opponent-{group}"
                 rounds.append(copy)
         return export_data(
             rounds,

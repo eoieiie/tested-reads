@@ -160,7 +160,8 @@ test("Use today is hidden when a fake team-map has no items", async ({ page }) =
   await expect(page.locator(".today-section")).toHaveCount(0);
   await expect(page.locator(".today-card")).toHaveCount(0);
   await expect(page.getByText(/No supported pattern|No recommendations/i)).toHaveCount(0);
-  await expect(page.locator(".tab-button")).toHaveCount(0);
+  await expect(page.locator(".tab-button")).toHaveCount(1);
+  await expect(page.locator('.tab-button[data-tab="players"]')).toBeVisible();
 });
 
 test("the fake index default drives selection and user-facing labels", async ({ page }) => {
@@ -208,7 +209,8 @@ test("the fake index default drives selection and user-facing labels", async ({ 
   await expect(teamSelect.locator("optgroup").nth(1)).toHaveAttribute("label", "VCT");
   await expect(teamSelect.locator("optgroup").nth(2)).toHaveAttribute("label", "Game Changers");
   await expect(page.locator(".selection-period")).toHaveText("Matches Jan 2025 – Aug 2025");
-  await expect(page.locator(".tab-button")).toHaveCount(1);
+  await expect(page.locator(".tab-button")).toHaveCount(2);
+  await expect(page.locator('.tab-button[data-tab="players"]')).toBeVisible();
   await expect(page.locator('.tab-button[data-tab="weak_spots"]')).toHaveAttribute("aria-current", "page");
 
   await page.getByRole("button", { name: "About the numbers" }).click();
@@ -510,7 +512,8 @@ test("empty tabs are hidden and default selection is the first non-empty tab", a
   await page.goto("/?data=fake&team=fake-bravo&tab=attack_plan");
 
   await expect(page.locator(".today-section")).toHaveCount(0);
-  await expect(page.locator(".tab-button")).toHaveCount(2);
+  await expect(page.locator(".tab-button")).toHaveCount(3);
+  await expect(page.locator('.tab-button[data-tab="players"]')).toBeVisible();
   await expect(page.locator('.tab-button[data-tab="attack_plan"]')).toHaveCount(0);
   await expect(page.locator('.tab-button[data-tab="utility"]')).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".tab-content .today-card")).toHaveCount(1);
@@ -582,7 +585,7 @@ test("the 1280px scouting layout has no horizontal scroll", async ({ page }) => 
 });
 
 test("player cards show only measured entries with at least eight rounds", async ({ page }) => {
-  await page.goto("/?data=fake&tab=habits");
+  await page.goto("/?data=fake&team=fake-alpha&tab=habits");
   const rows = page.locator(".habit-row");
   const cards = page.locator(".player-card");
   const count = await cards.count();

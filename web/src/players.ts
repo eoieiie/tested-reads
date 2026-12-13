@@ -24,9 +24,9 @@ export function playerLines(player: RosterPlayer, selectedMap: string, opponents
   const laneSite = map ? spotSite(player.lanes[map].site) : null;
   const data = map ? opponents[map] : undefined;
   if (map && laneSite && data) {
-    const candidates = [...data.utility, ...data.today.filter((item) => item.side === "their_defence")];
-    const best = candidates.filter((item) => item.side !== "their_attack" && item.scope !== "other_map"
-      && item.n > 0 && spotSite(item.spot ?? item.layer?.spot?.name ?? item.site ?? "") === laneSite)
+    const candidates = [...data.utility, ...data.today];
+    const best = candidates.filter((item) => item.side === "their_defence" && item.scope !== "other_map"
+      && item.agent && item.ability && item.spot && item.n > 0 && spotSite(item.spot) === laneSite)
       .sort((a, b) => b.score - a.score || b.n - a.n || a.title.localeCompare(b.title))[0];
     if (best) lines.push({ kind: "utility", map, item: best });
     const window = data.operator?.position_windows.t10;

@@ -304,14 +304,14 @@ if (mount) {
     return `<article class="roster-card" data-player-card="${index}">
       <div class="roster-card-head"><h3>${escapeHtml(player.player)}</h3><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button></div>
       <p>${escapeHtml(roster.team)}</p>
-      <p>${escapeHtml(player.agents.join(", ") || "Agent unavailable")}</p>
-      <p>${chosenMap ? `${escapeHtml(featureLabel(chosenMap))}${chosenMap !== map ? " · other map" : ""}` : "No map data"}</p>
+      ${player.agents.length ? `<p>${escapeHtml(player.agents.map((agent) => agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent)).join(", "))}</p>` : ""}
+      ${chosenMap ? `<p>${escapeHtml(featureLabel(chosenMap))}${chosenMap !== map ? " · other map" : ""}</p>` : ""}
       ${lane ? `<p>Attack · ${escapeHtml(lane.site)} · ${formatPercent(lane.share)} · ${lane.n} rounds</p>` : ""}
       ${lines.map((line) => {
-        if (line.kind === "utility") return `<p>Opponent · ${escapeHtml(formatRecommendationHeadline(line.item))} · ${formatKn(line.item.k, line.item.n)}${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
-        if (line.kind === "operator") return `<p>Operator · ${escapeHtml(line.spot)} at 0:10 · ${formatKn(line.k, line.n)} Operator rounds${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
+        if (line.kind === "utility") return `<p>${escapeHtml(line.item.agent!.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(line.item.agent!))} ${escapeHtml(line.item.ability!.toLowerCase() === "zero-point" ? "ZERO/POINT" : featureLabel(line.item.ability!))} at ${escapeHtml(line.item.spot!)} · ${formatKn(line.item.k, line.item.n)}${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
+        if (line.kind === "operator") return `<p>Operator at ${escapeHtml(line.spot)} · ${line.k} of ${line.n} Operator rounds${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
         const habit = line.habit;
-        return `<p>Defence · ${escapeHtml(habit.agent)} · ${escapeHtml(habit.zone)} · ${escapeHtml(featureLabel(habit.map))} · ${formatKn(habit.k, habit.n)} (${formatPercent(habit.k / habit.n)})${habit.league_rate != null ? ` · league ${formatPercent(habit.league_rate)}` : ""}</p>`;
+        return `<p>You: ${escapeHtml(habit.label)} · ${formatKn(habit.k, habit.n)}</p>`;
       }).join("")}
     </article>`;
   }).join("")}</div>`;
