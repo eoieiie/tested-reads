@@ -4,7 +4,7 @@ VALORANT opponent scouting for Cloud9 and Game Changers coaches
 
 ## A preparation case
 
-On Icebox, Evil Geniuses' NaturE (KAY/O) cast ZERO/POINT from A Screen in 11 of 22 defence rounds in which they used it before or within 20 s after barriers drop; the comparable league rate was 2%. Evidence includes Map 2 Rounds 24 and 23 against KRÜ Esports at VCT Americas - Stage 1 2025. Plan: KAY/O casts ZERO/POINT from A Screen: before you push from A Nest, hold your first peek until the info utility ends, or break the line from A Screen.
+On Icebox, Evil Geniuses' NaturE (KAY/O) cast ZERO/POINT from A Screen in 11 of 22 defence rounds in which they used it before or within 20 s after barriers drop; the comparable league rate was 2%. Evidence includes Map 2 Rounds 24 and 23 against KRÜ Esports at VCT Americas - Stage 1 2025. Plan: KAY/O sets up ZERO/POINT from A Screen: attackers usually reach A Screen through A Site; hold your first peek until the info utility ends, or break the line from A Screen.
 
 ## What it does
 
@@ -27,6 +27,8 @@ On Icebox, Evil Geniuses' NaturE (KAY/O) cast ZERO/POINT from A Screen in 11 of 
 Each public card needs at least eight rounds, with the league rate outside the team's Wilson 95% interval; the method and results below are generated from `web/public/data/index.json` by `.venv/bin/python tools/readme_numbers.py`.
 
 Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.
+
+Utility approaches use league-wide attacker movement into the cast callout between the 20-, 30-, and 40-second samples. An approach is shown only when at least 10 eligible attacker-round transitions are observed and at least 40% came from that callout; spawn and unchanged positions are excluded.
 
 Prediction test without public-card selection thresholds: utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.2 pp in Game Changers (95% CI +2.8 pp to +9.5 pp).
 

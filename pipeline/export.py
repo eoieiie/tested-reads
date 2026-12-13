@@ -20,6 +20,7 @@ from pipeline.metrics import _position_at, player_cards
 from pipeline.recommend import (
     _ABILITY_FAMILIES,
     _is_passing_item,
+    _movement_counts,
     _watch_context,
     attack_plan,
     candidate_signal_items,
@@ -47,6 +48,19 @@ _PUBLIC_TEXT_KEYS = {"headline", "stat", "detail", "plan", "line", "note"}
 
 class ExportError(ValueError):
     """Raised when generated public data violates export safety or size limits."""
+
+
+def _movement_at_reference(
+    buckets: dict[datetime | None, Counter[tuple[str, str]]],
+    reference: datetime | None,
+    historical: bool,
+) -> Counter[tuple[str, str]]:
+    """Combine league movement counts, strictly before a historical reference."""
+    result: Counter[tuple[str, str]] = Counter()
+    for start, counts in buckets.items():
+        if not historical or (reference is not None and start is not None and start < reference):
+            result.update(counts)
+    return result
 
 
 def slugify(value: str) -> str:
@@ -1022,6 +1036,17 @@ def export_data(
             ((team, map_name) for current_group, team, map_name in team_maps if current_group == group),
             key=lambda pair: (pair[0].casefold(), pair[1]),
         )
+        movement_rows: defaultdict[tuple[str, datetime | None], list[dict[str, Any]]] = defaultdict(list)
+        group_maps = {map_name for _team, map_name in group_team_maps}
+        for row in group_rounds:
+            movement_map = str(row.get("map", "")).lower()
+            if movement_map in group_maps:
+                start = parse_scheduled_start(row.get("scheduled_start")) if group == "gc" else None
+                movement_rows[(movement_map, start)].append(row)
+        movement_buckets: defaultdict[str, dict[datetime | None, Counter[tuple[str, str]]]] = defaultdict(dict)
+        for (movement_map, start), rows in movement_rows.items():
+            movement_buckets[movement_map][start] = _movement_counts(rows, callouts.get(movement_map, {}))
+        movement_cache: dict[tuple[str, str | None], Counter[tuple[str, str]]] = {}
         for team, map_name in group_team_maps:
             reference_time = None
             if group == "gc":
@@ -1063,6 +1088,12 @@ def export_data(
             callout_data = callouts.get(map_name)
             if callout_data is None:
                 raise ExportError(f"missing callouts for map: {map_name}")
+            movement_key = (map_name, reference_time)
+            if movement_key not in movement_cache:
+                movement_cache[movement_key] = _movement_at_reference(
+                    movement_buckets[map_name], parse_scheduled_start(reference_time), group == "gc"
+                )
+            movement_counts = movement_cache[movement_key]
             attacks = attack_plan(
                 recommendation_rounds,
                 zones,
@@ -1079,6 +1110,7 @@ def export_data(
                 map_name,
                 series_info=series_info,
                 validated="c" in passed_features,
+                movement_counts=movement_counts,
             )
             weak = weak_spots(
                 recommendation_rounds,
@@ -1105,6 +1137,7 @@ def export_data(
                 history=history if group == "gc" else None,
                 reference_time=reference_time,
                 team_names=display_names[group],
+                movement_counts=movement_counts,
             )
             attacks.extend(signal_items["attacks"])
             utility.extend(signal_items["utility"])

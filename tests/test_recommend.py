@@ -333,7 +333,7 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
         "where they used it before or within 20 s after barriers drop "
         "(league Killjoy on Testmap: 17%)."
     )
-    assert item["plan"] == "Killjoy sets up Turret from A Main: clear likely angles with utility before you walk in."
+    assert item["plan"] == "Killjoy sets up Turret from A Main: clear likely angles around A Main with utility before you walk in."
     assert item["stat"] == "6 of 6 uses · league 17%"
     assert item["validated"] is True
     assert item["watch"] and all("id" not in row for row in item["watch"])
@@ -395,6 +395,27 @@ def test_utility_watch_rows_use_each_selected_cast_time(tmp_path: Path) -> None:
     assert [row["t"] for row in pistol[0]["watch"]] == list(reversed(times))
 
 
+def test_utility_and_pistol_cards_use_measured_approach(tmp_path: Path) -> None:
+    """Use the same aggregate evidence for ordinary and pistol utility cards."""
+    from collections import Counter
+
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=1, rounds_per_game=6, maps=("testmap",))
+    rounds = extract_series(source)[:3]
+    for row in rounds:
+        row["round_number"] = 1
+        row["casts"] = [{"player": "fake-p06", "ability": "turret", "t": 0, "x": 50, "y": 0}]
+    counts = Counter({("A Main", "B Main"): 8, ("A Main", "Mid"): 2})
+    ordinary = utility_to_clear(rounds, _ZONES, _CALLOUTS, "fake-t2", "testmap", movement_counts=counts)
+    pistol = candidate_signal_items(
+        rounds, _ZONES, _CALLOUTS, "fake-t2", "testmap", usable_features={"p_util"}, movement_counts=counts
+    )["utility"]
+    assert len(ordinary) == len(pistol) == 1
+    for item in ordinary + pistol:
+        assert item["approach"] == {"zone": "B Main", "k": 8, "n": 10}
+        assert "attackers usually reach A Main through B Main; clear A Main" in item["plan"]
+
+
 def test_watch_rows_omit_unmeasured_moments() -> None:
     """Do not export a fabricated moment when no observation has one."""
     watch = _watch_rows([({"round_number": 1}, None, "no moment")])
@@ -412,7 +433,7 @@ def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
 
 def test_unknown_utility_uses_the_thrown_plan() -> None:
     assert _utility_plan("unknown-ability", "Unknown Ability", "Mid Window") == (
-        "Expect Unknown Ability from Mid Window early: play around it."
+        "Expect Unknown Ability from Mid Window early: at Mid Window, play around it."
     )
     assert "cast spot" not in _utility_plan("unknown-ability", "Unknown Ability", "Mid Window")
 

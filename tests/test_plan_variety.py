@@ -1,73 +1,115 @@
 """Exercise action-oriented plans and first-screen diversity with fake data."""
 
-from pipeline.recommend import _approach_for_spot, _utility_plan, _weak_spot_action, today_top3
+from collections import Counter
+from copy import deepcopy
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pipeline.extract import extract_series
+from pipeline.export import _movement_at_reference
+from pipeline.recommend import _approach_for_spot, _movement_counts, _utility_plan, _weak_spot_action, today_top3
+from tools.make_fake_series import make_fake_series
 
 
-def test_approach_finder_uses_spawn_direction_and_attacker_region() -> None:
+@pytest.fixture
+def movement(tmp_path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Generate synthetic rounds and replace their positions with controlled samples."""
+    source = tmp_path / "movement.zst"
+    make_fake_series(source, games=1, rounds_per_game=12, maps=("testmap",))
+    rows = extract_series(source)
     info = {"callouts": [
         {"super": "Attacker Side", "region": "Spawn", "x": 0, "y": 0},
-        {"super": "C", "region": "Long", "x": 6000, "y": 0},
-        {"super": "C", "region": "Garage", "x": 10000, "y": 0},
-        {"super": "C", "region": "Site", "x": 11000, "y": 0},
+        {"super": "C", "region": "Long", "x": 100, "y": 0},
+        {"super": "Mid", "region": "Doors", "x": 200, "y": 0},
+        {"super": "C", "region": "Garage", "x": 300, "y": 0},
+        {"super": "Defender Side", "region": "Spawn", "x": 400, "y": 0},
+        {"super": "B", "region": "Main", "x": 500, "y": 0},
     ]}
-    assert _approach_for_spot("C Garage", info) == "C Long"
-    assert _approach_for_spot("Missing", info) is None
-    assert _approach_for_spot("C Garage", {"callouts": info["callouts"][2:]}) is None
-    no_spawn = {"callouts": [info["callouts"][0], info["callouts"][2], {"super": "Attacker Side", "region": "Lobby", "x": 9000, "y": 0}]}
-    assert _approach_for_spot("C Garage", no_spawn) == "Attacker Lobby"
-    assert _approach_for_spot("C Garage", {"callouts": no_spawn["callouts"][1:]}) is None
+    for row in rows:
+        attacker = next(key for key, player in row["players"].items() if player["side"] == "attacker")
+        defender = next(key for key, player in row["players"].items() if player["side"] == "defender")
+        row["players"] = {key: row["players"][key] for key in (attacker, defender)}
+        row["samples"] = {label: {attacker: pos, defender: [300, 0]} for label, pos in (
+            ("t20", [100, 0]), ("t30", [300, 0]), ("t40", [300, 0]))}
+    return rows, info
 
 
-def test_approach_finder_haven_public_callouts() -> None:
-    """Avoid nearby callouts that make too little progress towards attacker spawn."""
-    info = {"callouts": [
-        {"super": "A", "region": "Long", "x": 6210, "y": -6901},
-        {"super": "A", "region": "Site", "x": 6309, "y": -9226},
-        {"super": "B", "region": "Site", "x": 1885, "y": -9231},
-        {"super": "C", "region": "Window", "x": -10, "y": -8993},
-        {"super": "C", "region": "Garage", "x": 180, "y": -8000},
-        {"super": "Mid", "region": "Doors", "x": 151, "y": -6263},
-        {"super": "Mid", "region": "Courtyard", "x": 1822, "y": -6713},
-        {"super": "Mid", "region": "Window", "x": 1950, "y": -5568},
-        {"super": "Attacker Side", "region": "Spawn", "x": 1742, "y": -2643},
-        {"super": "Defender Side", "region": "Spawn", "x": 2946, "y": -12715},
-    ]}
-    assert _approach_for_spot("C Garage", info) == "Mid Doors"
-    assert _approach_for_spot("B Site", info) == "Mid Courtyard"
+def test_approach_finder_observation_threshold(movement: tuple[list[dict[str, Any]], dict[str, Any]]) -> None:
+    """Require at least ten qualifying attacker-rounds."""
+    rows, info = movement
+    assert _approach_for_spot("C Garage", _movement_counts(rows[:9], info)) is None
+    assert _approach_for_spot("C Garage", _movement_counts(rows[:10], info)) == ("C Long", 10, 10)
+    assert _approach_for_spot("Missing", _movement_counts(rows, info)) is None
+    assert _approach_for_spot("C Garage", Counter()) is None
 
 
-def test_approach_finder_prioritizes_region_then_distance_and_excludes_spawns() -> None:
-    """Use the 1000-unit boundary and region priority before distance."""
-    info = {"callouts": [
-        {"super": "Attacker Side", "region": "Spawn", "x": 0, "y": 0},
-        {"super": "Defender Side", "region": "Spawn", "x": 9000, "y": 0},
-        {"super": "A", "region": "Site", "x": 10000, "y": 0},
-        {"super": "A", "region": "Near", "x": 9001, "y": 0},
-        {"super": "A", "region": "Far", "x": 7000, "y": 0},
-        {"super": "Mid", "region": "Doors", "x": 9000, "y": 0},
-        {"super": "B", "region": "Main", "x": 9000, "y": 0},
-    ]}
-    assert _approach_for_spot("A Site", info) == "A Far"
-    info["callouts"][4]["x"] = 9000
-    assert _approach_for_spot("A Site", info) == "A Far"
-    info["callouts"][4]["x"] = 9001
-    assert _approach_for_spot("A Site", info) == "Mid Doors"
-    info["callouts"][5]["x"] = 9001
-    assert _approach_for_spot("A Site", info) == "B Main"
-    info["callouts"][6]["x"] = 9001
-    assert _approach_for_spot("A Site", info) is None
+def test_approach_finder_share_and_ties(movement: tuple[list[dict[str, Any]], dict[str, Any]]) -> None:
+    """Require a 40% share and resolve ties deterministically."""
+    rows, info = movement
+    for index, row in enumerate(rows[:10]):
+        attacker = next(key for key, player in row["players"].items() if player["side"] == "attacker")
+        row["samples"]["t20"][attacker] = [100 if index < 4 else 200 if index < 7 else 500, 0]
+    counts = _movement_counts(rows[:10], info)
+    assert _approach_for_spot("C Garage", counts) == ("C Long", 4, 10)
+    counts[("C Garage", "C Long")] -= 1
+    counts[("C Garage", "B Site")] += 1
+    assert _approach_for_spot("C Garage", counts) is None
+    assert _approach_for_spot("C Garage", Counter({("C Garage", "Mid Doors"): 5, ("C Garage", "C Long"): 5})) == ("C Long", 5, 10)
+
+
+def test_approach_finder_excludes_spawns_and_uses_previous_sample(movement: tuple[list[dict[str, Any]], dict[str, Any]]) -> None:
+    """Exclude spawns, defenders, unchanged zones and nonadjacent samples."""
+    rows, info = movement
+    for index, row in enumerate(rows):
+        attacker = next(key for key, player in row["players"].items() if player["side"] == "attacker")
+        if index < 2:
+            row["samples"]["t20"][attacker] = [0 if index == 0 else 400, 0]
+        else:
+            row["samples"]["t20"][attacker] = [500, 0]
+            row["samples"]["t30"][attacker] = [100, 0]
+            row["samples"]["t40"][attacker] = [300, 0]
+    counts = _movement_counts(rows, info)
+    assert _approach_for_spot("C Garage", counts) == ("C Long", 10, 10)
+    assert counts[("C Garage", "Attacker Spawn")] == 0
+    assert counts[("C Garage", "Defender Spawn")] == 0
+    assert counts[("C Garage", "B Main")] == 0
+    assert counts[("C Garage", "C Garage")] == 0
+    assert _movement_counts(rows, {"callouts": []}) == Counter()
+    malformed = deepcopy(rows[2])
+    malformed["samples"]["t30"] = {}
+    assert _movement_counts([malformed], info) == Counter()
+
+
+def test_movement_reference_excludes_same_time_future_and_undated(movement: tuple[list[dict[str, Any]], dict[str, Any]]) -> None:
+    """Use only league rounds strictly before a historical reference."""
+    rows, info = movement
+    counts = _movement_counts(rows[:10], info)
+    early = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    reference = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    future = datetime(2026, 1, 3, tzinfo=timezone.utc)
+    buckets = {early: counts, reference: counts, future: counts, None: counts}
+    assert _movement_at_reference(buckets, reference, True) == counts
+    assert _movement_at_reference(buckets, None, True) == Counter()
+    assert _movement_at_reference(buckets, None, False) == Counter({key: value * 4 for key, value in counts.items()})
 
 
 def test_utility_plan_adds_approach_and_preserves_family_actions() -> None:
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy", "C Long") == (
-        "Killjoy sets up Turret from C Garage: before you push from C Long, clear C Garage with utility or a drone."
+        "Killjoy sets up Turret from C Garage: attackers usually reach C Garage through C Long; clear C Garage with utility or a drone."
     )
     assert _utility_plan("alarmbot", "Alarmbot", "B Site", "Killjoy", "Mid") == (
-        "Killjoy sets up Alarmbot from B Site: before you push from Mid, use a fast entry to trip it, or shoot it if you see it."
+        "Killjoy sets up Alarmbot from B Site: attackers usually reach B Site through Mid; at B Site, use a fast entry to trip it, or shoot it if you see it."
     )
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy") == (
-        "Killjoy sets up Turret from C Garage: clear likely angles with utility before you walk in."
+        "Killjoy sets up Turret from C Garage: clear likely angles around C Garage with utility before you walk in."
     )
+    assert "attackers usually reach Mid Window through B Main; hold your first peek" in _utility_plan("recon-bolt", "Recon Bolt", "Mid Window", "Sova", "B Main")
+    assert "time your entry for when it fades, or take another lane" in _utility_plan("dark-cover", "Dark Cover", "B Site", "Omen", "B Main")
+    assert "don't stack at the entry" in _utility_plan("flashpoint", "Flashpoint", "B Site", "Breach", "B Main")
+    assert "keep moving on entry and consider a different plant position" in _utility_plan("nanoswarm", "Nanoswarm", "B Site", "Killjoy", "B Main")
 
 
 def test_weak_spot_actions_cover_all_situations_without_numbers() -> None:

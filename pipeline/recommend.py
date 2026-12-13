@@ -19,6 +19,7 @@ from pipeline.candidates import (
     utility_cast_in_window,
 )
 from pipeline.candidates2 import _MIN_TRAIN, _buy_types, _feature_observations
+from pipeline.chronology import parse_scheduled_start
 from pipeline.history import team_map_history_rounds, validate_history
 from pipeline.names import ability_name, agent_name, map_name as display_map, possessive_name
 from pipeline.team_names import team_id as team_identity
@@ -222,28 +223,46 @@ def _item(
     }
 
 
-def _approach_for_spot(spot: str, info: dict[str, Any]) -> str | None:
-    """Choose a sufficiently spawnward callout, preferring the cast region and Mid."""
-    callouts = info.get("callouts", [])
-    named = [(spot_of((item["x"], item["y"]), {"callouts": [item]}), item) for item in callouts]
-    cast = next((item for name, item in named if name == spot), None)
-    spawn = next((item for _, item in named if "attacker" in str(item["super"]).lower()
-                  and "spawn" in str(item["region"]).lower()), None)
-    if cast is None or spawn is None:
+def _movement_counts(rounds: list[dict[str, Any]], info: dict[str, Any]) -> Counter[tuple[str, str]]:
+    """Count attacker-round transitions into callouts at 30 and 40 seconds."""
+    counts: Counter[tuple[str, str]] = Counter()
+    if not info.get("callouts"):
+        return counts
+    positions: dict[tuple[int | float, int | float], str] = {}
+    for row in rounds:
+        players, samples = row.get("players", {}), row.get("samples", {})
+        if not isinstance(players, dict) or not isinstance(samples, dict):
+            continue
+        for player_id, player in players.items():
+            if not isinstance(player, dict) or player.get("side") != "attacker":
+                continue
+            names: dict[str, str] = {}
+            for label in ("t20", "t30", "t40"):
+                sample = samples.get(label, {})
+                position = sample.get(player_id) if isinstance(sample, dict) else None
+                if (not isinstance(position, (list, tuple)) or len(position) < 2
+                        or not all(isinstance(value, (int, float)) and math.isfinite(value) for value in position[:2])):
+                    continue
+                xy = (position[0], position[1])
+                if xy not in positions:
+                    positions[xy] = spot_of(xy, info)
+                names[label] = positions[xy]
+            for previous, current in (("t20", "t30"), ("t30", "t40")):
+                origin, destination = names.get(previous), names.get(current)
+                if origin and destination and origin != destination and "spawn" not in origin.casefold():
+                    counts[(destination, origin)] += 1
+    return counts
+
+
+def _approach_for_spot(spot: str, counts: Counter[tuple[str, str]]) -> tuple[str, int, int] | None:
+    """Return a sufficiently common observed approach and its support."""
+    origins = {origin: count for (destination, origin), count in counts.items() if destination == spot and count > 0}
+    n = sum(origins.values())
+    if n < 10:
         return None
-    cast_spawn_distance = math.hypot(cast["x"] - spawn["x"], cast["y"] - spawn["y"])
-    cast_region = str(cast["super"]).strip().casefold()
-    eligible = [
-        (name, item) for name, item in named
-        if name != spot and "spawn" not in f'{item["super"]} {item["region"]}'.casefold()
-        and math.hypot(item["x"] - spawn["x"], item["y"] - spawn["y"]) <= cast_spawn_distance - 1000
-    ]
-    nearest = min(eligible, key=lambda pair: (
-        0 if str(pair[1]["super"]).strip().casefold() == cast_region
-        else 1 if str(pair[1]["super"]).strip().casefold() == "mid" else 2,
-        math.hypot(pair[1]["x"] - cast["x"], pair[1]["y"] - cast["y"]), pair[0],
-    ), default=None)
-    return nearest[0] if nearest else None
+    approach = min(origins, key=lambda origin: (-origins[origin], origin))
+    k = origins[approach]
+    return (approach, k, n) if 5 * k >= 2 * n else None
 
 
 def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "The player", approach: str | None = None) -> str:
@@ -251,23 +270,28 @@ def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "T
     family = _ABILITY_FAMILIES.get(ability.lower(), "other")
     if family == "placed":
         action = {
-            "turret": "clear likely angles with utility before you walk in",
-            "alarmbot": "use a fast entry to trip it, or shoot it if you see it",
-            "nanoswarm": "keep moving on entry and consider a different plant position",
+            "turret": (f"clear {spot} with utility or a drone" if approach
+                       else f"clear likely angles around {spot} with utility before you walk in"),
+            "alarmbot": f"at {spot}, use a fast entry to trip it, or shoot it if you see it",
+            "nanoswarm": f"at {spot}, keep moving on entry and consider a different plant position",
         }.get(ability.lower(), f"clear the {spot} approach with utility before you walk in")
-        if approach:
-            if ability.lower() == "turret":
-                action = f"clear {spot} with utility or a drone"
-            action = f"before you push from {approach}, {action}"
-        return f"{agent} sets up {display_ability} from {spot}: {action}."
-    if family == "recon":
+        prefix = f"{agent} sets up {display_ability} from {spot}"
+    elif family == "recon":
         action = f"hold your first peek until the info utility ends, or break the line from {spot}"
-        return f"{agent} casts {display_ability} from {spot}: {f'before you push from {approach}, ' if approach else ''}{action}."
-    if family == "smoke":
-        return f"Expect {display_ability} cast from {spot} early: {f'before you push from {approach}, ' if approach else ''}time your entry for when it fades, or take another lane."
-    if family == "contact":
-        return f"Expect {display_ability} from {spot} on contact: {f'when pushing from {approach}, ' if approach else ''}don't stack at the entry."
-    return f"Expect {display_ability} from {spot} early: {f'when pushing from {approach}, ' if approach else ''}play around it."
+        prefix = f"{agent} casts {display_ability} from {spot}"
+    elif family == "smoke":
+        action = f"at {spot}, time your entry for when it fades, or take another lane"
+        prefix = f"Expect {display_ability} cast from {spot} early"
+    elif family == "contact":
+        action = f"at {spot}, don't stack at the entry"
+        prefix = f"Expect {display_ability} from {spot} on contact"
+    else:
+        action = f"at {spot}, play around it"
+        prefix = f"Expect {display_ability} from {spot} early"
+    if approach:
+        prefix = f"{agent} sets up {display_ability} from {spot}"
+        return f"{prefix}: attackers usually reach {spot} through {approach}; {action}."
+    return f"{prefix}: {action}."
 
 
 def attack_plan(
@@ -459,11 +483,14 @@ def utility_to_clear(
     series_info: dict[str, dict[str, Any]] | None = None,
     validated: bool = True,
     include_player_id: bool = False,
+    movement_counts: Counter[tuple[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Find each opponent defender's most common early A3 utility cast spot."""
     del zones
     map_name = M.lower()
     map_rows = [row for row in rounds if str(row.get("map", "")).lower() == map_name]
+    if movement_counts is None:
+        movement_counts = _movement_counts(map_rows, callouts.get(map_name, {}))
     casts = _utility_casts(map_rows, callouts, map_name)
     team_counts: defaultdict[tuple[str, str, str, str, str], Counter[str]] = defaultdict(Counter)
     league_counts: defaultdict[tuple[str, str], Counter[str]] = defaultdict(Counter)
@@ -512,6 +539,7 @@ def utility_to_clear(
             f"defence rounds where they used it before or within 20 s after barriers drop "
             f"(league {display_agent} on {display_map(M)}: {100 * _rate(league_k, league_n):.0f}%)."
         )
+        approach = _approach_for_spot(spot, movement_counts)
         item = _item(
                 feature="c",
                 kind="utility",
@@ -527,11 +555,13 @@ def utility_to_clear(
                 ),
                 validated=validated,
                 headline=f"{spot} · {display_ability}, early setup",
-                plan=_utility_plan(ability, display_ability, spot, display_agent, _approach_for_spot(spot, callouts.get(map_name, {}))),
+                plan=_utility_plan(ability, display_ability, spot, display_agent, approach[0] if approach else None),
                 matches_seen=matches_seen,
                 matches_total=matches_total,
             )
         item.update({"player": name, "agent": agent, "ability": ability, "spot": spot})
+        if approach:
+            item["approach"] = {"zone": approach[0], "k": approach[1], "n": approach[2]}
         if include_player_id:
             item["player_id"] = player_id
         item["stat"] = f"{k} of {n} uses · league {100 * _rate(league_k, league_n):.0f}%"
@@ -900,12 +930,23 @@ def candidate_signal_items(
     history: str | None = None,
     reference_time: Any = None,
     team_names: dict[str, str] | None = None,
+    movement_counts: Counter[tuple[str, str]] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """Build map-level recommendation items for validated candidate signals."""
     result: dict[str, list[dict[str, Any]]] = {"attacks": [], "utility": []}
     features = {"p_att", "p_def", "p_util", "s", "q", "x"} & usable_features
     if not features:
         return result
+    if movement_counts is None and "p_util" in features:
+        reference = parse_scheduled_start(reference_time) if history is not None else None
+        movement_rows = [
+            row for row in rounds
+            if str(row.get("map", "")).lower() == M.lower()
+            and (history is None or (reference is not None
+                 and (start := parse_scheduled_start(row.get("scheduled_start"))) is not None
+                 and start < reference))
+        ]
+        movement_counts = _movement_counts(movement_rows, callouts.get(M.lower(), {}))
     if history is not None:
         history = validate_history(history)
         if reference_time is None:
@@ -1013,8 +1054,11 @@ def candidate_signal_items(
                 )
                 kind = "pistol_utility"
                 side = "their_defence"
-                plan = f"On pistol, {_utility_plan(ability, display_ability, label, agent_name(agent), _approach_for_spot(label, callouts.get(M.lower(), {})))}"
+                approach = _approach_for_spot(label, movement_counts or Counter())
+                plan = f"On pistol, {_utility_plan(ability, display_ability, label, agent_name(agent), approach[0] if approach else None)}"
                 extra.update({"player": player_name, "agent": agent, "ability": ability, "spot": label})
+                if approach:
+                    extra["approach"] = {"zone": approach[0], "k": approach[1], "n": approach[2]}
             elif feature == "s":
                 buy_class = str(model_key[0])
                 class_name = "bonus" if buy_class == "bonus" else buy_class
