@@ -13,6 +13,31 @@ test("default watch rows show each actual moment, not the utility window", async
   for (const row of await rows.all()) await expect(row).not.toContainText("0:20 (");
 });
 
+test("default plans are distinct, details expand, and tabs contain actual reads", async ({ page }) => {
+  await page.goto("/");
+  const cards = page.locator(".today-section .today-card");
+  await expect(cards).toHaveCount(3);
+  const plans = await cards.locator(".recommendation-plan").allTextContents();
+  expect(new Set(plans).size).toBe(3);
+  expect(plans.join(" ")).toMatch(/Turret.*Alarmbot.*Nanoswarm/i);
+  const detail = cards.first().locator(".recommendation-detail");
+  await expect(detail).toBeHidden();
+  await cards.first().locator("summary").click();
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText("before or within 20 s after barriers drop");
+  await expect(page.locator('.tab-button[data-tab="utility"]')).toHaveCount(0);
+  const tabs = await page.locator(".tab-button").count();
+  expect(tabs).toBeGreaterThan(0);
+  for (let index = 0; index < tabs; index += 1) {
+    const tab = page.locator(".tab-button").nth(index);
+    await tab.click();
+    const content = page.locator(".tab-content");
+    if (await content.locator(".today-pointer").count()) {
+      expect(await content.locator(".today-card").count()).toBeGreaterThan(0);
+    }
+  }
+});
+
 for (const width of [1280, 390]) {
   test(`NRG Ascent watch reference and map legend are readable at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

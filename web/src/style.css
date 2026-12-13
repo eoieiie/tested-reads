@@ -328,17 +328,19 @@ main {
 
 .coach-card-actions {
   display: flex;
-  flex-wrap: wrap;
-  width: fit-content;
+  flex-wrap: nowrap;
+  width: 100%;
   max-width: 100%;
-  gap: 4px;
+  gap: 3px;
   align-items: center;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
 }
 
 .coach-icon-button {
   display: inline-flex;
-  height: 26px;
-  padding: 0 5px;
+  height: 22px;
+  padding: 0 4px;
   align-items: center;
   gap: 3px;
   border: 1px solid var(--border);
@@ -484,6 +486,12 @@ main {
   color: #283136;
   font-size: 12px;
   font-weight: 650;
+}
+
+.today-metric strong {
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: #eef2f2;
 }
 
 .match-coverage,
@@ -1123,9 +1131,19 @@ dialog p {
 .recommendation-plan {
   margin: 3px 0;
   color: #29383d;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
+}
+
+.recommendation-details {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.recommendation-details summary {
+  width: fit-content;
+  cursor: pointer;
 }
 
 .recommendation-detail,

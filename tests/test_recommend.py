@@ -325,13 +325,46 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
     assert item["score"] > 0
     assert item["line"] == (
         "Alpha Player 0 (Killjoy) cast Turret from A Main in 6 of the 6 defence rounds "
-        "where they used it by 20 s after barriers drop "
+        "where they used it before or within 20 s after barriers drop "
         "(league Killjoy on Testmap: 17%)."
     )
-    assert item["plan"] == "Check A Main for Turret before you commit there."
+    assert item["plan"] == "Killjoy sets up Turret from A Main: clear likely angles with utility before you walk in."
     assert item["stat"] == "6 of 6 uses · league 17%"
     assert item["validated"] is True
     assert item["watch"] and all("id" not in row for row in item["watch"])
+
+
+def test_utility_families_cover_exported_abilities_and_produce_distinct_plans() -> None:
+    """Classify every eligible export ability and choose actions without object locations."""
+    from pipeline.candidates import _UTILITY_ABILITIES
+    from pipeline.recommend import _ABILITY_FAMILIES, _utility_plan
+
+    assert _UTILITY_ABILITIES <= _ABILITY_FAMILIES.keys()
+    assert _ABILITY_FAMILIES["turret"] == _ABILITY_FAMILIES["alarmbot"] == _ABILITY_FAMILIES["nanoswarm"] == "placed"
+    assert _ABILITY_FAMILIES["recon-bolt"] == "recon"
+    assert _ABILITY_FAMILIES["dark-cover"] == "smoke"
+    assert _ABILITY_FAMILIES["flashpoint"] == "contact"
+    plans = [_utility_plan(ability, ability.title(), "C Garage", "Killjoy") for ability in ("turret", "alarmbot", "nanoswarm")]
+    assert len(set(plans)) == 3
+    assert all("from C Garage" in plan for plan in plans)
+    assert "play around it" in _utility_plan("unknown", "Unknown", "Mid", "Agent")
+
+
+def test_utility_title_counts_all_matched_casts_at_threshold() -> None:
+    """Use all counted casts at the selected spot, including zero as post-drop."""
+    rounds = [_round(number=i + 1, defender="Alpha", attacker="Bravo", cast_spot="A") for i in range(15)]
+    for row in rounds:
+        row["casts"][0]["t"] = -1
+    for row in rounds[-3:]:
+        row["casts"][0]["t"] = 0
+    item = utility_to_clear(rounds, _ZONES, _CALLOUTS, "Alpha", "testmap")[0]
+    assert item["headline"] == "A Main · Turret, set before barriers drop"
+    assert "before or within 20 s after barriers drop" in item["line"]
+    assert item["watch"] and all(row["t"] < 0 for row in item["watch"])
+    rounds[0]["casts"][0]["t"] = 1
+    item = utility_to_clear(rounds, _ZONES, _CALLOUTS, "Alpha", "testmap")[0]
+    assert item["headline"] == "A Main · Turret, set early"
+    assert any(row["t"] >= 0 for row in item["watch"])
 
 
 def test_utility_watch_rows_use_each_selected_cast_time(tmp_path: Path) -> None:
@@ -365,16 +398,16 @@ def test_watch_rows_omit_unmeasured_moments() -> None:
 
 def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
     assert _utility_plan("trapwire", "Trapwire", "A Main") == (
-        "Check A Main for Trapwire before you commit there."
+        "The player sets up Trapwire from A Main: clear the A Main approach with utility before you walk in."
     )
     assert _utility_plan("recon-bolt", "Recon Bolt", "Mid Window") == (
-        "Clear Mid Window early or play around the Recon Bolt info."
+        "The player casts Recon Bolt from Mid Window: hold your first peek until the info utility ends, or break the line from Mid Window."
     )
 
 
 def test_unknown_utility_uses_the_thrown_plan() -> None:
     assert _utility_plan("unknown-ability", "Unknown Ability", "Mid Window") == (
-        "Clear Mid Window early or play around the Unknown Ability info."
+        "Expect Unknown Ability from Mid Window early: play around it."
     )
     assert "cast spot" not in _utility_plan("unknown-ability", "Unknown Ability", "Mid Window")
 

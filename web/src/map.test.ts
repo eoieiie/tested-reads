@@ -82,7 +82,7 @@ describe("map canvas", () => {
     vi.mocked(context.arc).mockClear();
     drawMap(canvas, data, {
       feature: "c",
-      text: "Player cast Recon Bolt from A Main in 4 of the 8 defence rounds where they used it by 20 s after barriers drop",
+      text: "Player cast Recon Bolt from A Main in 4 of the 8 defence rounds where they used it before or within 20 s after barriers drop",
     });
     expect(context.arc).toHaveBeenCalledWith(80, 70, 5, 0, Math.PI * 2);
   });

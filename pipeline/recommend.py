@@ -24,18 +24,11 @@ from pipeline.names import ability_name, agent_name, map_name as display_map, po
 from pipeline.team_names import team_id as team_identity
 from pipeline.zones import spot_of, zone_of
 
-_PLACED_UTILITY_ABILITIES = {
-    "trapwire",
-    "alarmbot",
-    "turret",
-    "spycam",
-    "nanoswarm",
-    "razorvine",
-    "shear",
-    "arc-rose",
-    "sonic-sensor",
-    "trademark",
-    "cyber-cage",
+_ABILITY_FAMILIES = {
+    **dict.fromkeys(("trapwire", "alarmbot", "turret", "spycam", "nanoswarm", "razorvine", "shear", "arc-rose", "sonic-sensor", "trademark", "cyber-cage", "steel-garden"), "placed"),
+    **dict.fromkeys(("recon-bolt", "owl-drone", "haunt", "prowler", "zero-point", "stealth-drone", "seize", "trailblazer"), "recon"),
+    **dict.fromkeys(("dark-cover", "sky-smoke", "nebula", "smoke-screen", "toxic-screen", "high-tide", "cascade", "cosmic-divide", "cove", "cloudburst"), "smoke"),
+    **dict.fromkeys(("gravnet", "flashpoint", "curveball", "blindside", "guiding-light", "flash-drive", "aftershock", "fault-line", "rolling-thunder", "slow-orb", "incendiary", "hot-hands", "snake-bite", "paint-shells", "molly", "grenade"), "contact"),
 }
 
 
@@ -224,11 +217,23 @@ def _item(
     }
 
 
-def _utility_plan(ability: str, display_ability: str, spot: str) -> str:
-    """Describe an early check for placed or thrown utility."""
-    if ability.lower() in _PLACED_UTILITY_ABILITIES:
-        return f"Check {spot} for {display_ability} before you commit there."
-    return f"Clear {spot} early or play around the {display_ability} info."
+def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "The player") -> str:
+    """Suggest an action using only the player's observed cast position."""
+    family = _ABILITY_FAMILIES.get(ability.lower(), "other")
+    if family == "placed":
+        action = {
+            "turret": "clear likely angles with utility before you walk in",
+            "alarmbot": "use a fast entry to trip it, or shoot it if you see it",
+            "nanoswarm": "keep moving on entry and consider a different plant position",
+        }.get(ability.lower(), f"clear the {spot} approach with utility before you walk in")
+        return f"{agent} sets up {display_ability} from {spot}: {action}."
+    if family == "recon":
+        return f"{agent} casts {display_ability} from {spot}: hold your first peek until the info utility ends, or break the line from {spot}."
+    if family == "smoke":
+        return f"Expect {display_ability} cast from {spot} early: time your entry for when it fades, or take another lane."
+    if family == "contact":
+        return f"Expect {display_ability} from {spot} on contact: don't stack at the entry."
+    return f"Expect {display_ability} from {spot} early: play around it."
 
 
 def attack_plan(
@@ -466,9 +471,11 @@ def utility_to_clear(
         )
         display_agent = agent_name(agent)
         display_ability = ability_name(ability)
+        selected_casts = team_cast_rows[(*key, spot)]
+        timing = "before barriers drop" if 5 * sum(time < 0 for _, time in selected_casts) >= 4 * k else "early"
         line = (
             f"{name} ({display_agent}) cast {display_ability} from {spot} in {k} of the {n} "
-            f"defence rounds where they used it by 20 s after barriers drop "
+            f"defence rounds where they used it before or within 20 s after barriers drop "
             f"(league {display_agent} on {display_map(M)}: {100 * _rate(league_k, league_n):.0f}%)."
         )
         item = _item(
@@ -483,13 +490,14 @@ def utility_to_clear(
                 watch=_watch_rows(
                     [
                         (row, time, spot)
-                        for row, time in team_cast_rows[(*key, spot)]
+                        for row, time in selected_casts
+                        if timing != "before barriers drop" or time < 0
                     ],
                     series_info,
                 ),
                 validated=validated,
-                headline=f"{spot} · {display_ability} in first 20 s",
-                plan=_utility_plan(ability, display_ability, spot),
+                headline=f"{spot} · {display_ability}, set {timing}",
+                plan=_utility_plan(ability, display_ability, spot, display_agent),
                 matches_seen=matches_seen,
                 matches_total=matches_total,
             )
@@ -953,7 +961,7 @@ def candidate_signal_items(
                 )
                 kind = "pistol_utility"
                 side = "their_defence"
-                plan = f"On pistol, check {label} for {display_ability} before committing."
+                plan = f"On pistol, {_utility_plan(ability, display_ability, label, agent_name(agent))}"
                 extra.update({"player": player_name, "agent": agent, "ability": ability, "spot": label})
             elif feature == "s":
                 buy_class = str(model_key[0])

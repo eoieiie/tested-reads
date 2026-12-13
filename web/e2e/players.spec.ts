@@ -19,7 +19,7 @@ test("player cards use the group roster, fall back by map and print one card", a
   } }));
   const recommendation = (spot: string, score: number) => ({
     feature: "c", kind: "utility", title: `Clear ${spot}`, line: `Clear ${spot}`, spot, agent: "sova", ability: "recon-bolt", side: "their_defence",
-    score, k: 6, n: 10, rate: 0.6, league_k: 2, league_n: 10, league_rate: 0.2, use_today: true, watch: [],
+    score, k: 6, n: 10, rate: 0.6, league_k: 2, league_n: 10, league_rate: 0.2, use_today: true, watch: [], plan: `Sova casts Recon Bolt from ${spot}: hold your first peek.`,
   });
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
     const response = await route.fetch();
@@ -52,12 +52,14 @@ test("player cards use the group roster, fall back by map and print one card", a
   await expect(cards).toHaveCount(2);
   await expect(cards.first().locator(".roster-meta")).toHaveText("Cloud9 · Sova · Fakemapa");
   await expect(cards.first()).toContainText("Lane · Attack at A 30 s after barriers drop in 60% of 10 attack rounds with a position sample");
-  await expect(cards.first()).toContainText("Sova Recon Bolt cast from A Site · 6 of 10 defence rounds where the player used it by 20 s after barriers drop");
+  await expect(cards.first()).toContainText("Sova Recon Bolt cast from A Site · 6 of 10 defence rounds where the player used it before or within 20 s after barriers drop");
+  await expect(cards.first()).toContainText("Sova casts Recon Bolt from A Site: hold your first peek.");
   await expect(cards.first()).toContainText("Operator at A Site · 5 of 10 Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop");
   await expect(cards.first()).not.toContainText("B Main");
   await expect(cards.first()).toContainText("Your habit · Holds A Main on defence · 7/10 defence rounds with a position sample");
   await expect(cards.nth(1)).toContainText("Other · other map");
-  await expect(cards.nth(1)).toContainText("Sova Recon Bolt cast from B Window · 6 of 10 defence rounds where the player used it by 20 s after barriers drop · Other");
+  await expect(cards.nth(1)).toContainText("Sova Recon Bolt cast from B Window · 6 of 10 defence rounds where the player used it before or within 20 s after barriers drop · Other");
+  await expect(cards.nth(1)).toContainText("Sova casts Recon Bolt from B Window: hold your first peek.");
   await expect(cards.nth(1)).toContainText("Operator at B Main · 4 of 10 Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · Other");
   await expect(cards.nth(1)).toContainText("Your habit · Holds B Main on defence · 8/20 defence rounds with a position sample · Other");
   await expect(cards.nth(1)).not.toContainText("league");

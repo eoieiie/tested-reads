@@ -668,11 +668,11 @@ def test_self_scout_copy_uses_second_person_for_each_card_kind() -> None:
         {"kind": "weak_spot", "title": "lost opening duel", "k": 2, "n": 8, "league_rate": 0.5}
     )
 
-    assert utility_headline.startswith("Your ") and "set from A Main" in utility_headline
+    assert utility_headline.startswith("Your ") and "cast from A Main" in utility_headline
     assert "league Killjoy on Ascent: 50%" in utility_headline
-    assert "4 of the 8 defence rounds where you used it by 20 s after barriers drop" in utility_headline
-    assert utility_plan == "Vary where you set your Turret around A Main."
-    assert _self_scout_copy({"kind": "utility", "ability": "recon-bolt", "spot": "Mid Window"})[1] == "Vary where you cast your Recon Bolt around Mid Window."
+    assert "4 of the 8 defence rounds where you used it before or within 20 s after barriers drop" in utility_headline
+    assert utility_plan == "When you cast Turret from A Main, vary your setup and protect the approach."
+    assert _self_scout_copy({"kind": "utility", "ability": "recon-bolt", "spot": "Mid Window"})[1] == "When you cast Recon Bolt from Mid Window, vary your scan timing and the line you use."
     assert attack_headline.startswith("Your lighter site") and attack_plan.startswith("Review these rounds")
     assert weak_headline.startswith("You won 2/8 rounds") and weak_plan.startswith("Review these rounds")
     common_headline, common_plan = _self_scout_copy(

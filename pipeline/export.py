@@ -18,6 +18,7 @@ from pipeline.holdout import evaluate
 from pipeline.history import DEFAULT_HISTORY, history_for_group, team_map_history_rounds
 from pipeline.metrics import _position_at, player_cards
 from pipeline.recommend import (
+    _ABILITY_FAMILIES,
     _is_passing_item,
     _watch_context,
     attack_plan,
@@ -572,20 +573,18 @@ def _self_scout_copy(item: dict[str, Any]) -> tuple[str, str]:
         agent = agent_name(str(item.get("agent", "unknown")))
         map_label = display_map(str(item.get("map", "unknown")))
         spot = str(item.get("spot", "the same spot"))
-        placed = ability_key.lower() in {
-            "trapwire", "alarmbot", "turret", "spycam", "nanoswarm", "razorvine",
-            "shear", "arc-rose", "sonic-sensor", "trademark", "cyber-cage",
-        }
-        if placed:
-            return (
-                f"Your {ability} was set from {spot} in {k} of the {n} defence rounds where you used it by 20 s after barriers drop "
-                f"(league {agent} on {map_label}: {league}%).",
-                f"Vary where you set your {ability} around {spot}.",
-            )
+        family = _ABILITY_FAMILIES.get(ability_key.lower(), "other")
+        action = {
+            "placed": "vary your setup and protect the approach",
+            "recon": "vary your scan timing and the line you use",
+            "smoke": "vary your smoke timing and the lane you cover",
+            "contact": "vary your timing instead of repeating it on contact",
+            "other": "vary your timing and position",
+        }[family]
         return (
-            f"Your {ability} was cast from {spot} in {k} of the {n} defence rounds where you used it by 20 s after barriers drop "
+            f"Your {ability} was cast from {spot} in {k} of the {n} defence rounds where you used it before or within 20 s after barriers drop "
             f"(league {agent} on {map_label}: {league}%).",
-            f"Vary where you cast your {ability} around {spot}.",
+            f"When you cast {ability} from {spot}, {action}.",
         )
     if kind == "attack_plan":
         site = str(item.get("site", "unknown"))
