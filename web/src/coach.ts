@@ -282,6 +282,21 @@ export function selectUseToday<T extends RecommendationItem>(
   return selected;
 }
 
+export function selectExportedUseToday<T extends RecommendationItem>(
+  items: T[], team: string, map: string, profile: CoachProfile, candidates: T[] = [],
+): T[] {
+  // The export's measured attack and weak-spot fallbacks do not require a feature gate.
+  const eligible = candidates.map((item) =>
+    item.use_today !== true && item.validated !== false && item.layer &&
+      ((item.feature === "a40" && item.kind === "attack_plan") || (item.feature === "f" && item.kind === "weak_spot"))
+      ? { ...item, use_today: true }
+      : item,
+  );
+  const selected = selectUseToday(items, team, map, profile, eligible);
+  if (!profile.events.length && !profile.pins.length && !profile.prep_first) return selected;
+  return [...selected.filter((item) => item.layer), ...selected.filter((item) => !item.layer)];
+}
+
 export function positionReason(
   item: RecommendationItem,
   team: string,

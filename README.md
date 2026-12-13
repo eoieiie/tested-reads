@@ -16,7 +16,7 @@ VALORANT opponent scouting for Cloud9 and Game Changers coaches
 - Ratings and pins reorder reads to your style; your profile stays in your browser and can be exported or imported.
 - The Players tab offers a one-page card per Cloud9 player: their utility at your lane, their Operator angle on your lane, and your own readable habit.
 - Track habits by event, set a change-this-habit goal, and explore progress with the date slider.
-- In the demo, select 100 Thieves on Icebox, open Coach, and apply an example profile.
+- In the demo, select Swimtrek Blue on Lotus, open Coach, and apply Trap-first to bring a new read into Use today.
 
 ## How the reads are checked
 

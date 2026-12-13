@@ -17,6 +17,7 @@ const fakeCard = (title: string, kind: string, feature: string, score: number, e
   league_rate: 0.2,
   score,
   watch: [],
+  layer: { grid: 1, cells: [], spot: null, site: null },
   ...extra,
 });
 
@@ -45,12 +46,18 @@ test("coach ratings personalize Use today, reset and import restore order, and p
   await expect(page.getByRole("heading", { name: "Use today" })).toBeVisible();
   const originalOrder = await visibleTitles(page);
   expect(originalOrder).toEqual(["Fake recon read", "Fake trap read", "Fake suppress read"]);
+  for (const word of ["Useful", "Not useful", "Know it", "Pin", "Note"]) {
+    await expect(page.locator(".today-section .today-card").first().getByText(word, { exact: true })).toBeVisible();
+  }
+  await page.locator(".today-section .today-card").nth(2).locator(".today-line").click();
+  await expect(page.locator(".today-section .today-card").nth(2).getByText("On map", { exact: true })).toBeVisible();
 
   await page.locator(".today-section .today-card").filter({ hasText: "Fake recon read" }).getByRole("button", { name: "Not useful", exact: true }).click();
   await page.locator(".today-section .today-card").filter({ hasText: "Fake trap read" }).getByRole("button", { name: "Useful", exact: true }).click();
   await page.locator(".today-section .today-card").filter({ hasText: "Fake suppress read" }).getByRole("button", { name: "Already know", exact: true }).click();
   const ratedOrder = await visibleTitles(page);
   expect(ratedOrder).not.toEqual(originalOrder);
+  await expect(page.locator(".today-section .today-card").first().getByText("On map", { exact: true })).toBeVisible();
   await expect(page.locator(".coach-reason").first()).toBeVisible();
 
   const downloadPromise = page.waitForEvent("download");
@@ -81,6 +88,13 @@ test("coach ratings personalize Use today, reset and import restore order, and p
 
   const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(horizontalOverflow).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const word of ["Useful", "Not useful", "Know it", "Pin", "Note"]) {
+    await expect(page.locator(".today-section .today-card").first().getByText(word, { exact: true })).toBeVisible();
+  }
+  const heights = await page.locator(".today-section .today-card").first().locator(".coach-icon-button").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height));
+  expect(new Set(heights).size).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 });
 
 test("example profiles change validated Use today reads and reset restores the export", async ({ page }) => {
@@ -110,6 +124,43 @@ test("example profiles change validated Use today reads and reset restores the e
     await page.getByRole("button", { name: "Reset", exact: true }).click();
     await expect.poll(() => visibleTitles(page)).toEqual(original);
   }
+});
+
+test("the demo team-map navigation brings in a fake read and draws the first card", async ({ page }) => {
+  await page.route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const index = await response.json();
+    const team = index.groups.vct.find((entry: { slug: string }) => entry.slug === "fake-bravo");
+    team.slug = "swimtrek-blue";
+    team.team = "Swimtrek Blue";
+    team.maps[0].map = "lotus";
+    await route.fulfill({ response, json: index });
+  });
+  await page.route("**/data-fake/maps/lotus.json", async (route) => {
+    await route.fulfill({ response: await route.fetch({ url: route.request().url().replace("lotus.json", "fakemapa.json") }) });
+  });
+  await page.route("**/data-fake/teams/swimtrek-blue/lotus.json", async (route) => {
+    const response = await route.fetch({ url: route.request().url().replace("swimtrek-blue/lotus.json", "fake-bravo/fakemapa.json") });
+    const data = await response.json();
+    const first = fakeCard("Fake first read", "utility", "c", 3);
+    const second = fakeCard("Fake second read", "weak_spot", "f", 2);
+    const third = fakeCard("Fake third read", "attack_plan", "p_att", 1);
+    const alternative = fakeCard("Fake trap alternative", "weak_spot", "f", 2.5, { ability: "trapwire", use_today: false });
+    data.team = "Swimtrek Blue";
+    data.map = "lotus";
+    data.today = [first, second, third];
+    data.utility = [first];
+    data.weak_spots = [second, alternative];
+    data.attack_plan = [third];
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=swimtrek-blue&map=lotus");
+  await expect(page.getByRole("heading", { name: "Use today" })).toBeVisible();
+  const before = await visibleTitles(page);
+  await page.getByRole("button", { name: "Coach", exact: true }).click();
+  await page.getByRole("button", { name: "Trap-first", exact: true }).click();
+  await expect.poll(async () => (await visibleTitles(page)).some((title) => !before.includes(title))).toBe(true);
+  await expect(page.locator(".today-section .today-card").first().getByText("On map", { exact: true })).toBeVisible();
 });
 
 test("first-visit prep choice changes the default analysis tab", async ({ page }) => {

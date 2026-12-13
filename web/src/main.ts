@@ -47,7 +47,7 @@ import {
   positionReason,
   rateCard,
   rankCards,
-  selectUseToday,
+  selectExportedUseToday,
   setNote,
   setPrepFirst,
   togglePin,
@@ -85,6 +85,9 @@ if (mount) {
   let coachPanelOpen = false;
   let noteEditorKey = "";
   let exampleProfileActive = false;
+  let lastTodayContext = "";
+  let lastTodayOrder = "";
+  let lastTodayProfile = coachProfile;
   let requestNumber = 0;
   let resizeObserver: ResizeObserver | null = null;
 
@@ -191,11 +194,11 @@ if (mount) {
     const pinned = coachProfile.pins.includes(key);
     const open = noteEditorKey === key;
     return `<div class="coach-card-actions" aria-label="Coach controls">
-      <button class="coach-icon-button${activeRating === "useful" ? " active" : ""}" data-action="coach-rate" data-verdict="useful" data-card-key="${escapeHtml(key)}" aria-label="Useful" aria-pressed="${activeRating === "useful"}" title="Useful">✓</button>
-      <button class="coach-icon-button${activeRating === "not_useful" ? " active" : ""}" data-action="coach-rate" data-verdict="not_useful" data-card-key="${escapeHtml(key)}" aria-label="Not useful" aria-pressed="${activeRating === "not_useful"}" title="Not useful">×</button>
-      <button class="coach-icon-button${activeRating === "known" ? " active" : ""}" data-action="coach-rate" data-verdict="known" data-card-key="${escapeHtml(key)}" aria-label="Already know" aria-pressed="${activeRating === "known"}" title="Already know">◉</button>
-      <button class="coach-icon-button${pinned ? " active" : ""}" data-action="coach-pin" data-card-key="${escapeHtml(key)}" aria-label="Pin to brief" aria-pressed="${pinned}" title="Pin to brief">◆</button>
-      <button class="coach-icon-button${open ? " active" : ""}" data-action="coach-note" data-card-key="${escapeHtml(key)}" aria-label="Note" aria-pressed="${open}" title="Note">✎</button>
+      <button class="coach-icon-button${activeRating === "useful" ? " active" : ""}" data-action="coach-rate" data-verdict="useful" data-card-key="${escapeHtml(key)}" aria-label="Useful" aria-pressed="${activeRating === "useful"}" title="Useful">✓ <span>Useful</span></button>
+      <button class="coach-icon-button${activeRating === "not_useful" ? " active" : ""}" data-action="coach-rate" data-verdict="not_useful" data-card-key="${escapeHtml(key)}" aria-label="Not useful" aria-pressed="${activeRating === "not_useful"}" title="Not useful">× <span>Not useful</span></button>
+      <button class="coach-icon-button${activeRating === "known" ? " active" : ""}" data-action="coach-rate" data-verdict="known" data-card-key="${escapeHtml(key)}" aria-label="Already know" aria-pressed="${activeRating === "known"}" title="Already know">◉ <span>Know it</span></button>
+      <button class="coach-icon-button${pinned ? " active" : ""}" data-action="coach-pin" data-card-key="${escapeHtml(key)}" aria-label="Pin to brief" aria-pressed="${pinned}" title="Pin to brief">◆ <span>Pin</span></button>
+      <button class="coach-icon-button${open ? " active" : ""}" data-action="coach-note" data-card-key="${escapeHtml(key)}" aria-label="Note" aria-pressed="${open}" title="Note">✎ <span>Note</span></button>
     </div>`;
   };
 
@@ -219,6 +222,7 @@ if (mount) {
       ? `<textarea class="coach-note-input" data-action="coach-note-field" data-card-key="${escapeHtml(key)}" aria-label="Note for ${escapeHtml(item.title)}" maxlength="280">${escapeHtml(note ?? "")}</textarea>`
       : "";
     return `<article class="today-card${selected}" data-card-location="${location}" data-feature="${escapeHtml(item.feature)}" data-layer-name="${escapeHtml(item.layer?.name ?? "")}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
+      ${selected ? `<span class="on-map-tag">On map</span>` : ""}
       <button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>
       <div class="today-metric"><strong>${escapeHtml(formatRecommendationStat(item))}</strong>${coverage ? `<span class="match-coverage">${escapeHtml(coverage)}</span>` : ""}${side}</div>
       ${shownItem.detail || !teamData?.self_scout ? `<p class="recommendation-detail">${escapeHtml(shownItem.detail ?? item.line)}</p>` : ""}
@@ -400,7 +404,19 @@ if (mount) {
       habits: [],
       players: [],
     };
-    const today = selectUseToday(teamData.today, teamData.team, state.map, coachProfile, [...teamData.utility, ...teamData.weak_spots, ...teamData.attack_plan]);
+    const today = selectExportedUseToday(teamData.today, teamData.team, state.map, coachProfile, [...teamData.utility, ...teamData.weak_spots, ...teamData.attack_plan]);
+    const todayContext = `${teamData.team}|${state.map}`;
+    const todayOrder = JSON.stringify(today.map(keyForItem));
+    if (todayContext === lastTodayContext && coachProfile !== lastTodayProfile && todayOrder !== lastTodayOrder) {
+      state.item = today[0] ? keyForItem(today[0]) : "";
+      operatorLayerActive = false;
+      watchPanelOpen = false;
+      watchPanelLocation = "";
+      updateUrl(false);
+    }
+    lastTodayContext = todayContext;
+    lastTodayOrder = todayOrder;
+    lastTodayProfile = coachProfile;
     const originalToday = teamData.today;
     const todayPanelItem = today.find((item) => keyForItem(item) === state?.item);
     const tabs: [TabId, string][] = [

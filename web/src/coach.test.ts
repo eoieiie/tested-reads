@@ -12,6 +12,7 @@ import {
   positionReason,
   rankCards,
   rateCard,
+  selectExportedUseToday,
   selectUseToday,
   setNote,
   setPrepFirst,
@@ -74,6 +75,20 @@ class MemoryStorage implements CoachStorageLike {
 }
 
 describe("coach profile", () => {
+  it("includes exported standout candidates while retaining explicit exclusions", () => {
+    const first = item("First", 3);
+    const second = item("Second", 2);
+    const third = item("Third", 1);
+    const extra = item("Extra", 2.5, { feature: "f", kind: "weak_spot", use_today: false, layer: { grid: 1, cells: [], spot: null, site: null } });
+    const excluded = item("Excluded", 10, { use_today: false, layer: extra.layer });
+    const today = [first, second, third];
+    expect(selectExportedUseToday(today, "Fake Team", "fakemapa", emptyProfile(), [extra, excluded])).toEqual(today);
+    const selected = selectExportedUseToday(today, "Fake Team", "fakemapa", COACH_PRESETS[1].profile, [extra, excluded]);
+    expect(selected).toContainEqual({ ...extra, use_today: true });
+    expect(selected[0]).toEqual({ ...extra, use_today: true });
+    expect(selected.some((card) => card.title === "Excluded")).toBe(false);
+  });
+
   it("builds card keys and the selected-map facets", () => {
     const card = item("Fake recon read", 1, { ability: "recon-bolt", window: "0-20", side: "their_defence" });
     expect(cardKey("Fake Team", "fakemapa", card)).toBe("Fake Team|fakemapa|utility|Fake recon read");
