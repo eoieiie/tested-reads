@@ -61,6 +61,49 @@ def roster_history(
     return roster, selected
 
 
+def roster_context(
+    rounds: list[dict[str, Any]], team: str, roster: dict[str, dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Count sampled defence rounds and record each roster player's last match."""
+    result: dict[str, dict[str, Any]] = {
+        player_id: {"last_match": None, "defence_samples": {}} for player_id in roster
+    }
+    for row in rounds:
+        players = row.get("players", {})
+        if not isinstance(players, dict):
+            continue
+        start = parse_scheduled_start(row.get("scheduled_start"))
+        for player_id, player in players.items():
+            player_id = str(player_id)
+            if player_id not in result or not isinstance(player, dict) or team_id(player) != team:
+                continue
+            context = result[player_id]
+            if start is not None:
+                date = start.date().isoformat()
+                context["last_match"] = max(context["last_match"] or date, date)
+            if player.get("side") == "defender":
+                map_name = str(row.get("map", "")).lower()
+                counts = context["defence_samples"]
+                counts.setdefault(map_name, 0)
+                if _position_at(row, player_id, "t15", 15) is not None:
+                    counts[map_name] += 1
+    return result
+
+
+def deduplicate_habits(habits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Combine duplicate 15-second card and habit definitions, retaining distinct measurements."""
+    seen: set[tuple[Any, ...]] = set()
+    result = []
+    for habit in habits:
+        feature = str(habit["key"]).rsplit("|", 1)[-1]
+        window = "t15" if feature in {"habit", "t15"} else feature
+        key = (habit["map"], habit["agent"], habit["zone"], window, habit["k"], habit["n"])
+        if key not in seen:
+            seen.add(key)
+            result.append(habit)
+    return result
+
+
 def attack_lanes(
     rounds: list[dict[str, Any]], team: str, roster: dict[str, dict[str, Any]],
     zones: dict[str, dict[str, Any]],

@@ -12,12 +12,23 @@ import pytest
 from pipeline.export import export_data
 from pipeline.extract import extract_series
 from pipeline.history import team_map_history_rounds
-from pipeline.roster import attack_lanes, habit_timelines, roster_history
+from pipeline.roster import attack_lanes, habit_timelines, roster_history, roster_context, deduplicate_habits
 from tools.make_fake_series import make_fake_series
 
 
 _ZONES = {"fakemapa": {"sites": [{"letter": "A", "x": 0, "y": 0}, {"letter": "B", "x": 10000, "y": 10000}]}}
 _CALLOUTS = {"fakemapa": {"transform": {"xm": 0.0001, "ym": 0.0001, "xa": 0, "ya": 0}, "callouts": []}}
+
+
+def test_deduplicate_habits_preserves_distinct_windows_and_zones() -> None:
+    base = {"map": "fakemapa", "agent": "jett", "zone": "A", "k": 9, "n": 10}
+    habits = [
+        {**base, "key": "fake|habit", "label": "Strong"},
+        {**base, "key": "fake|t15", "label": "Defence at 0:15"},
+        {**base, "key": "fake|t30", "label": "Defence at 0:30"},
+        {**base, "key": "other|t15", "zone": "B", "label": "Defence at 0:15"},
+    ]
+    assert [item["key"] for item in deduplicate_habits(habits)] == ["fake|habit", "fake|t30", "other|t15"]
 
 
 @pytest.fixture
@@ -38,6 +49,17 @@ def fake_rounds(tmp_path: Path) -> list[dict]:
                 row["samples"][window][player_id] = [100, 100] if cloud else [9900, 9900]
         row["deaths"] = {}
     return rounds
+
+
+def test_roster_context_counts_only_sampled_defence_and_latest_player_match(fake_rounds: list[dict]) -> None:
+    roster, selected = roster_history(fake_rounds, "fake-t1", "all")
+    selected[0]["samples"]["t15"].pop("fake-p01")
+    context = roster_context(selected, "fake-t1", roster)
+    assert context["fake-p01"] == {"last_match": "2026-01-01", "defence_samples": {"fakemapa": 9}}
+    assert context["fake-p02"]["defence_samples"]["fakemapa"] == 10
+    for row in selected:
+        row["samples"]["t15"].pop("fake-p01", None)
+    assert roster_context(selected, "fake-t1", roster)["fake-p01"]["defence_samples"] == {"fakemapa": 0}
 
 
 def test_roster_history_uses_latest_eligible_match_and_last_ten_series(fake_rounds: list[dict]) -> None:
@@ -144,7 +166,7 @@ def test_timeline_event_order_distinct_features_and_source_totals(fake_rounds: l
 
 def test_export_writes_roster_and_matches_exported_cards(fake_rounds: list[dict], tmp_path: Path) -> None:
     series_info = {"fake-series-01": {"event": "VCT Fake", "scheduled_start": "2026-01-01T00:00:00Z"}}
-    metrics = {"vct": {"habits": [{"team": "Cloud9", "map": "fakemapa", "player": "Player01", "agent": "jett", "zone": "A", "k": 10, "n": 10, "league_k": 0, "league_n": 50}]}}
+    metrics = {"vct": {"habits": [{"team": "Cloud9", "map": "fakemapa", "player": "Player01", "agent": "jett", "zone": "A", "k": 9, "n": 10, "league_k": 0, "league_n": 50}]}}
     destination = tmp_path / "export"
     export_data(fake_rounds, _ZONES, _CALLOUTS, metrics, {}, {"fake-series-01": "vct"}, series_info, destination)
     index = json.loads((destination / "index.json").read_text())
@@ -153,7 +175,9 @@ def test_export_writes_roster_and_matches_exported_cards(fake_rounds: list[dict]
     assert set(document) == {"group", "team", "roster"}
     assert len(document["roster"]) == 5
     player = next(player for player in document["roster"] if player["player"] == "Player01")
-    assert set(player) == {"player", "agents", "lanes", "habits"}
+    assert set(player) == {"player", "agents", "lanes", "habits", "last_match", "defence_samples"}
+    assert player["last_match"] == "2026-01-01"
+    assert player["defence_samples"] == {"fakemapa": 10}
     assert player["agents"] == ["jett"]
     assert player["lanes"]["fakemapa"]["n"] == 10
     assert team["players"] and team["habits"]
@@ -187,7 +211,7 @@ def test_gc_export_timelines_use_the_same_pre_latest_history_as_team_cards(fake_
                 if player["team_id"] == "fake-t1":
                     player["team_name"] = "Cloud9 GC"
             rounds.append(row)
-    habit = {"team": "Cloud9 GC", "map": "fakemapa", "player": "Player01", "agent": "jett", "zone": "A", "k": 20, "n": 20, "league_k": 0, "league_n": 100}
+    habit = {"team": "Cloud9 GC", "map": "fakemapa", "player": "Player01", "agent": "jett", "zone": "A", "k": 19, "n": 20, "league_k": 0, "league_n": 100}
     destination = tmp_path / "gc"
     export_data(rounds, _ZONES, _CALLOUTS, {"gc": {"habits": [habit]}}, {}, groups, info, destination)
     index = json.loads((destination / "index.json").read_text())

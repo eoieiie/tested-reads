@@ -36,8 +36,8 @@ test("player habit history and goals persist, reset, and round-trip", async ({ p
   await habit.locator("input[type=range]").fill("0");
   await expect(habit.locator(".habit-total")).toHaveText("20/30 · 67%");
   await habit.locator("input[type=range]").fill("1");
-  const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
-  await expect(habit.getByLabel("Goal start")).toHaveValue(today);
+  const nextMatchDay = "2026-02-03";
+  await expect(habit.getByLabel("Goal start")).toHaveValue(nextMatchDay);
   await habit.getByLabel("Goal start").fill("2026-02-02");
   await habit.getByRole("button", { name: "Change this habit" }).click();
   await expect(habit.locator(".habit-comparison")).toContainText("Before 2026-02-02");
@@ -74,7 +74,7 @@ test("player habit history and goals persist, reset, and round-trip", async ({ p
   expect(widths.body).toBeLessThanOrEqual(widths.viewport);
   await habit.getByRole("button", { name: "Remove goal" }).click();
   await expect(habit.getByRole("button", { name: "Change this habit" })).toBeVisible();
-  await expect(habit.getByLabel("Goal start")).toHaveValue(today);
+  await expect(habit.getByLabel("Goal start")).toHaveValue(nextMatchDay);
 });
 
 test("opponent habits default to the selected map and reveal other maps on request", async ({ page }) => {

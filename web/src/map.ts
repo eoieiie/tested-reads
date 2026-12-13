@@ -34,7 +34,7 @@ export function densityLegendLabels(thresholds: number[]): string[] {
   });
 }
 
-export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight): void {
+export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight, markers: { number: number; u: number; v: number }[] = []): void {
   const bounds = canvas.getBoundingClientRect();
   const width = Math.max(1, bounds.width);
   const height = Math.max(1, bounds.height);
@@ -186,5 +186,37 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     context.textBaseline = "top";
     context.fillStyle = "#3e474c";
     context.fillText(zone.name, zone.u * width, Math.min(height - 15, zone.v * height + 14));
+  }
+  const placed: { x: number; y: number }[] = [];
+  for (const marker of markers) {
+    const originX = marker.u * width;
+    const originY = marker.v * height;
+    const offsets = [[0, 0], [26, 0], [-26, 0], [0, 26], [0, -26], [26, 26], [-26, -26]];
+    const positions = offsets.map(([dx, dy]) => ({
+      x: Math.max(11, Math.min(width - 11, originX + dx)),
+      y: Math.max(11, Math.min(height - 11, originY + dy)),
+    }));
+    const { x, y } = positions.find((position) => placed.every((other) => Math.hypot(position.x - other.x, position.y - other.y) >= 24)) ?? positions[0];
+    placed.push({ x, y });
+    if (x !== originX || y !== originY) {
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(originX, originY);
+      context.strokeStyle = "#7d251e";
+      context.lineWidth = 2;
+      context.stroke();
+    }
+    context.beginPath();
+    context.arc(x, y, 11, 0, Math.PI * 2);
+    context.fillStyle = "#7d251e";
+    context.fill();
+    context.strokeStyle = "#ffffff";
+    context.lineWidth = 2;
+    context.stroke();
+    context.font = "700 12px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = "#ffffff";
+    context.fillText(String(marker.number), x, y);
   }
 }

@@ -116,6 +116,8 @@ export interface RosterPlayer {
   agents: string[];
   lanes: Record<string, AttackLane>;
   habits: RosterHabit[];
+  last_match?: string | null;
+  defence_samples?: Record<string, number>;
 }
 
 export interface PlayerRoster {

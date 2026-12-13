@@ -26,6 +26,8 @@ describe("map canvas", () => {
       fill: vi.fn(),
       fillRect: vi.fn(),
       fillText: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
       drawImage: vi.fn(),
       save: vi.fn(),
       restore: vi.fn(),
@@ -79,6 +81,19 @@ describe("map canvas", () => {
       layer: { grid: 64, cells: [], spot: { u: 0.25, v: 0.35, name: "A Main" }, site: null },
     });
     expect(context.fillText).toHaveBeenCalledWith("Cast from: A Main", expect.any(Number), expect.any(Number));
+    drawMap(canvas, data, undefined, [
+      { number: 1, u: 0.1, v: 0.2 }, { number: 2, u: 0.3, v: 0.4 }, { number: 3, u: 0.5, v: 0.6 },
+    ]);
+    expect(context.fillText).toHaveBeenCalledWith("1", 32, 40);
+    expect(context.fillText).toHaveBeenCalledWith("2", 96, 80);
+    expect(context.fillText).toHaveBeenCalledWith("3", 160, 120);
+    drawMap(canvas, data, undefined, [
+      { number: 1, u: 0.5, v: 0.5 }, { number: 2, u: 0.5, v: 0.5 }, { number: 3, u: 0.5, v: 0.5 },
+    ]);
+    expect(context.fillText).toHaveBeenCalledWith("1", 160, 100);
+    expect(context.fillText).toHaveBeenCalledWith("2", 186, 100);
+    expect(context.fillText).toHaveBeenCalledWith("3", 134, 100);
+    expect(context.lineTo).toHaveBeenCalledWith(160, 100);
     vi.mocked(context.arc).mockClear();
     drawMap(canvas, data, {
       feature: "c",

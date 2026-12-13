@@ -31,6 +31,45 @@ export function visibleHabits(player: RosterPlayer, map: string, allMaps = false
   return player.habits.filter((habit) => habit.n >= 8 && (allMaps || habit.map.toLowerCase() === map.toLowerCase()));
 }
 
+/** Use the calendar day after the last match rather than the viewer's current date. */
+export function nextGoalDate(lastMatch: string | null | undefined): string {
+  if (!lastMatch || !/^\d{4}-\d{2}-\d{2}$/.test(lastMatch)) return "";
+  const date = new Date(`${lastMatch}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return "";
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Use the latest match contributing to this habit, not another map's later match. */
+export function habitDataThrough(habit: RosterHabit, lastMatch?: string | null): string | null {
+  return habit.series.map((series) => series.date.slice(0, 10)).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
+    .sort().at(-1) ?? lastMatch ?? null;
+}
+
+/** Summarize the selected map's lane and its matching opponent risk. */
+export function playerBrief(player: RosterPlayer, map: string, data?: TeamMapData): { label: string; text: string }[] {
+  const lane = player.lanes[map];
+  if (!lane || lane.n <= 0 || lane.share < 0.3) return [];
+  const qualifier = lane.share < 0.5 ? `Most used lane · ${Math.round(lane.share * 100)}% · ` : "";
+  const result = [{ label: "Your lane", text: `${qualifier}${lane.site} · ${Math.round(lane.share * lane.n)}/${lane.n} attack rounds` }];
+  const laneSite = spotSite(lane.site);
+  if (!data || !laneSite || data.map.toLowerCase() !== map.toLowerCase()) return result;
+  const candidates = [...(data.today ?? []), ...(data.utility ?? [])];
+  const risk = candidates.find((item) => item.side === "their_defence" && item.scope !== "other_map"
+    && (!item.map || item.map.toLowerCase() === map.toLowerCase()) && item.n > 0
+    && [item.site, item.spot, item.layer?.spot?.name, item.title].some((spot) => spot && spotSite(spot) === laneSite));
+  if (risk) {
+    const spot = risk.spot ?? risk.layer?.spot?.name;
+    const location = spot && !risk.title.toLowerCase().includes(spot.toLowerCase()) ? ` · ${spot}` : "";
+    result.push({ label: "Their risk", text: `${risk.title}${location} · ${risk.k}/${risk.n}` });
+    if (risk.plan) result.push({ label: "Today", text: risk.plan });
+    const rounds = (risk.watch ?? []).slice(0, 2).map((round) =>
+      `${round.opponent ? `vs ${round.opponent}` : "Opponent unavailable"} · ${round.event || "Event unavailable"} · Map ${round.map_number} Round ${round.round_number}`);
+    if (rounds.length) result.push({ label: "Rounds", text: rounds.join("; ") });
+  }
+  return result;
+}
+
 /** Select up to three numeric lines using the lane map and selected-map habits. */
 export function playerLines(player: RosterPlayer, selectedMap: string, opponents: Record<string, TeamMapData>): PlayerLine[] {
   const lines: PlayerLine[] = [];

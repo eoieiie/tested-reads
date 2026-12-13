@@ -30,7 +30,7 @@ from pipeline.recommend import (
     utility_to_clear,
     weak_spots,
 )
-from pipeline.roster import attack_lanes, habit_timelines, roster_history
+from pipeline.roster import attack_lanes, deduplicate_habits, habit_timelines, roster_context, roster_history
 from pipeline.chronology import parse_scheduled_start
 from pipeline.names import ability_name, agent_name, map_name as display_map
 from pipeline.team_names import display_team_names, team_id as team_identity
@@ -1306,13 +1306,15 @@ def export_data(
         index_groups[group].sort(key=lambda entry: entry["team"].casefold())
         lanes = attack_lanes(roster_rounds, cloud_team, roster, zones) if cloud_team else {}
         timelines = habit_timelines(player_map_inputs, roster, zones, series_info)
+        contexts = roster_context(roster_rounds, cloud_team, roster) if cloud_team else {}
         path = f"players/{'cloud9' if group == 'vct' else 'cloud9-gc'}.json"
         player_paths[group] = path
         documents[path] = {
             "team": cloud_name,
             "group": group,
             "roster": [
-                {"player": player["name"], "agents": player["agents"], "lanes": lanes[player_id], "habits": timelines[player_id]}
+                {"player": player["name"], "agents": player["agents"], "lanes": lanes[player_id],
+                 "habits": deduplicate_habits(timelines[player_id]), **contexts[player_id]}
                 for player_id, player in sorted(roster.items(), key=lambda item: (item[1]["name"].casefold(), item[0]))
             ],
         }

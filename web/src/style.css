@@ -922,8 +922,23 @@ main {
   margin: 3px 0;
 }
 
-.roster-meta {
+.roster-meta,
+.player-status {
   color: var(--muted);
+}
+
+.player-brief-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brief-card-heading h3 {
+  display: inline;
+}
+
+.brief-card-number {
+  font-weight: 700;
 }
 
 .player-habit {
@@ -1536,6 +1551,7 @@ dialog p {
   body.printing-player main > :not(.workspace),
   body.printing-player .workspace > :not(.detail-panel),
   body.printing-player .detail-panel > :not(.tab-content),
+  body.printing-player .shared-operator,
   body.printing-player .roster-card:not(.print-player-target),
   body.printing-player .print-player-target button {
     display: none;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RecommendationItem, RosterPlayer, TeamMapData } from "./data";
-import { formatHabitLine, playerLines, playerMap, spotSite, visibleHabits } from "./players";
+import { formatHabitLine, habitDataThrough, playerBrief, nextGoalDate, playerLines, playerMap, spotSite, visibleHabits } from "./players";
 
 const player: RosterPlayer = {
   player: "Fake Player", agents: ["Sova"],
@@ -24,6 +24,36 @@ const opponent = (map: string, utility: RecommendationItem[], today: Recommendat
 });
 
 describe("player cards", () => {
+  it("builds ordered selected-map lane, matched risk, plan and evidence lines", () => {
+    const risk = item("A Main", 5, { title: "Fake A setup", plan: "Clear A Main.", watch: [
+      { opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number: 4 },
+      { opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number: 8 },
+    ] });
+    expect(playerBrief(player, "haven", opponent("haven", [item("B Main", 100)], [risk]))).toEqual([
+      { label: "Your lane", text: "A · 6/10 attack rounds" },
+      { label: "Their risk", text: "Fake A setup · A Main · 7/10" },
+      { label: "Today", text: "Clear A Main." },
+      { label: "Rounds", text: "vs Fake Rival · Fake Event · Map 2 Round 4; vs Fake Rival · Fake Event · Map 2 Round 8" },
+    ]);
+    expect(playerBrief(player, "missing", opponent("haven", [risk]))).toEqual([]);
+    expect(playerBrief(player, "haven", opponent("haven", [item("A Main", 1)]))[1].text).toBe("A Main · 7/10");
+    expect(playerBrief(player, "haven", opponent("haven", [], []))).toEqual([{ label: "Your lane", text: "A · 6/10 attack rounds" }]);
+    expect(playerBrief({ ...player, lanes: { haven: { site: "A", n: 100, share: 0.29 } } }, "haven")).toEqual([]);
+    expect(playerBrief({ ...player, lanes: { haven: { site: "A", n: 100, share: 0.3 } } }, "haven")[0].text).toBe("Most used lane · 30% · A · 30/100 attack rounds");
+    expect(playerBrief({ ...player, lanes: { haven: { site: "A", n: 100, share: 0.5 } } }, "haven")[0].text).toBe("A · 50/100 attack rounds");
+  });
+
+  it("defaults goals to the next UTC calendar day, including year boundaries", () => {
+    expect(nextGoalDate("2025-04-12")).toBe("2025-04-13");
+    expect(nextGoalDate("2024-12-31")).toBe("2025-01-01");
+    expect(nextGoalDate(null)).toBe("");
+    const habit = { ...player.habits[0], series: [
+      { date: "2025-04-12T00:00:00Z", event: "Fake", k: 3, n: 4 },
+      { date: "2025-01-01T00:00:00Z", event: "Fake", k: 4, n: 6 },
+    ] };
+    expect(habitDataThrough(habit, "2025-08-30")).toBe("2025-04-12");
+    expect(habitDataThrough(player.habits[0], "2025-08-30")).toBe("2025-08-30");
+  });
   it("never summarizes a habit from another map or below the detail threshold", () => {
     const other = { ...player.habits[1], k: 19 };
     const short = { ...player.habits[0], n: 7, k: 7 };
