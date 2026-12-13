@@ -62,6 +62,16 @@ describe("brief helpers", () => {
     expect(selectBriefItems(team)[1].scope).toBe("other_map");
   });
 
+  it("keeps concise opponent and self-scout utility actions in the brief", () => {
+    const item = recommendation("Fake utility", 4, {
+      kind: "utility", plan: "Check A Main for Trapwire before you commit there.",
+      self_plan: "Vary where you set your Trapwire around A Main.",
+    });
+    const selected = selectBriefItems(teamData([item]));
+    expect(selected[0].plan).toBe("Check A Main for Trapwire before you commit there.");
+    expect(selected[0].self_plan).toBe("Vary where you set your Trapwire around A Main.");
+  });
+
   it("keeps only the highest-scoring other-map item in the brief", () => {
     const onMap = recommendation("On-map signal", 8, { scope: "on_map" });
     const lowerOtherMap = recommendation("Lower cross-map signal", 2, { scope: "other_map", map: "Ascent" });

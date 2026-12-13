@@ -327,7 +327,7 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
         "where they used it by 20 s after barriers drop "
         "(league Killjoy on Testmap: 17%)."
     )
-    assert item["plan"] == "Check for Turret set from A Main by 20 s after barriers drop. 6 of 6 uses came from there."
+    assert item["plan"] == "Check A Main for Turret before you commit there."
     assert item["stat"] == "6 of 6 uses · league 17%"
     assert item["validated"] is True
     assert item["watch"] and all("id" not in row for row in item["watch"])
@@ -335,16 +335,16 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
 
 def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
     assert _utility_plan("trapwire", "Trapwire", "A Main") == (
-        "Check for Trapwire set from A Main by 20 s after barriers drop."
+        "Check A Main for Trapwire before you commit there."
     )
     assert _utility_plan("recon-bolt", "Recon Bolt", "Mid Window") == (
-        "Watch for Recon Bolt cast from Mid Window by 20 s after barriers drop."
+        "Clear Mid Window early or play around the Recon Bolt info."
     )
 
 
 def test_unknown_utility_uses_the_thrown_plan() -> None:
     assert _utility_plan("unknown-ability", "Unknown Ability", "Mid Window") == (
-        "Watch for Unknown Ability cast from Mid Window by 20 s after barriers drop."
+        "Clear Mid Window early or play around the Unknown Ability info."
     )
     assert "cast spot" not in _utility_plan("unknown-ability", "Unknown Ability", "Mid Window")
 
@@ -553,6 +553,21 @@ def test_today_top3_prioritizes_three_of_a_kind_and_never_fills_with_habits() ->
 
     assert [item["title"] for item in selected] == ["Utility 1", "Utility 2", "Utility 3"]
     assert [item["use_today"] for item in items] == [True, True, True, False, False, False, False, False]
+
+
+def test_today_top3_marks_extra_passing_on_map_cards_as_coach_eligible() -> None:
+    """Keep the top three while exposing other gated standouts for personalization."""
+    items = [
+        {"feature": "c", "kind": "utility", "title": f"Utility {score}", "score": score,
+         "validated": True, "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100}
+        for score in range(5, 1, -1)
+    ]
+    excluded = {**items[-1], "feature": "s", "title": "Ungated"}
+    selected = today_top3(items + [excluded], use_today_features={"c"})
+    assert [item["title"] for item in selected] == ["Utility 5", "Utility 4", "Utility 3"]
+    assert items[-1]["use_today"] is True
+    assert items[-1]["scope"] == "on_map"
+    assert excluded["use_today"] is False
 
 
 def test_today_top3_fills_in_on_map_all_maps_other_map_then_descriptive_order() -> None:

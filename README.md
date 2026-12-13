@@ -4,7 +4,7 @@ VALORANT opponent scouting for Cloud9 and Game Changers coaches
 
 ## A preparation case
 
-On Ascent, NRG's skuba (Vyse) cast Razorvine from Mid Market in 10 of 20 defence rounds in which he used it by 20 s after barriers drop; the comparable league rate was 12%. Evidence includes Map 3 Rounds 7 and 4 against G2 Esports and Map 1 Round 12 against Leviatán Esports, both at VCT Americas - Stage 2 2025. A coach can prepare players to check for Razorvine set from Mid Market by 20 s after barriers drop.
+On Haven, FlyQuest Red's Jazzyk1ns (Killjoy) cast Turret from C Garage in 48 of 76 defence rounds in which they used it by 20 s after barriers drop; the comparable league rate was 20%. Evidence includes Map 5 Rounds 11 and 10 against Shopify Rebellion Gold at Game Changers NA - Split 1 2026. Plan: Check C Garage for Turret before you commit there.
 
 ## What it does
 
@@ -20,7 +20,7 @@ On Ascent, NRG's skuba (Vyse) cast Razorvine from Mid Market in 10 of 20 defence
 - Ratings and pins reorder reads to your style; your profile stays in your browser and can be exported or imported.
 - The Players tab offers a one-page card per Cloud9 player: their utility at your lane, their Operator angle on your lane, and your own readable habit.
 - Track habits by event, set a change-this-habit goal, and explore progress with the date slider.
-- In the demo, select Swimtrek Blue on Lotus, open Coach, and apply Trap-first to bring a new read into Use today.
+- In the demo, select FlyQuest Red on Pearl, open Coach, and apply Trap-first: B Hall · Turret replaces A Main · Haunt in Use today. This example profile adds a new read on 2 of 141 Cloud9-opponent team-maps and 6 of 321 team-maps overall.
 
 ## How the reads are checked
 

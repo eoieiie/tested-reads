@@ -225,8 +225,8 @@ def _item(
 def _utility_plan(ability: str, display_ability: str, spot: str) -> str:
     """Describe an early check for placed or thrown utility."""
     if ability.lower() in _PLACED_UTILITY_ABILITIES:
-        return f"Check for {display_ability} set from {spot} by 20 s after barriers drop."
-    return f"Watch for {display_ability} cast from {spot} by 20 s after barriers drop."
+        return f"Check {spot} for {display_ability} before you commit there."
+    return f"Clear {spot} early or play around the {display_ability} info."
 
 
 def attack_plan(
@@ -486,7 +486,7 @@ def utility_to_clear(
                 ),
                 validated=validated,
                 headline=f"{spot} · {display_ability} in first 20 s",
-                plan=f"{_utility_plan(ability, display_ability, spot)} {k} of {n} uses came from there.",
+                plan=_utility_plan(ability, display_ability, spot),
                 matches_seen=matches_seen,
                 matches_total=matches_total,
             )
@@ -1030,11 +1030,12 @@ def today_top3(
     for item in ordered:
         if not _is_passing_item(item):
             continue
-        result.append(item)
         item["scope"] = "on_map"
         item["use_today"] = True
-        if len(result) == 3:
-            return result
+        if len(result) < 3:
+            result.append(item)
+    if len(result) == 3:
+        return result
     other_candidates = sorted(
         (
             item

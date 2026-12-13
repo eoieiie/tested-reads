@@ -6,9 +6,9 @@ test.afterEach(async ({ page }) => {
 });
 
 for (const width of [1280, 390]) {
-  test(`NRG Lotus watch reference and map legend are readable at ${width}px`, async ({ page }) => {
+  test(`NRG Ascent watch reference and map legend are readable at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/?team=nrg&map=lotus");
+    await page.goto("/?team=nrg&map=ascent");
     await page.locator(".today-section .today-card").first().getByRole("button", { name: "Rounds to watch" }).click();
     const row = page.locator(".today-section .watch-row").first();
     await expect(row.locator(".watch-row-meta")).toContainText(/vs .+ · .+ · \d{4}-\d{2}-\d{2}/);
@@ -386,6 +386,12 @@ test("self-scout uses private-team copy and labels the block", async ({ page }) 
       stat: "2/3", plan: "Not the self plan", use_today: true, matches_seen: 2,
       passes: true, validated: true, k: 2, n: 3, rate: 2 / 3, league_k: 1, league_n: 3,
       league_rate: 1 / 3, score: 1, watch: [], layer: null,
+    }, {
+      feature: "c", kind: "utility", title: "Synthetic utility", headline: "Synthetic utility",
+      self_headline: "Your fake utility", self_plan: "Vary where you set your Trapwire around A Main.",
+      line: "Fake aggregate", stat: "2/3", plan: "Check A Main for Trapwire before you commit there.",
+      use_today: true, passes: true, validated: true, k: 2, n: 3, rate: 2 / 3,
+      league_k: 1, league_n: 3, league_rate: 1 / 3, score: 0.5, watch: [], layer: null,
     }];
     await route.fulfill({ response, json: data });
   });
@@ -393,9 +399,11 @@ test("self-scout uses private-team copy and labels the block", async ({ page }) 
 
   await expect(page.getByRole("heading", { name: "What opponents can read about you" })).toBeVisible();
   await expect(page.locator(".self-scout-tag")).toHaveText("Self-scout");
-  await expect(page.locator(".today-card")).toContainText("Synthetic self headline");
-  await expect(page.locator(".today-card")).toContainText("Synthetic self plan");
-  await expect(page.locator(".today-card")).not.toContainText("Synthetic public headline");
+  await expect(page.locator(".today-card").first()).toContainText("Synthetic self headline");
+  await expect(page.locator(".today-card").first()).toContainText("Synthetic self plan");
+  await expect(page.locator(".today-card").first()).not.toContainText("Synthetic public headline");
+  await expect(page.locator(".today-card").nth(1)).toContainText("Vary where you set your Trapwire around A Main.");
+  await expect(page.locator(".today-card").nth(1)).not.toContainText("Check A Main for Trapwire before you commit there.");
 });
 
 test("Brief opens a printable one-page PDF with eligible standout cards", async ({ page }) => {
@@ -415,7 +423,7 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
     data.data_period = { start: "2025-01-16", end: "2025-08-31" };
     const top = {
       feature: "a40", title: "Synthetic brief top", headline: "Synthetic brief headline", line: "Fake aggregate",
-      stat: "6/8 · league 4/8", plan: "Synthetic brief plan", use_today: true, matches_seen: 4,
+      stat: "6/8 · league 4/8", plan: "Check A Main for Trapwire before you commit there.", use_today: true, matches_seen: 4,
       passes: true, validated: true, k: 6, n: 8, rate: 0.75, league_k: 4, league_n: 8,
       league_rate: 1 / 3, score: 4, watch: [], scope: "on_map",
       layer: { name: "Synthetic brief layer", grid: 10, cells: [[1, 2, 1]], spot: null, site: null },
@@ -436,6 +444,7 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
   await expect(brief.locator(".brief-header")).toContainText("Matches Jan 2025 – Aug 2025");
   await expect(brief.locator(".brief-card")).toHaveCount(2);
   await expect(brief.locator(".brief-card").first().locator(".brief-stat")).toContainText("seen in 4 matches");
+  await expect(brief.locator(".brief-card").first()).toContainText("Check A Main for Trapwire before you commit there.");
   await expect(brief.locator(".brief-card").nth(1).locator("h3")).toHaveText("Sunset · Synthetic brief other map");
   await expect(brief.locator(".brief-map .legend-title")).toHaveText("Synthetic brief layer");
   await expect(brief.locator(".brief-notice")).toContainText("Official GRID esports data");
@@ -618,6 +627,7 @@ test("player cards show only measured entries with at least eight rounds", async
   await page.goto("/?data=fake&team=fake-alpha&tab=habits");
   const rows = page.locator(".habit-row");
   const cards = page.locator(".player-card");
+  await expect(cards.first()).toBeVisible();
   const count = await cards.count();
   expect(count).toBeGreaterThan(0);
   expect(count).toBeLessThanOrEqual(5);
@@ -642,7 +652,9 @@ test("default page separates recommendation grids and formats About coverage", a
   const defaultMap = index.default.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter: string) => letter.toUpperCase());
   await page.goto("/");
   await expect(page.locator(".section-heading .eyebrow")).toContainText(`${defaultTeam.team} · ${defaultMap}`);
-  await expect(page.locator(".today-section .today-card")).toHaveCount(2);
+  await expect(page.locator(".today-section .today-card")).toHaveCount(3);
+  await expect(page.locator(".on-map-grid .today-card")).toHaveCount(3);
+  await expect(page.locator(".other-map-grid .today-card")).toHaveCount(0);
 
   const mixedTeam = index.groups.vct.find((team) => team.slug === "nrg");
   const mixedMap = mixedTeam.maps.find((map) => map.map === "corrode").map;

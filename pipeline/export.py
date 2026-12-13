@@ -580,12 +580,12 @@ def _self_scout_copy(item: dict[str, Any]) -> tuple[str, str]:
             return (
                 f"Your {ability} was set from {spot} in {k} of the {n} defence rounds where you used it by 20 s after barriers drop "
                 f"(league {agent} on {map_label}: {league}%).",
-                f"Review your {ability} set from {spot} by 20 s after barriers drop.",
+                f"Vary where you set your {ability} around {spot}.",
             )
         return (
             f"Your {ability} was cast from {spot} in {k} of the {n} defence rounds where you used it by 20 s after barriers drop "
             f"(league {agent} on {map_label}: {league}%).",
-            f"Review your {ability} cast from {spot} by 20 s after barriers drop.",
+            f"Vary where you cast your {ability} around {spot}.",
         )
     if kind == "attack_plan":
         site = str(item.get("site", "unknown"))
@@ -840,16 +840,20 @@ def _today_scopes(items: list[dict[str, Any]]) -> set[str]:
     return scopes
 
 
-def _choose_default_map(
-    maps: list[tuple[str, int, int, list[dict[str, Any]]]],
-) -> str | None:
-    """Choose by exported on-map reads and series rounds, retaining the old fallback."""
-    if not maps:
+def _choose_default_team_map(
+    candidates: list[tuple[str, str, str, int, list[dict[str, Any]]]],
+) -> dict[str, str] | None:
+    """Choose an opponent team-map by on-map reads, defence rounds, and names."""
+    if not candidates:
         return None
-    counts = [sum(item.get("scope") != "other_map" for item in today) for _, _, _, today in maps]
-    if not any(counts):
-        return min(maps, key=lambda item: (-item[2], item[0]))[0]
-    return min(zip(maps, counts), key=lambda entry: (-entry[1], -entry[0][1], entry[0][0]))[0][0]
+    _, slug, map_name, _, _ = min(
+        candidates,
+        key=lambda item: (
+            -sum(card.get("scope") != "other_map" for card in item[4]),
+            -item[3], item[0].casefold(), item[2].casefold(), item[1],
+        ),
+    )
+    return {"team": slug, "map": map_name}
 
 
 def _prune_stale_exports(root: Path, files: dict[str, bytes]) -> None:
@@ -1276,7 +1280,7 @@ def export_data(
             ],
         }
 
-    cloud9_opponents, cloud9_vct_series, cloud9_opponents_by_event = _cloud9_series_opponents(
+    cloud9_opponents, _, cloud9_opponents_by_event = _cloud9_series_opponents(
         grouped_rounds,
         display_names,
         series_info,
@@ -1293,33 +1297,13 @@ def export_data(
                 today_counts_by_map, hidden_tabs_by_map, feature_counts_by_map, opponent_team_maps,
             ),
         }
-    default_entry: dict[str, str] | None = None
-    latest_vct_series = max(
-        (record for records in cloud9_vct_series.values() for record in records),
-        key=lambda record: (record[0], record[1]),
-        default=None,
-    )
-    if latest_vct_series is not None:
-        _start, latest_series_id, opponent = latest_vct_series
-        series_rounds = Counter(
-            str(row.get("map", "")).lower()
-            for row in grouped_rounds["vct"]
-            if str(row.get("series_id", "")) == latest_series_id
-        )
-        map_rounds: list[tuple[str, int, int, list[dict[str, Any]]]] = []
-        for (group, team, map_name), rows in team_maps.items():
-            if group != "vct" or team != opponent:
-                continue
-            rounds_in_latest = sum(str(row.get("series_id", "")) == latest_series_id for row in rows)
-            if rounds_in_latest:
-                map_rounds.append((map_name, series_rounds[map_name], rounds_in_latest, today_by_map[(group, team, map_name)]))
-        selected_map = _choose_default_map(map_rounds)
-        if selected_map is not None:
-            display_name = display_names["vct"].get(opponent, opponent)
-            default_entry = {
-                "team": team_slugs[(f"vct:{opponent}", display_name)],
-                "map": selected_map,
-            }
+    default_entry = _choose_default_team_map([
+        (name, slug, map_name, len(rows), today_by_map[(group, team, map_name)])
+        for (group, team, map_name), rows in team_maps.items()
+        for name in [display_names[group].get(team, team)]
+        for slug in [team_slugs[(f"{group}:{team}", name)]]
+        if slug in cloud9_opponents
+    ])
 
     headline = {
         group: _utility_headline(validation_for_index[group])

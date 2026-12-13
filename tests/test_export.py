@@ -16,7 +16,7 @@ from pipeline.extract import extract_series
 
 from pipeline.export import (
     ExportError,
-    _choose_default_map,
+    _choose_default_team_map,
     _item_layer,
     _map_layer,
     _operator_layers,
@@ -66,14 +66,31 @@ def test_watch_context_uses_only_safe_opponent_names(tmp_path: Path) -> None:
         ),
         ([("alpha", 20, 12, [{}]), ("bravo", 25, 10, [{}])], "bravo"),
         ([("bravo", 20, 10, [{}]), ("alpha", 20, 10, [{}])], "alpha"),
-        ([("alpha", 25, 10, [{"scope": "other_map"}]), ("bravo", 20, 12, [])], "bravo"),
-        ([("bravo", 25, 10, []), ("alpha", 20, 10, [])], "alpha"),
+        ([("alpha", 25, 10, [{"scope": "other_map"}]), ("bravo", 20, 12, [])], "alpha"),
+        ([("bravo", 25, 10, []), ("alpha", 20, 10, [])], "bravo"),
         ([], None),
     ],
 )
 def test_choose_default_map(maps: list[tuple[str, int, int, list[dict]]], expected: str | None) -> None:
-    """Rank exported on-map reads, series rounds, and the original fallback."""
-    assert _choose_default_map(maps) == expected
+    """Rank exported on-map reads, defence rounds, and map names."""
+    candidates = [("Team", "team", name, rounds, today) for name, rounds, _, today in maps]
+    selected = _choose_default_team_map(candidates)
+    assert (selected["map"] if selected else None) == expected
+
+
+def test_choose_default_team_map_ranks_opponents_by_on_map_cards_rounds_and_name() -> None:
+    """Count only on-map cards, then use defence rounds and team/map names."""
+    cards = [{"scope": "on_map"}] * 3
+    candidates = [
+        ("Zulu", "zulu", "ascent", 200, cards[:2] + [{"scope": "other_map"}]),
+        ("Bravo", "bravo", "haven", 80, cards),
+        ("Alpha", "alpha", "lotus", 80, cards),
+        ("Alpha", "alpha", "haven", 80, cards),
+        ("Charlie", "charlie", "lotus", 79, cards),
+    ]
+    assert _choose_default_team_map(candidates) == {"team": "alpha", "map": "haven"}
+    assert _choose_default_team_map([]) is None
+    assert _choose_default_team_map([("Zulu", "zulu", "ascent", 100, []), ("Alpha", "alpha", "haven", 50, [])]) == {"team": "zulu", "map": "ascent"}
 
 
 _ZONES = {
@@ -654,7 +671,8 @@ def test_self_scout_copy_uses_second_person_for_each_card_kind() -> None:
     assert utility_headline.startswith("Your ") and "set from A Main" in utility_headline
     assert "league Killjoy on Ascent: 50%" in utility_headline
     assert "4 of the 8 defence rounds where you used it by 20 s after barriers drop" in utility_headline
-    assert utility_plan == "Review your Turret set from A Main by 20 s after barriers drop."
+    assert utility_plan == "Vary where you set your Turret around A Main."
+    assert _self_scout_copy({"kind": "utility", "ability": "recon-bolt", "spot": "Mid Window"})[1] == "Vary where you cast your Recon Bolt around Mid Window."
     assert attack_headline.startswith("Your lighter site") and attack_plan.startswith("Review these rounds")
     assert weak_headline.startswith("You won 2/8 rounds") and weak_plan.startswith("Review these rounds")
     common_headline, common_plan = _self_scout_copy(
@@ -834,7 +852,7 @@ def test_cloud9_default_and_opponents_use_scheduled_series_order(tmp_path: Path)
     index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
     opponent = json.loads((tmp_path / "teams" / "opponent" / "secondmap.json").read_text(encoding="utf-8"))
 
-    assert index["default"] == {"team": "opponent", "map": "secondmap"}
+    assert index["default"] == {"team": "opponent", "map": "testmap"}
     assert index["cloud9_opponents"] == ["opponent"]
     assert opponent["self_scout"] is False
 
