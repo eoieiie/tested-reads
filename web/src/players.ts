@@ -1,9 +1,18 @@
 import type { RecommendationItem, RosterHabit, RosterPlayer, TeamMapData } from "./data";
+import { featureLabel, formatKn } from "./format";
 
 export type PlayerLine =
   | { kind: "utility"; map: string; item: RecommendationItem }
   | { kind: "operator"; map: string; spot: string; k: number; n: number }
   | { kind: "habit"; habit: RosterHabit };
+
+/** Describe a measured defensive habit consistently across player views. */
+export function formatHabitLine(habit: { zone: string; label: string; k: number; n: number; map?: string }, selectedMap: string): string {
+  const timing = habit.label.match(/^Defence at (\d+:\d{2})$/i);
+  const description = timing ? `Defence at ${habit.zone} by ${timing[1]}` : `Holds ${habit.zone} on defence`;
+  const map = habit.map && habit.map.toLowerCase() !== selectedMap.toLowerCase() ? ` · ${featureLabel(habit.map)}` : "";
+  return `${description} · ${formatKn(habit.k, habit.n)}${map}`;
+}
 
 /** Prefer the selected map, falling back to the best-covered available map. */
 export function playerMap(player: RosterPlayer, map: string): string | null {

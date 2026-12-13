@@ -55,7 +55,7 @@ import {
   type PrepFirst,
 } from "./coach";
 import { COACH_PRESETS } from "./coachPresets";
-import { playerLines, playerMap } from "./players";
+import { formatHabitLine, playerLines, playerMap } from "./players";
 import { recomputeUntil, sortEventsByDate, splitAtGoal } from "./habits";
 import "./style.css";
 
@@ -321,7 +321,7 @@ if (mount) {
     const events = sortEventsByDate(habit.by_event, habit.series);
     const goalDate = goalDates.get(id) ?? new Date().toLocaleDateString("en-CA");
     return `<section class="player-habit" data-habit-index="${habitIndex}">
-      <h4>${escapeHtml(featureLabel(habit.map))} · ${escapeHtml(featureLabel(habit.agent))} · ${escapeHtml(habit.zone)} · ${escapeHtml(habit.label)}</h4>
+      <h4>${escapeHtml(featureLabel(habit.agent))} · ${escapeHtml(formatHabitLine(habit, state?.map ?? ""))}</h4>
       <div class="habit-events">${events.map((entry) => `<div class="habit-event"><span class="habit-event-name">${escapeHtml(entry.event)}</span><div class="habit-event-row"><span class="habit-bar"><span style="width:${entry.n ? Math.max(0, Math.min(100, 100 * entry.k / entry.n)) : 0}%"></span></span><span>${formatKn(entry.k, entry.n)}</span></div></div>`).join("")}</div>
       ${dates.length ? `<label class="habit-date-label">Through <output class="habit-date">${escapeHtml(date)}</output><input type="range" data-action="habit-date" min="0" max="${dates.length - 1}" value="${dates.indexOf(date)}" aria-label="History date for ${escapeHtml(habit.label)} ${escapeHtml(habit.zone)}"></label>` : "<p>No dated history</p>"}
       <p class="habit-total">${habitMetric(recomputeUntil(habit.series, date))}</p>
@@ -335,15 +335,13 @@ if (mount) {
     const lines = playerLines(player, map, opponentMaps);
     return `<article class="roster-card" data-player-card="${index}">
       <div class="roster-card-head"><h3>${escapeHtml(player.player)}</h3><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button></div>
-      <p>${escapeHtml(roster.team)}</p>
-      ${player.agents.length ? `<p>${escapeHtml(player.agents.map((agent) => agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent)).join(", "))}</p>` : ""}
-      ${chosenMap ? `<p>${escapeHtml(featureLabel(chosenMap))}${chosenMap !== map ? " · other map" : ""}</p>` : ""}
-      ${lane ? `<p>Attack · ${escapeHtml(lane.site)} · ${formatPercent(lane.share)} · ${lane.n} rounds</p>` : ""}
+      <p class="roster-meta">${escapeHtml([roster.team, player.agents.map((agent) => agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent)).join(", "), chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : ""].filter(Boolean).join(" · "))}</p>
+      ${lane ? `<p><strong>Lane</strong> · Attack at ${escapeHtml(lane.site)} in ${formatPercent(lane.share)} of ${lane.n} rounds</p>` : ""}
       ${lines.map((line) => {
-        if (line.kind === "utility") return `<p>${escapeHtml(line.item.agent!.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(line.item.agent!))} ${escapeHtml(line.item.ability!.toLowerCase() === "zero-point" ? "ZERO/POINT" : featureLabel(line.item.ability!))} at ${escapeHtml(line.item.spot!)} · ${formatKn(line.item.k, line.item.n)}${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
-        if (line.kind === "operator") return `<p>Operator at ${escapeHtml(line.spot)} · ${line.k} of ${line.n} Operator rounds${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
+        if (line.kind === "utility") return `<p><strong>Their utility</strong> · ${escapeHtml(line.item.agent!.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(line.item.agent!))} ${escapeHtml(line.item.ability!.toLowerCase() === "zero-point" ? "ZERO/POINT" : featureLabel(line.item.ability!))} at ${escapeHtml(line.item.spot!)} · ${formatKn(line.item.k, line.item.n)}${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
+        if (line.kind === "operator") return `<p><strong>Their Operator</strong> · Operator at ${escapeHtml(line.spot)} · ${line.k} of ${line.n} Operator rounds${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""}</p>`;
         const habit = line.habit;
-        return `<p>You: ${escapeHtml(habit.label)} · ${formatKn(habit.k, habit.n)}</p>`;
+        return `<p><strong>Your habit</strong> · ${escapeHtml(formatHabitLine(habit, map))}</p>`;
       }).join("")}
       <button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>
       ${openPlayerHabits.has(player.player) ? `<div class="player-habits">${player.habits.map((habit, habitIndex) => habit.n >= 8 ? playerHabit(player, habit, habitIndex) : "").join("") || "<p>No measured habits yet.</p>"}</div>` : ""}

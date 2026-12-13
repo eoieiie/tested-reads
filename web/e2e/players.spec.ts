@@ -40,6 +40,7 @@ test("player cards use the group roster, fall back by map and print one card", a
         .filter((card) => getComputedStyle(card).display !== "none");
       document.body.dataset.printed = visible.map((card) => card.querySelector("h3")?.textContent).join(",");
       document.body.dataset.printHeader = getComputedStyle(document.querySelector<HTMLElement>(".topbar")!).display;
+      document.body.dataset.printHabit = visible[0]?.querySelector(".player-habit h4")?.textContent ?? "";
     };
   });
   await page.goto("/?data=fake&team=fake-bravo");
@@ -49,16 +50,19 @@ test("player cards use the group roster, fall back by map and print one card", a
   await page.getByRole("navigation", { name: "Analysis tabs" }).getByRole("button", { name: "Players", exact: true }).click();
   const cards = page.locator(".roster-card");
   await expect(cards).toHaveCount(2);
-  await expect(cards.first()).toContainText("Attack · A · 60% · 10 rounds");
+  await expect(cards.first().locator(".roster-meta")).toHaveText("Cloud9 · Sova · Fakemapa");
+  await expect(cards.first()).toContainText("Lane · Attack at A in 60% of 10 rounds");
   await expect(cards.first()).toContainText("Sova Recon Bolt at A Site · 6/10");
   await expect(cards.first()).toContainText("Operator at A Site · 5 of 10 Operator rounds");
   await expect(cards.first()).not.toContainText("B Main");
-  await expect(cards.first()).toContainText("You: Strong · 7/10");
+  await expect(cards.first()).toContainText("Your habit · Holds A Main on defence · 7/10");
   await expect(cards.nth(1)).toContainText("Other · other map");
   await expect(cards.nth(1)).toContainText("Sova Recon Bolt at B Window · 6/10 · Other");
   await expect(cards.nth(1)).toContainText("Operator at B Main · 4 of 10 Operator rounds · Other");
-  await expect(cards.nth(1)).toContainText("You: Lean · 8/20");
+  await expect(cards.nth(1)).toContainText("Your habit · Holds B Main on defence · 8/20 · Other");
   await expect(cards.nth(1)).not.toContainText("league");
+  await cards.nth(1).getByRole("button", { name: "Habits", exact: true }).click();
+  await expect(cards.nth(1).locator(".player-habit h4")).toHaveText("Jett · Holds B Main on defence · 8/20 · Other");
   await page.setViewportSize({ width: 1280, height: 720 });
   const widths = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth, body: document.body.scrollWidth }));
   expect(widths.document).toBeLessThanOrEqual(widths.viewport);
@@ -67,8 +71,24 @@ test("player cards use the group roster, fall back by map and print one card", a
   await cards.nth(1).getByRole("button", { name: "Print player" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-printed", "Fake Two");
   await expect(page.locator("body")).toHaveAttribute("data-print-header", "none");
+  await expect(page.locator("body")).toHaveAttribute("data-print-habit", "Jett · Holds B Main on defence · 8/20 · Other");
   await page.emulateMedia({ media: "screen" });
   await expect(cards).toHaveCount(2);
+});
+
+test("the default team and map show readable measured player lines", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('.tab-button[data-tab="players"]').click();
+  const cards = page.locator(".roster-card");
+  await expect(cards.first()).toBeVisible();
+  for (const label of ["Lane", "Their utility", "Their Operator", "Your habit"]) {
+    expect(await cards.locator("p > strong", { hasText: label }).count()).toBeGreaterThan(0);
+  }
+  const habitLines = cards.locator("p").filter({ has: page.locator("strong", { hasText: "Your habit" }) });
+  for (const line of await habitLines.all()) {
+    await expect(line).toContainText(/(?:defence|Defence).*\d+\/\d+/);
+    await expect(line).not.toContainText(/Your habit\s*·\s*(?:Strong|Lean|Changes often)\s*·/);
+  }
 });
 
 test("Players is hidden for each Cloud9 roster team", async ({ page }) => {

@@ -875,6 +875,10 @@ main {
   margin: 3px 0;
 }
 
+.roster-meta {
+  color: var(--muted);
+}
+
 .player-habit {
   margin-top: 8px;
   padding-top: 8px;
