@@ -3,13 +3,13 @@
 This project was built with Junie CLI run headless from task files, following the rules in `.junie/AGENTS.md`.
 Each run must pass build, pytest, Vitest, Playwright and the public-text check before it is committed.
 
-- Junie commits: 74 of 88 repository commits through the last Junie commit
-- First and last Junie commit dates: 2026-12-06 / 2026-12-14
-- Junie commits with a verify line: 51
-- pytest passed, first / latest: 176 / 256
-- Vitest passed, first / latest: 37 / 113
-- Playwright passed, first / latest: 17 / 106
-- Latest tests diff: functions 236->236, asserts 1276->1276, deleted files 0
+- Junie commits: 80 of 95 repository commits through the last Junie commit
+- First and last Junie commit dates: 2026-12-06 / 2026-12-15
+- Junie commits with a verify line: 55
+- pytest passed, first / latest: 176 / 271
+- Vitest passed, first / latest: 37 / 126
+- Playwright passed, first / latest: 17 / 120
+- Latest tests diff: functions 251->251, asserts 1342->1342, deleted files 0
 - Regenerate: `python tools/junie_log.py`
 
 | Date | Hash | Title | pytest passed | tests diff | Vitest passed | Playwright passed | public text |
@@ -88,3 +88,9 @@ Each run must pass build, pytest, Vitest, Playwright and the public-text check b
 | 2026-12-14 | 92be3b9 | Use today cards with evidence under the action and aligned buttons, brief meta line under the big number, square full-width brief map, every brief on one printed page | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 101 | 98 | rc 0 |
 | 2026-12-14 | 5267380 | Brief map markers, ability icons and labels drawn fully inside the square map | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 110 | 102 | rc 0 |
 | 2026-12-14 | 5526156 | Brief map ability disc drawn above the cast-from leader | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 113 | 106 | rc 0 |
+| 2026-12-15 | 0e7afbc | Round context extraction, ultimate slots and situation round cells with an additive export check | 262 | functions 236->242, asserts 1276->1305, deleted files 0 | 113 | 106 | rc 0 |
+| 2026-12-15 | 876fb0a | Left page menu with live counts, big key numbers on the first page and an Attack plan page | 262 | functions 242->242, asserts 1305->1305, deleted files 0 | 115 | 113 | rc 0 |
+| 2026-12-15 | 1cd1ed6 | Context job and situation, map pool, veto and composition aggregates exported as new keys | - | - | - | - | - |
+| 2026-12-15 | 2e756db | Situations page with live counts by side, round, buy, score and ultimates, saved situations, map pool and compositions | 271 | functions 250->251, asserts 1341->1342, deleted files 0 | 120 | 116 | rc 0 |
+| 2026-12-15 | c0b8c5b | Map drawn as a smooth walkable shape with site zones instead of grid dots | - | - | - | - | - |
+| 2026-12-15 | 3c42508 | Smooth site zones, clear site labels, fewer map islands and a compact map pool | 271 | functions 251->251, asserts 1342->1342, deleted files 0 | 126 | 120 | rc 0 |
