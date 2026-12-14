@@ -174,11 +174,33 @@ export function placeMarkers(
   });
 }
 
+/** Redraw only when the independently sized map area changes materially. */
+export function observeMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight, markers: { number: number; u: number; v: number }[] = []): ResizeObserver {
+  const area = canvas.parentElement!;
+  let { width, height } = area.getBoundingClientRect();
+  let pixelRatio = window.devicePixelRatio || 1;
+  drawMap(canvas, data, selected, markers);
+  const observer = new ResizeObserver(() => {
+    const bounds = area.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+    const nextPixelRatio = window.devicePixelRatio || 1;
+    if (Math.abs(bounds.width - width) < 1 && Math.abs(bounds.height - height) < 1 && nextPixelRatio === pixelRatio) return;
+    width = bounds.width;
+    height = bounds.height;
+    pixelRatio = nextPixelRatio;
+    drawMap(canvas, data, selected, markers);
+  });
+  observer.observe(area);
+  return observer;
+}
+
 export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight, markers: { number: number; u: number; v: number }[] = []): void {
-  const bounds = canvas.getBoundingClientRect();
+  const bounds = canvas.parentElement!.getBoundingClientRect();
   const width = Math.max(1, bounds.width);
   const height = Math.max(1, bounds.height);
   const pixelRatio = window.devicePixelRatio || 1;
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
   canvas.width = Math.round(width * pixelRatio);
   canvas.height = Math.round(height * pixelRatio);
   const context = canvas.getContext("2d");

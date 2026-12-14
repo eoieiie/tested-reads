@@ -110,11 +110,11 @@
   .recommendation-detail { color: var(--ink-2); }
   .coach-card-actions, .coach-note, .coach-note-input, .coach-reason { order: 10; color: var(--ink-2); }
   .panel, .coach-question, .coach-panel, .watch-panel, dialog { border-radius: 18px; background: var(--face); color: var(--ink); }
-  .map-panel { min-height: 500px; padding: 20px 22px; margin-top: 39px; }
+  .map-panel { height: calc(100% - 39px); min-height: 500px; padding: 20px 22px; margin-top: 39px; }
   .panel-heading { flex-wrap: wrap; gap: 8px; }
   .panel-heading h2 { font: 700 18px 'Barlow Condensed', sans-serif; }
   .panel-heading .map-read { display: flex; align-items: center; gap: 6px; color: var(--hot); font: 600 13px Barlow, sans-serif; }
-  #map-canvas { min-height: 280px; border-radius: 12px; background: #101012; }
+  #map-canvas { border-radius: 12px; background: #101012; }
   .map-legend, .legend-title, .map-caption { color: var(--ink-3); font-size: 12px; }
   .marker-key-symbol { color: var(--hot); }
   .route-key-symbol { color: #fff; }
@@ -218,7 +218,7 @@
   @media (max-width: 1179px) {
     .first-screen-grid { grid-template-columns: minmax(0,1fr); }
     .today-grid { grid-template-columns: minmax(0,1fr) !important; }
-    .map-panel { margin-top: 0; }
+    .map-panel { height: 500px; margin-top: 0; }
     .detail-panel { grid-template-columns: minmax(0,1fr); }
   }
   @media (max-width: 700px) {
@@ -1843,6 +1843,9 @@ dialog p {
 .brief-card .brief-also, .brief-card .brief-evidence, .brief-card .brief-coach-note, .brief-card .utility-route { color: var(--ink-2); font-size: 12.5px; }
 .brief-also .ability-icon { margin-right: 5px; vertical-align: middle; }
 .brief-map canvas { width: 100%; height: auto; min-height: 300px; flex: none; border: 0; border-radius: 12px; background: #101012; }
+.map-area { position: relative; min-width: 0; min-height: 280px; flex: 1 1 0; }
+.brief-map-area { width: 100%; min-height: 300px; flex: none; aspect-ratio: 2 / 1; }
+.map-area canvas { position: absolute; top: 0; left: 0; min-height: 0; }
 .brief-map .legend-title, .brief-legend { margin: 8px 0 0; color: var(--ink-2); font-size: 12.5px; }
 .brief-notice { padding: 0; border: 0; color: var(--ink-2); font-size: 10.5px; }
 .brief-page .agent-badge, body.printing-player .agent-badge { display: inline-flex; width: 26px; height: 26px; flex: 0 0 26px; align-items: center; justify-content: center; border-radius: 50%; font: 700 11px 'Barlow Condensed', sans-serif; vertical-align: middle; }
@@ -1867,6 +1870,8 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   .brief-page { height: auto; min-height: 100vh; padding: 10mm; gap: 5mm; overflow: visible; }
   .brief-layout { height: auto; flex: none; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 5mm; }
   .brief-items { overflow: visible; }
+  .brief-map-area { display: contents; }
+  .brief-map-area canvas { position: static; width: 100% !important; height: auto !important; min-height: 300px; }
   .brief-card { break-inside: avoid; }
   .brief-print { display: none; }
   body.printing-player, body.printing-player * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

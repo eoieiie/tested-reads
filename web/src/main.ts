@@ -49,7 +49,7 @@ import {
   groupWatchRounds,
   recommendationDetail,
 } from "./format";
-import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, routeCallout, type MapHighlight } from "./map";
+import { densityColors, densityLegendLabels, densityThresholds, observeMap, mapRenderMode, routeCallout, type MapHighlight } from "./map";
 import { parseUrlState, serializeUrlState, type AppState, type TabId } from "./state";
 import {
   cardFacets,
@@ -463,9 +463,7 @@ if (mount) {
     const canvas = mount?.querySelector<HTMLCanvasElement>("#map-canvas");
     if (!canvas || !mapData) return;
     const highlight = activeMapHighlight ?? undefined;
-    drawMap(canvas, mapData, highlight);
-    resizeObserver = new ResizeObserver(() => drawMap(canvas, mapData!, highlight));
-    resizeObserver.observe(canvas);
+    resizeObserver = observeMap(canvas, mapData, highlight);
   };
 
   const render = (): void => {
@@ -651,13 +649,14 @@ if (mount) {
       mount.innerHTML = `<main class="brief-page">
         <header class="brief-header">${appLogo()}<div class="brief-title"><span class="brief-brand">Tested Reads</span><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1></div><p class="selection-period">${escapeHtml(matchPeriod)}</p><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}</section>
-          <section class="brief-map"><h2>Use today on the map</h2><canvas id="brief-map" data-render="${briefRenderMode}" data-route="${briefRoute}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
+          <section class="brief-map"><h2>Use today on the map</h2><div class="map-area brief-map-area"><canvas id="brief-map" data-render="${briefRenderMode}" data-route="${briefRoute}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas></div><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
         </div>
         <footer class="brief-notice">Official GRID esports data is provided for this hackathon and shown only as aggregates. The repository and the app contain aggregates of this data only. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</footer>
       </main>`;
       const briefCanvas = mount.querySelector<HTMLCanvasElement>("#brief-map");
       if (briefCanvas) {
-        drawMap(briefCanvas, mapData, topItem?.layer ? {
+        resizeObserver?.disconnect();
+        resizeObserver = observeMap(briefCanvas, mapData, topItem?.layer ? {
           feature: topItem.feature,
           ability: topItem.ability,
           approach: topItem.approach?.zone,
@@ -714,7 +713,7 @@ if (mount) {
       </section>` : ""}
         <div class="map-panel panel">
           <div class="panel-heading"><h2>${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h2><span>Defence tendencies</span>${mapRead ? `<span class="map-read">${pictureIcon(readIconKind(mapRead), 18)}${escapeHtml(formatCardHeadline(mapRead))}</span>` : ""}</div>
-          <canvas id="map-canvas" data-layer="${escapeHtml(mapLayerName)}" data-ring="${escapeHtml(ringLabel)}" data-render="${renderMode}" data-route="${hasRoute ? "true" : "false"}" aria-label="Map density with sites and zones" role="img"></canvas>
+          <div class="map-area"><canvas id="map-canvas" data-layer="${escapeHtml(mapLayerName)}" data-ring="${escapeHtml(ringLabel)}" data-render="${renderMode}" data-route="${hasRoute ? "true" : "false"}" aria-label="Map density with sites and zones" role="img"></canvas></div>
           ${mapLegend}
         </div>
       </div>

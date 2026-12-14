@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapData } from "./data";
-import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, placeMarkers, routeCallout, routeGeometry } from "./map";
+import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, observeMap, placeMarkers, routeCallout, routeGeometry } from "./map";
 import haven from "../public/data/maps/haven.json";
 
 describe("map canvas", () => {
@@ -142,6 +142,43 @@ describe("map canvas", () => {
     expect(densityLegendLabels([1, 2, 3, 4, 5])).toEqual(["1", "2", "3", "4", "5+"]);
   });
 
+  it("sizes from the independent area and ignores subpixel observer changes", () => {
+    const bounds = { width: 320.25, height: 200.25 };
+    const area = { getBoundingClientRect: () => bounds };
+    const getContext = vi.fn(() => null);
+    const canvas = { width: 0, height: 0, style: { width: "", height: "" }, parentElement: area, getContext } as unknown as HTMLCanvasElement;
+    const observed = vi.fn();
+    let callback: ResizeObserverCallback;
+    const windowStub = { devicePixelRatio: 2 };
+    vi.stubGlobal("window", windowStub);
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(notify: ResizeObserverCallback) { callback = notify; }
+      observe = observed;
+    });
+    const data: MapData = { map: "fake", grid: 1, cells: [], sites: [], zones: [], callouts: [] };
+    const observer = observeMap(canvas, data);
+    expect(observed).toHaveBeenCalledWith(area);
+    expect([canvas.style.width, canvas.style.height, canvas.width, canvas.height]).toEqual(["320.25px", "200.25px", 641, 401]);
+    callback!([], observer);
+    bounds.width = 0;
+    bounds.height = 0;
+    callback!([], observer);
+    bounds.width = 320.25;
+    bounds.height = 200.25;
+    bounds.width += 0.75;
+    bounds.height += 0.75;
+    callback!([], observer);
+    expect(getContext).toHaveBeenCalledTimes(1);
+    bounds.width += 0.25;
+    callback!([], observer);
+    expect(getContext).toHaveBeenCalledTimes(2);
+    expect([canvas.style.width, canvas.style.height, canvas.width, canvas.height]).toEqual(["321.25px", "201px", 643, 402]);
+    windowStub.devicePixelRatio = 1;
+    callback!([], observer);
+    expect([canvas.width, canvas.height]).toEqual([321, 201]);
+    vi.unstubAllGlobals();
+  });
+
   it("draws aggregate density, site labels, and the selected site", () => {
     vi.stubGlobal("window", { devicePixelRatio: 1 });
     const context = {
@@ -173,7 +210,8 @@ describe("map canvas", () => {
     const canvas = {
       width: 0,
       height: 0,
-      getBoundingClientRect: () => ({ width: 320, height: 200 }),
+      style: { width: "", height: "" },
+      parentElement: { getBoundingClientRect: () => ({ width: 320, height: 200 }) },
       getContext: () => context,
     } as unknown as HTMLCanvasElement;
     const data: MapData = {
@@ -299,7 +337,8 @@ describe("map canvas", () => {
       stroke: vi.fn(),
     } as unknown as CanvasRenderingContext2D;
     const canvas = {
-      getBoundingClientRect: () => ({ width: 320, height: 200 }),
+      style: { width: "", height: "" },
+      parentElement: { getBoundingClientRect: () => ({ width: 320, height: 200 }) },
       getContext: () => context,
     } as unknown as HTMLCanvasElement;
     const data: MapData = {
@@ -367,7 +406,8 @@ describe("map canvas", () => {
     const canvas = {
       width: 0,
       height: 0,
-      getBoundingClientRect: () => ({ width: 320, height: 200 }),
+      style: { width: "", height: "" },
+      parentElement: { getBoundingClientRect: () => ({ width: 320, height: 200 }) },
       getContext: () => context,
     } as unknown as HTMLCanvasElement;
     const data: MapData = {

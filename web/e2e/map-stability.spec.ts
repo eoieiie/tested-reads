@@ -1,0 +1,60 @@
+import { expect, test } from "@playwright/test";
+
+test.use({ deviceScaleFactor: 2 });
+
+for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+  for (const [name, url, selector] of [
+    ["Lotus", "/?team=swimtrek-blue&map=lotus", ".map-panel canvas"],
+    ["default", "/", ".map-panel canvas"],
+    ["brief", "/?view=brief&team=flyquest-red&map=haven", ".brief-map canvas"],
+    ["players", "/?team=flyquest-red&map=haven&tab=players", ".map-panel canvas"],
+    ["opponent habits", "/?team=flyquest-red&map=haven&tab=habits", ".map-panel canvas"],
+  ]) {
+    test(`${name} map and page stay stable at ${viewport.width}px on Retina`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(url);
+      const canvas = page.locator(selector);
+      await expect(canvas).toBeVisible();
+      const skip = page.locator('[data-action="coach-skip"]');
+      if (await skip.isVisible()) await skip.click();
+      if (name === "players" || name === "opponent habits") {
+        await expect(page.locator(`[data-action="tab"][data-tab="${name === "players" ? "players" : "habits"}"]`)).toHaveAttribute("aria-current", "page");
+      }
+      await page.evaluate(() => document.fonts.ready);
+      const before = await canvas.evaluate((element) => ({
+        canvas: element.getBoundingClientRect().height,
+        page: document.documentElement.scrollHeight,
+      }));
+      await page.waitForTimeout(1500);
+      const after = await canvas.evaluate((element) => ({
+        canvas: element.getBoundingClientRect().height,
+        page: document.documentElement.scrollHeight,
+      }));
+      expect(after).toEqual(before);
+    });
+  }
+}
+
+for (const [url, selector] of [
+  ["/?team=swimtrek-blue&map=lotus", ".map-panel canvas"],
+  ["/?view=brief&team=flyquest-red&map=haven", ".brief-map canvas"],
+]) {
+  test(`map redraws to its independent area after resizing ${url}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(url);
+    const canvas = page.locator(selector);
+    await expect(canvas).toBeVisible();
+    const skip = page.locator('[data-action="coach-skip"]');
+    if (await skip.isVisible()) await skip.click();
+    const before = await canvas.evaluate((element) => element.getBoundingClientRect().width);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => {
+      const bounds = element.parentElement!.getBoundingClientRect();
+      return Math.abs(parseFloat(element.style.width) - bounds.width) < 1
+        && Math.abs(parseFloat(element.style.height) - bounds.height) < 1
+        && element.width === Math.round(parseFloat(element.style.width) * devicePixelRatio)
+        && element.height === Math.round(parseFloat(element.style.height) * devicePixelRatio);
+    })).toBe(true);
+    expect(await canvas.evaluate((element) => element.getBoundingClientRect().width)).toBeGreaterThan(before);
+  });
+}
