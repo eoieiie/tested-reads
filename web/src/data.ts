@@ -1,3 +1,5 @@
+import type { SituationCube } from "./situations";
+
 export type DataRoot = "data" | "data-fake";
 export type GroupName = "vct" | "gc";
 
@@ -253,7 +255,15 @@ export interface TeamMapData {
   habit_items?: RecommendationItem[];
   players: PlayerCard[];
   operator?: OperatorSummary;
-  situations?: { cells: { n: number }[] };
+  situations?: SituationCube;
+  comps?: { agents: string[]; played: number; won: number }[];
+}
+
+export interface TeamProfile {
+  map_pool: Record<string, { played: number; won: number }>;
+  after_timeout: { n: number; won: number };
+  league_after_timeout: { n: number; won: number };
+  veto?: { bans: Record<string, number>; picks: Record<string, number>; veto_series: number };
 }
 
 export interface OperatorSummary {
@@ -280,6 +290,7 @@ export interface MapMarker {
 
 export interface MapData {
   map: string;
+  league_situations?: Partial<Record<GroupName, SituationCube | null>>;
   grid: number;
   cells: DensityCell[];
   sites: MapMarker[];

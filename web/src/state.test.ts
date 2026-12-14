@@ -98,4 +98,11 @@ describe("URL state", () => {
       notice: "",
     }, "?item=old")).not.toContain("item=");
   });
+
+  it("round trips situation filters without affecting legacy links", () => {
+    const state = parseUrlState("?view=situations&sit=attack,gun,full,behind,2%2B", index);
+    expect(state.sit).toEqual({ side: "attack", round: "gun", buy: "full", score: "behind", ults: "2+" });
+    expect(parseUrlState(serializeUrlState(state, ""), index).sit).toEqual(state.sit);
+    expect(parseUrlState("?tab=utility", index).sit).toBeUndefined();
+  });
 });

@@ -2,6 +2,7 @@ import type { MapData, MapLayer } from "./data";
 import { abilityColors, abilityIconKind, abilityPaths } from "./icons";
 
 export interface MapHighlight {
+  siteShares?: Record<string, number>;
   feature?: string;
   text?: string;
   zone?: string;
@@ -546,6 +547,11 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(letter, point.x, point.y);
+    if (selected?.siteShares && letter in selected.siteShares) {
+      context.font = "600 12px Barlow, sans-serif";
+      context.fillStyle = colors.label;
+      context.fillText(`${Math.round(selected.siteShares[letter] * 100)}% of plants`, point.x, Math.min(height - 8, point.y + 22));
+    }
   }
 
   for (const zone of data.zones) {

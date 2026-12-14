@@ -1,5 +1,6 @@
 import { abilityClass, type AbilityClass } from "./abilities";
 import type { RecommendationItem } from "./data";
+import { situationOptions, type SituationFilter } from "./situations";
 
 export const COACH_STORAGE_KEY = "tested-reads:coach";
 const QUESTION_STORAGE_KEY = "tested-reads:coach-question";
@@ -39,6 +40,7 @@ export interface CoachProfile {
   hidden?: string[];
   notes: Record<string, string>;
   goals: CoachGoal[];
+  situations?: { name: string; filter: SituationFilter }[];
 }
 
 export interface CoachStorageLike {
@@ -113,6 +115,13 @@ function validateProfile(value: unknown): CoachProfile {
     return { key: event.key, verdict: event.verdict as CoachVerdict, facets: { ...event.facets }, t: event.t };
   });
   const goals = (value.goals ?? []) as unknown[];
+  if (value.situations !== undefined && (!Array.isArray(value.situations) || value.situations.length > 8
+    || !value.situations.every((entry) => isRecord(entry) && typeof entry.name === "string" && isRecord(entry.filter)
+      && Object.keys(entry.filter).length === 5
+      && (Object.keys(situationOptions) as (keyof SituationFilter)[]).every((key) =>
+        (situationOptions[key] as readonly unknown[]).includes((entry.filter as Record<string, unknown>)[key]))))) {
+    throw new TypeError("not a Tested Reads coach file");
+  }
   if (!value.pins.every((pin) => typeof pin === "string")
     || (value.hidden !== undefined && (!Array.isArray(value.hidden) || !value.hidden.every((key) => typeof key === "string")))
     || !goals.every((goal) => isRecord(goal) && typeof goal.player === "string" && typeof goal.habit_key === "string"
@@ -129,6 +138,7 @@ function validateProfile(value: unknown): CoachProfile {
     hidden: [...(value.hidden as string[] | undefined ?? [])],
     notes: { ...value.notes } as Record<string, string>,
     goals: (goals as CoachGoal[]).map((goal) => ({ ...goal })),
+    ...(value.situations !== undefined ? { situations: (value.situations as NonNullable<CoachProfile["situations"]>).map((entry) => ({ name: entry.name, filter: { ...entry.filter } })) } : {}),
   };
 }
 

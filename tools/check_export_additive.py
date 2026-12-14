@@ -65,20 +65,38 @@ def check_exports(root: Path, ref: str = "HEAD") -> tuple[int, int, int]:
     return compared, added, failures
 
 
-def main() -> int:
+def count_new_files(root: Path, ref: str = "HEAD") -> tuple[int, int]:
+    """Count newly added public JSON files and team profiles without naming them."""
+    directory = "web/public/data"
+    listing = subprocess.run(
+        ["git", "ls-tree", "-r", "--name-only", ref, "--", directory],
+        cwd=root, capture_output=True, text=True, check=True,
+    )
+    existing = set(listing.stdout.splitlines())
+    new = [path for path in (root / directory).rglob("*.json")
+           if path.is_file() and path.relative_to(root).as_posix() not in existing]
+    return len(new), sum(path.name == "profile.json" and path.parent.parent.name == "teams" for path in new)
+
+
+def main(ref: str = "HEAD") -> int:
     """Print aggregate comparison counts and return a failure status when needed."""
     try:
         root = Path(subprocess.run(
             ["git", "rev-parse", "--show-toplevel"], capture_output=True,
             text=True, check=True,
         ).stdout.strip())
-        compared, added, failures = check_exports(root)
+        compared, added, failures = check_exports(root, ref)
+        new_files, profiles = count_new_files(root, ref)
     except (OSError, subprocess.CalledProcessError):
         print("files compared: 0, new keys: 0, failures: 1")
         return 2
     print(f"files compared: {compared}, new keys: {added}, failures: {failures}")
+    print(f"new files: {new_files}, profiles: {profiles}")
     return int(failures > 0)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    if len(sys.argv) > 2:
+        print("usage: check_export_additive.py [base-ref]", file=sys.stderr)
+        sys.exit(2)
+    sys.exit(main(sys.argv[1] if len(sys.argv) == 2 else "HEAD"))

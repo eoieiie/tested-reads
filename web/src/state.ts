@@ -1,4 +1,5 @@
 import type { IndexData } from "./data";
+import { parseSituation, serializeSituation, type SituationFilter } from "./situations";
 
 export type TimeWindow = "0-20" | "20-40";
 export type TabId = "attack_plan" | "utility" | "weak_spots" | "habits" | "players";
@@ -12,6 +13,7 @@ export interface AppState {
   view?: ViewId;
   item: string;
   notice: string;
+  sit?: SituationFilter;
 }
 
 const tabs: TabId[] = ["attack_plan", "utility", "weak_spots", "habits", "players"];
@@ -67,6 +69,7 @@ export function parseUrlState(search: string, index: IndexData): AppState {
     view,
     item: params.get("item") ?? "",
     notice: notices.join(" "),
+    ...(params.has("sit") ? { sit: parseSituation(params.get("sit")) } : {}),
   };
 }
 
@@ -77,6 +80,8 @@ export function serializeUrlState(state: AppState, search: string): string {
   params.set("t", state.t);
   params.set("tab", state.tab);
   if (state.view) params.set("view", state.view);
+  if (state.sit) params.set("sit", serializeSituation(state.sit));
+  else params.delete("sit");
   if (state.item) {
     params.set("item", state.item);
   } else {

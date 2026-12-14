@@ -77,6 +77,18 @@ class MemoryStorage implements CoachStorageLike {
 }
 
 describe("coach profile", () => {
+  it("exports, imports and resets saved situations and validates their filters", () => {
+    const saved = { name: "Defence · Full buy", filter: { buy: "full" as const, score: "any" as const, side: "defence" as const, round: "any" as const, ults: "any" as const } };
+    const profile = { ...emptyProfile(), situations: [saved] };
+    expect(parseCoachProfile(exportCoachProfile(profile)).situations).toEqual([saved]);
+    const store = createCoachStore(new MemoryStorage());
+    store.save(profile);
+    expect(store.get().situations).toEqual([saved]);
+    store.reset();
+    expect(store.get().situations ?? []).toEqual([]);
+    expect(() => parseCoachProfile(JSON.stringify({ ...profile, situations: Array(9).fill(saved) }))).toThrow();
+    expect(() => parseCoachProfile(JSON.stringify({ ...profile, situations: [{ ...saved, filter: { ...saved.filter, buy: "invalid" } }] }))).toThrow();
+  });
   it("hides and unpins reads, replaces them, and preserves them across profile storage", () => {
     const cards = [item("One", 4), item("Two", 3), item("Three", 2), item("Four", 1)];
     const key = cardKey("Fake Team", "fakemapa", cards[0]);

@@ -126,6 +126,13 @@ def main() -> int:
             context_data=context,
             preserve_existing=True,
         )
+        sizes = [path.stat().st_size for path in output_directory.rglob("*") if path.is_file()]
+        oversize = sum(size >= 1_000_000 for size in sizes)
+        report("all.export.public_files", len(sizes))
+        report("all.export.public_max_bytes", max(sizes, default=0))
+        report("all.export.oversize_files", oversize)
+        if oversize:
+            raise ValueError("public export exceeds file size limit")
         report("all.export.files", int(result["files"]))
         report("all.export.total_kb", float(result["total_kb"]))
         report("all.export.teams", int(result["teams"]))

@@ -3,7 +3,7 @@
 import json
 from types import SimpleNamespace
 
-from tools.check_export_additive import check_exports, compare_values, main
+from tools.check_export_additive import check_exports, compare_values, count_new_files, main
 
 
 def test_compare_values_checks_nested_objects_and_arrays():
@@ -35,3 +35,14 @@ def test_check_exports_against_temporary_json(tmp_path, monkeypatch, capsys):
     assert check_exports(tmp_path) == (1, 0, 1)
     path.unlink()
     assert check_exports(tmp_path) == (1, 0, 1)
+
+
+def test_count_new_files_counts_profiles_without_listing_names(tmp_path, monkeypatch):
+    old = tmp_path / "web/public/data/old.json"
+    profile = tmp_path / "web/public/data/teams/example/profile.json"
+    extra = tmp_path / "web/public/data/maps/extra.json"
+    for path in (old, profile, extra):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr("tools.check_export_additive.subprocess.run", lambda *args, **kwargs: SimpleNamespace(stdout="web/public/data/old.json\n"))
+    assert count_new_files(tmp_path) == (2, 1)

@@ -12,10 +12,10 @@ async function installCards(page: Page): Promise<void> {
       })), layer: { grid: 1, cells: [], spot: null, site: null },
     }));
     data.utility = data.today;
-    data.situations = { cells: [{ n: 10 }] };
+    data.situations = { dims: ["side", "round", "buy", "score", "ults"], fields: [], sites: ["A"], cells: [["defence", "gun", "full", "tied", "1", 10, 6, 2, 4, 3, [5], [2], [1], [1]]] };
     await route.fulfill({ response, json: data });
   });
-  await page.route("**/data-fake/teams/fake-alpha/profile.json", (route) => route.fulfill({ json: { map_pool: [{ map: "fakemapa" }] } }));
+  await page.route("**/data-fake/teams/fake-alpha/profile.json", (route) => route.fulfill({ json: { map_pool: { fakemapa: { played: 2, won: 1 } }, after_timeout: { n: 0, won: 0 }, league_after_timeout: { n: 0, won: 0 } } }));
 }
 
 test("KPI strip reflects the index and menu pages follow browser history", async ({ page, request }) => {
@@ -42,10 +42,10 @@ test("KPI strip reflects the index and menu pages follow browser history", async
   await page.locator('.side-nav-item[data-view="situations"]').click();
   await expect(page).toHaveURL(/view=situations/);
   await expect(page.locator('.side-nav-item[data-view="situations"]')).toHaveAttribute("aria-current", "page");
-  await expect(page.locator("main > .detail-panel")).toContainText("10 team rounds on fakemapa");
+  await expect(page.locator(".situation-result")).toContainText("6 of 10 rounds");
   await page.locator('.side-nav-item[data-view="pool"]').click();
-  await expect(page.locator("main > .detail-panel li")).toHaveCount(1);
-  await expect(page.locator("main > .detail-panel li")).toHaveText("fakemapa");
+  await expect(page.locator(".pool-row")).toHaveCount(1);
+  await expect(page.locator(".pool-row")).toContainText("fakemapa");
   await page.locator('.side-nav-item[data-view="today"]').click();
   for (const item of await page.locator('.side-nav-item[data-action="view"]').all()) {
     const view = await item.getAttribute("data-view");

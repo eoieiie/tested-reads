@@ -15,6 +15,7 @@ import {
   type RosterPlayer,
   type TeamEntry,
   type TeamMapData,
+  type TeamProfile,
 } from "./data";
 import {
   formatGroupCoverage,
@@ -74,6 +75,7 @@ import { COACH_PRESETS } from "./coachPresets";
 import { formatHabitLine, habitDataThrough, nextGoalDate, playerBrief, playerLines, playerMap, playerRisk, playerStatus, visibleHabits } from "./players";
 import { recomputeUntil, sortEventsByDate, splitAtGoal } from "./habits";
 import { abilityColors, abilityIcon, abilityMention, agentBadge, appLogo, pictureIcon, readIconKind } from "./icons";
+import { defaultSituation, serializeSituation, situationOptions, siteRanking, sumCells, type SituationFilter } from "./situations";
 import "./style.css";
 
 const mount = document.querySelector<HTMLDivElement>("#app");
@@ -94,7 +96,7 @@ if (mount) {
   let watchPanelLocation: "today" | "list" | "" = "";
   let showAllWatch = false;
   let hiddenOpen = false;
-  let mapPool: unknown[] | null = null;
+  let teamProfile: TeamProfile | null = null;
   let operatorLayerActive = false;
   let habitView: "players" | "operator" = "players";
   let allOpponentHabitMaps = false;
@@ -280,6 +282,7 @@ if (mount) {
       ${also.map((entry) => `<p class="today-also">${abilityIcon(entry.ability, 18)}<span class="also-copy">${escapeHtml(formatAlsoItem(entry, teamData?.self_scout)).replace(/^(.*?)( · )(\d+%)/, '<span class="also-title">$1</span>$2<span class="also-rate">$3</span>')}</span></p>`).join("")}
       ${route ? `<p class="utility-route">${escapeHtml(route)}</p>` : ""}
       ${seen ? `<p class="today-seen">${escapeHtml(seen)}</p>` : ""}
+      ${location === "today" ? formatBriefEvidence((item.watch ?? []).slice(1)).map((round) => `<p class="today-extra-evidence">${escapeHtml(round)}</p>`).join("") : ""}
       <div class="today-actions">
       ${item.watch?.length ? `<button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>` : ""}
       ${detail ? `<details class="recommendation-details"><summary>Details</summary><p class="recommendation-detail">${escapeHtml(detail)}${item.feature === "c" ? " Early = buy phase through 20 s after barriers drop." : ""}</p></details>` : ""}
@@ -477,7 +480,9 @@ if (mount) {
     resizeObserver?.disconnect();
     const canvas = mount?.querySelector<HTMLCanvasElement>("#map-canvas");
     if (!canvas || !mapData) return;
-    const highlight = activeMapHighlight ?? undefined;
+    const highlight = state?.view === "situations" && teamData
+      ? { siteShares: Object.fromEntries(siteRanking(sumCells(teamData.situations, state.sit ?? defaultSituation), (state.sit ?? defaultSituation).side).map((site) => [site.site, site.share])) }
+      : activeMapHighlight ?? undefined;
     resizeObserver = observeMap(canvas, mapData, highlight);
   };
 
@@ -638,7 +643,7 @@ if (mount) {
       }).join("");
       mount.innerHTML = `<main class="brief-page">
         <header class="brief-header">${appLogo()}<div class="brief-title"><span class="brief-brand">Tested Reads</span><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1></div><p class="selection-period">${escapeHtml(matchPeriod)}</p><button class="brief-print" data-action="print-brief">Print</button></header>
-        <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}</section>
+        <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}${coachProfile.situations?.length ? `<div class="brief-situations"><strong>Saved situations</strong>${coachProfile.situations.map(({ name, filter }) => { const sum = sumCells(teamData!.situations, filter); return `<div>${escapeHtml(name)} · ${sum.won} of ${sum.n} rounds${sum.n >= 8 ? ` · ${formatPercent(sum.won / sum.n)}` : ""}</div>`; }).join("")}</div>` : ""}</section>
           <section class="brief-map"><h2>Use today on the map</h2><div class="map-area brief-map-area"><canvas id="brief-map" data-render="${briefRenderMode}" data-route="${briefRoute}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><canvas id="brief-map-print" style="display:none" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas></div><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
         </div>
         <footer class="brief-notice">Official GRID esports data is provided for this hackathon and shown only as aggregates. The repository and the app contain aggregates of this data only. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</footer>
@@ -684,7 +689,14 @@ if (mount) {
     const group = index.groups.vct.some((entry) => entry.slug === state!.team) ? "vct" : "gc";
     const difference = index.headline[group].difference;
     const holder = teamData.operator?.fallback === "all_maps" ? teamData.operator.all_maps?.main_holder : teamData.operator?.main_holder;
-    const poolMaps = mapPool ?? maps;
+    const poolMaps: [string, { played: number; won: number } | null][] = teamProfile?.map_pool
+      ? Object.entries(teamProfile.map_pool).sort((a, b) => b[1].played - a[1].played || a[0].localeCompare(b[0]))
+      : maps.map((entry) => [entry.map, null]);
+    const filter = state.sit ?? defaultSituation;
+    const situation = sumCells(teamData.situations, filter);
+    const league = sumCells(mapData.league_situations?.[group], filter);
+    const sites = siteRanking(situation, filter.side);
+    const labels: Record<string, string> = { side: "Their side", round: "Round", buy: "Buy", score: "Score", ults: "Ultimates ready", attack: "Attack", defence: "Defence", any: "Any", pistol: "Pistol", second: "2nd round", gun: "Gun round", eco: "Eco", force: "Force", full: "Full", ahead: "Ahead", tied: "Tied", behind: "Behind" };
     const visibleAttack = teamData.attack_plan.filter((item) => !coachProfile.hidden?.includes(coachKeyFor(item)));
     const visibleUtility = teamData.utility.filter((item) => !coachProfile.hidden?.includes(coachKeyFor(item)));
     const pages = [
@@ -694,7 +706,7 @@ if (mount) {
       { view: "habits", title: "Habits", number: String((teamData.habit_items ?? []).filter((item) => !coachProfile.hidden?.includes(coachKeyFor(item))).length + teamData.weak_spots.filter((item) => !coachProfile.hidden?.includes(coachKeyFor(item))).length), icon: "scan", show: Boolean(teamData.habits.length || teamData.habit_items?.length || teamData.weak_spots.length || teamData.players.length || maps.length > 1) },
       { view: "players", title: "Players", number: String(rosterData?.roster.length ?? 0), icon: "drone", show: hasRoster },
       { view: "operator", title: "Operator", number: holder && holder.n ? formatPercent(holder.k / holder.n) : "", icon: "scope", show: Boolean(holder) },
-      { view: "situations", title: "Situations", number: String(teamData.situations?.cells.reduce((sum, cell) => sum + cell.n, 0) ?? 0), icon: "weak", show: Boolean(teamData.situations?.cells.length) },
+      { view: "situations", title: "Situations", number: String(teamData.situations?.cells.reduce((sum, cell) => sum + cell[5], 0) ?? 0), icon: "weak", show: Boolean(teamData.situations?.cells.length) },
       { view: "pool", title: "Map pool", number: String(poolMaps.length), icon: "wall", show: Boolean(poolMaps.length) },
       { view: "brief", title: "Brief", number: "", icon: "camera", show: true },
     ] as const;
@@ -725,8 +737,8 @@ if (mount) {
       </div>
       ${state.view === "today" || state.view === "attack" || state.view === "utility" || state.view === "operator" || state.view === "players" || state.view === "habits" ? `<div class="first-screen-grid">
       ${state.view === "today" ? `<section class="today-section" aria-labelledby="today-title">
-        ${firstVisitQuestion()}
         <h1 id="today-title">${todayTitle}</h1>
+        ${firstVisitQuestion()}
         ${todayContent}
         ${hidden.length ? `<div class="hidden-reads"><button class="text-button" data-action="hidden-toggle">Hidden (${hidden.length}) · ${hiddenOpen ? "Close" : "Show"}</button>${hiddenOpen ? `<ul>${hidden.map((key) => `<li>${escapeHtml(key.split("|").at(-1) ?? "")} <button class="text-button" data-action="coach-hide" data-card-key="${escapeHtml(key)}">Unhide</button></li>`).join("")}</ul>` : ""}</div>` : ""}
         ${movedOut}
@@ -738,8 +750,13 @@ if (mount) {
           ${mapLegend}
         </div>
       </div>` : ""}
-      ${state.view === "situations" ? `<section class="detail-panel panel"><h1>Situations</h1><p>${teamData.situations?.cells.reduce((sum, cell) => sum + cell.n, 0) ?? 0} team rounds on ${escapeHtml(teamData.map)}</p></section>` : ""}
-      ${state.view === "pool" ? `<section class="detail-panel panel"><h1>Map pool</h1><ul>${poolMaps.map((entry) => typeof entry === "object" && entry !== null && "map" in entry ? `<li>${escapeHtml(String(entry.map))}</li>` : "").join("")}</ul></section>` : ""}
+      ${state.view === "situations" ? `<section class="situations-page"><h1>Situations</h1>
+        <div class="saved-situations">${(coachProfile.situations ?? []).map((saved, i) => `<button class="situation-chip" data-action="situation-load" data-index="${i}">${escapeHtml(saved.name)}</button>`).join("")}<button class="situation-chip" data-action="situation-save" ${(coachProfile.situations?.length ?? 0) >= 8 ? "disabled" : ""}>Save</button></div>
+        <div class="situation-filters">${(Object.keys(situationOptions) as (keyof SituationFilter)[]).map((key) => `<div class="filter-row"><span>${labels[key]}</span><div>${situationOptions[key].map((value) => `<button class="situation-chip${filter[key] === value ? " selected" : ""}" data-action="situation-filter" data-dimension="${key}" data-value="${value}" aria-pressed="${filter[key] === value}">${labels[value] ?? value}</button>`).join("")}</div></div>`).join("")}</div>
+        <div class="situation-layout"><div class="situation-column"><article class="situation-card"><h2>Their round win rate here</h2><div class="situation-result">${situation.n >= 8 ? `<strong>${formatPercent(situation.won / situation.n)}</strong>` : ""}<span>${situation.won} of ${situation.n} rounds</span></div><div class="comparison-bar"><i style="width:${situation.n ? situation.won / situation.n * 100 : 0}%"></i></div><small>League · ${league.won} of ${league.n} rounds ${league.n ? `· ${formatPercent(league.won / league.n)}` : ""}</small><div class="comparison-bar league"><i style="width:${league.n ? league.won / league.n * 100 : 0}%"></i></div><div class="situation-metrics"><div><strong>${situation.n ? formatPercent(situation.op / situation.n) : "—"}</strong><span>Operator rounds</span></div><div><strong>${situation.n ? formatPercent(situation.fk / situation.n) : "—"}</strong><span>First kill</span></div><div><strong>${situation.fk ? formatPercent(situation.fk_won / situation.fk) : "—"}</strong><span>Win after first kill</span></div></div></article>
+        <article class="situation-card"><h2>${filter.side === "defence" ? "Where attacks beat them" : "Where they plant"}</h2>${sites.map((site, i) => `<div class="site-row${i === 0 && site.ranked ? " top-site" : ""}"><div class="site-row-head"><strong>Site ${escapeHtml(site.site)}</strong><strong>${site.plants ? formatPercent(filter.side === "attack" ? site.share : site.rate) : "—"}</strong></div><div class="comparison-bar"><i style="width:${(filter.side === "attack" ? site.share : site.rate) * 100}%"></i></div><small>${filter.side === "defence" ? "Attackers" : escapeHtml(teamData!.team)} won ${site.wins} of ${site.plants} rounds after planting ${escapeHtml(site.site)}</small></div>`).join("")}<small>ranked by the lower end of the 95% interval</small>${sites[0] ? `<p class="site-after">After planting ${escapeHtml(sites[0].site)}, defuse begun in ${sites[0].defuse_begun} of ${sites[0].plants}, defused ${sites[0].defused}</p>` : ""}</article>
+        ${teamProfile?.after_timeout ? `<article class="situation-card"><h2>Right after a timeout</h2><p>${teamProfile.after_timeout.won} of ${teamProfile.after_timeout.n} rounds · League ${teamProfile.league_after_timeout.n ? formatPercent(teamProfile.league_after_timeout.won / teamProfile.league_after_timeout.n) : "—"}</p></article>` : ""}</div><div class="map-panel panel situation-map"><div class="panel-heading"><h2>${escapeHtml(teamData.map)}</h2><span>Plant share by site</span></div><div class="map-area"><canvas id="map-canvas" aria-label="Plant share by site" role="img"></canvas></div></div></div></section>` : ""}
+      ${state.view === "pool" ? `<section class="pool-page"><h1>Map pool</h1><div class="pool-list">${poolMaps.map(([map, result]) => `<button class="pool-row${map === state!.map ? " selected" : ""}" data-action="pool-map" data-map="${escapeHtml(map)}"><strong class="pool-name">${escapeHtml(map)}</strong>${result ? `<span>${result.played} played · ${result.won} won${teamProfile?.veto ? `<small>banned ${teamProfile.veto.bans[map] ?? 0} · picked ${teamProfile.veto.picks[map] ?? 0} of ${teamProfile.veto.veto_series} series</small>` : ""}</span><span class="pool-rate">${result.played ? formatPercent(result.won / result.played) : "—"}<span class="comparison-bar"><i style="width:${result.played ? result.won / result.played * 100 : 0}%"></i></span></span>` : ""}</button>`).join("")}</div><h2>Compositions on ${escapeHtml(state.map)}</h2><div class="composition-list">${(teamData.comps ?? []).slice(0, 3).map((comp) => `<article class="situation-card"><div>${comp.agents.map((agent) => `${agentBadge(agent)} <span>${escapeHtml(featureLabel(agent))}</span>`).join(" ")}</div><p>${comp.played} played · ${comp.won} won</p></article>`).join("")}</div></section>` : ""}
     </main>
     <footer>GRID official esports data, aggregated · callouts: valorant-api.com · Not endorsed by Riot Games</footer>
     ${coachStore.isPersistent() ? "" : `<p class="storage-note">Ratings are kept for this visit only</p>`}
@@ -761,7 +778,7 @@ if (mount) {
         loadTeamMap(dataRoot, team.slug, state.map),
         loadMap(dataRoot, state.map),
         rosterPath ? loadRoster(dataRoot, rosterPath).catch(() => null) : Promise.resolve(null),
-        fetch(`./${dataRoot}/teams/${team.slug}/profile.json`).then((response) => response.ok ? response.json() as Promise<{ map_pool?: unknown[] }> : null).catch(() => null),
+        fetch(`./${dataRoot}/teams/${team.slug}/profile.json`).then((response) => response.ok ? response.json() as Promise<TeamProfile> : null).catch(() => null),
       ]);
       if (currentRequest !== requestNumber) return;
       const currentMap = state.map;
@@ -778,7 +795,7 @@ if (mount) {
       teamData = nextTeam;
       mapData = nextMap;
       rosterData = nextRoster;
-      mapPool = nextProfile?.map_pool ?? null;
+      teamProfile = nextProfile;
       opponentMaps = { [currentMap]: nextTeam };
       for (const entry of fallbackData) if (entry) opponentMaps[entry[0]] = entry[1];
       if (state.item) {
@@ -933,7 +950,32 @@ if (mount) {
       return;
     }
     if (!state) return;
-    if (action === "toggle-player-habits") {
+    if (action === "situation-filter") {
+      const dimension = button.dataset.dimension as keyof SituationFilter;
+      const value = button.dataset.value;
+      if (!dimension || !value || !(situationOptions[dimension] as readonly string[])?.includes(value)) return;
+      state.sit = { ...(state.sit ?? defaultSituation), [dimension]: value };
+      updateUrl(); render();
+    } else if (action === "situation-save") {
+      const filter = state.sit ?? defaultSituation;
+      const saved = coachProfile.situations ?? [];
+      if (saved.length >= 8) return;
+      const capitalize = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
+      const name = [capitalize(filter.side), filter.round !== "any" ? capitalize(filter.round) : "", filter.buy !== "any" ? `${capitalize(filter.buy)} buy` : "", filter.score !== "any" ? capitalize(filter.score) : "", filter.ults !== "any" ? `${filter.ults} ultimates` : ""].filter(Boolean).join(" · ");
+      if (!saved.some((entry) => serializeSituation(entry.filter) === serializeSituation(filter))) {
+        coachProfile = { ...coachProfile, situations: [...saved, { name, filter: { ...filter } }] };
+        coachStore.save(coachProfile);
+      }
+      render();
+    } else if (action === "situation-load") {
+      const saved = coachProfile.situations?.[Number(button.dataset.index)];
+      if (!saved) return;
+      state.sit = { ...saved.filter }; updateUrl(); render();
+    } else if (action === "pool-map") {
+      const map = button.dataset.map;
+      if (!map || !visibleTeam()?.maps.some((entry) => entry.map === map)) return;
+      state.map = map; state.item = ""; updateUrl(); void loadView();
+    } else if (action === "toggle-player-habits") {
       const player = selectedPlayer(button);
       if (!player) return;
       if (openPlayerHabits.has(player.player)) openPlayerHabits.delete(player.player);

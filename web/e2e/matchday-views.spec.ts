@@ -87,7 +87,9 @@ test("feature navigation, pickers, weak marks and player badges follow matchday 
   const panel = page.locator(".detail-panel");
   await expect(page.locator(".roster-card").first()).toBeVisible();
   expect((await rail.boundingBox())!.y - (await panel.boundingBox())!.y).toBeLessThanOrEqual(40);
-  expect(await rail.evaluate((node) => getComputedStyle(node).position)).toBe("absolute");
+  expect(await rail.evaluate((node) => getComputedStyle(node).position)).toBe("sticky");
+  await page.evaluate((y) => window.scrollTo(0, y), (await panel.boundingBox())!.y + 100);
+  await expect.poll(async () => Math.round((await rail.boundingBox())!.y)).toBe(24);
   const badges = page.locator(".roster-card").first().locator(".roster-card-head .agent-badge");
   expect(await badges.count()).toBeGreaterThan(0);
   expect((await badges.first().boundingBox())!.width).toBeGreaterThanOrEqual(44);
@@ -105,6 +107,24 @@ test("feature navigation, pickers, weak marks and player badges follow matchday 
   await expect(page.locator('.side-nav-item[data-view="today"]')).toHaveAttribute("aria-current", "page");
   await page.goto("/?team=flyquest-red&map=haven&tab=weak_spots");
   await expect(page.locator('.tab-content .today-card[data-feature="f"] .ability-icon').first()).toBeVisible();
+});
+
+test("Use today cards fit their contents and key numbers stay near the heading", async ({ page }) => {
+  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/?team=flyquest-red&map=haven");
+    await expect(page.locator(".today-card").first()).toBeVisible();
+    const strip = (await page.locator(".kpi-strip").boundingBox())!;
+    const heading = (await page.locator("#today-title").boundingBox())!;
+    expect(heading.y - strip.y - strip.height, `${viewport.width}px`).toBeLessThan(48);
+    if (viewport.width === 1440) {
+      const gaps = await page.locator('.today-card[data-card-location="today"]').evaluateAll((cards) => cards.map((card) => {
+        const children = [...card.children].filter((child) => child.getClientRects().length > 0);
+        return card.getBoundingClientRect().bottom - Math.max(...children.map((child) => child.getBoundingClientRect().bottom));
+      }));
+      for (const gap of gaps) expect(gap).toBeLessThan(24);
+    }
+  }
 });
 
 test("the first Use today headline stays on one line at 1280px", async ({ page }) => {

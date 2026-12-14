@@ -1946,23 +1946,23 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   .brief-map-area #brief-map { display: none; }
   .brief-map-area #brief-map-print { display: block !important; background: var(--face); }
   .brief-card { break-inside: avoid; }
-  .brief-layout:has(.brief-items > .brief-card:nth-of-type(2):last-child) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 3mm; }
-  .brief-items:has(> .brief-card:nth-of-type(2):last-child) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 3mm; }
-  .brief-items:has(> .brief-card:nth-of-type(2):last-child) h2 { grid-column: 1 / -1; }
-  .brief-items:has(> .brief-card:nth-of-type(2):last-child) .brief-card { padding: 10px; }
-  .brief-layout:has(.brief-items > .brief-card:nth-of-type(2):last-child) .brief-map-area canvas { min-height: 0; }
-  .brief-layout:has(.brief-items > .brief-card:nth-of-type(3):last-child) { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 3mm; }
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 3mm; }
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) h2 { grid-column: 1 / -1; }
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card { padding: 10px; }
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card h3 { font-size: 10.5pt; }
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card p { font-size: 9pt; }
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card .brief-also,
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card .brief-evidence,
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card .brief-coach-note,
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card .utility-route { font-size: 8.5pt; }
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-rate { font-size: 32pt; }
-  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-count { font-size: 8.5pt; }
+  .brief-layout:has(.brief-items > .brief-card:nth-of-type(2):last-of-type) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 3mm; }
+  .brief-items:has(> .brief-card:nth-of-type(2):last-of-type) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 3mm; }
+  .brief-items:has(> .brief-card:nth-of-type(2):last-of-type) h2 { grid-column: 1 / -1; }
+  .brief-items:has(> .brief-card:nth-of-type(2):last-of-type) .brief-card { padding: 10px; }
+  .brief-layout:has(.brief-items > .brief-card:nth-of-type(2):last-of-type) .brief-map-area canvas { min-height: 0; }
+  .brief-layout:has(.brief-items > .brief-card:nth-of-type(3):last-of-type) { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 3mm; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 3mm; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) h2 { grid-column: 1 / -1; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-card { padding: 10px; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-card h3 { font-size: 10.5pt; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-card p { font-size: 9pt; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-card .brief-also,
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-card .brief-evidence,
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-card .brief-coach-note,
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-card .utility-route { font-size: 8.5pt; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-rate { font-size: 32pt; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-count { font-size: 8.5pt; }
   .brief-notice { margin-top: auto; font-size: 8.5pt; }
   .brief-print { display: none; }
   .brief-page *, body.printing-player * { border: 0; }
@@ -2028,4 +2028,64 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
     .kpi-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .kpi-strip strong { font-size: 40px; }
   }
+}
+
+@media screen {
+  .kpi-strip { flex: none; justify-content: flex-start; gap: clamp(24px, 3vw, 56px); }
+  .today-card { min-height: 0; height: auto; }
+  .today-extra-evidence { order: 8; margin: 4px 0 0; color: var(--ink-2); font-size: 12px; }
+  .situations-page, .pool-page { min-width: 0; }
+  .situations-page h1, .pool-page h1 { margin: 18px 0; }
+  .saved-situations, .filter-row > div { display: flex; flex-wrap: wrap; gap: 6px; }
+  .saved-situations { margin-bottom: 16px; }
+  .situation-filters { display: grid; gap: 8px; margin-bottom: 20px; }
+  .filter-row { display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: center; gap: 8px; }
+  .filter-row > span { color: var(--ink-2); font-size: 13px; }
+  .situation-chip { padding: 8px 12px; border: 0; border-radius: 9px; background: var(--face-2); color: var(--ink); }
+  .situation-chip.selected { background: #27300f; color: var(--hot); }
+  .situation-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .situation-column { display: grid; gap: 12px; }
+  .situation-card { min-width: 0; padding: 20px; border: 0; border-radius: 16px; background: var(--face); }
+  .situation-card h2 { margin: 0 0 12px; font-size: 18px; }
+  .situation-card small, .site-after { color: var(--ink-2); font-size: 12px; }
+  .situation-result { display: flex; align-items: baseline; gap: 12px; }
+  .situation-result strong { color: var(--hot); font: 700 64px/1 'Barlow Condensed', sans-serif; }
+  .comparison-bar { display: block; height: 8px; margin: 8px 0; overflow: hidden; border-radius: 5px; background: var(--face-2); }
+  .comparison-bar i { display: block; height: 100%; border-radius: inherit; background: var(--hot); }
+  .comparison-bar.league i { background: var(--league); }
+  .situation-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+  .situation-metrics strong, .situation-metrics span { display: block; }
+  .situation-metrics strong { color: var(--hot); font: 700 30px 'Barlow Condensed', sans-serif; }
+  .situation-metrics span { color: var(--ink-2); font-size: 12px; }
+  .site-row { margin: 16px 0; }
+  .site-row-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .site-row-head strong:last-child { font: 700 30px 'Barlow Condensed', sans-serif; }
+  .top-site .site-row-head { color: var(--hot); }
+  .situation-map { height: min(65vw, 720px); min-height: 400px; }
+  .pool-list, .composition-list { display: grid; gap: 8px; }
+  .pool-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(130px, 2fr) minmax(100px, 1fr); align-items: center; gap: 14px; padding: 16px; border: 0; border-radius: 12px; background: var(--face); color: var(--ink); text-align: left; }
+  .pool-row.selected { background: var(--face-sel); }
+  .pool-name { text-transform: capitalize; font-size: 20px; }
+  .pool-row small { display: table; margin-top: 4px; padding: 4px 8px; border-radius: 12px; background: var(--face-2); color: var(--ink-2); }
+  .pool-rate { color: var(--hot); font: 700 32px 'Barlow Condensed', sans-serif; }
+  .composition-list .agent-badge { margin: 3px; }
+  .composition-list p { color: var(--ink-2); margin: 8px 0 0; }
+  .brief-situations { color: var(--ink-2); font-size: 12px; }
+  @media (min-width: 1024px) {
+    main:not(.brief-page) { display: block; }
+    .side-nav { position: sticky; top: 24px; bottom: auto; left: auto; float: left; margin-left: -248px; padding: 12px; }
+    .side-nav-summary { margin-top: 16px; }
+  }
+  @media (max-width: 700px) {
+    .situation-layout { grid-template-columns: minmax(0, 1fr); }
+    .filter-row { grid-template-columns: minmax(0, 1fr); }
+    .situation-map { height: 380px; }
+    .pool-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .pool-rate { grid-column: 1 / -1; }
+  }
+}
+@media print {
+  .brief-layout:has(.brief-situations):has(.brief-items > .brief-card:nth-of-type(2):last-of-type) { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
+  .brief-situations { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1mm 3mm; font-size: 8pt; line-height: 1.15; }
+  .brief-situations > strong { grid-column: 1 / -1; }
 }

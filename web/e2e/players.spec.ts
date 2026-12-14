@@ -211,7 +211,7 @@ test("lane labels reflect the entry share boundaries", async ({ page }) => {
 test("Players is hidden for each Cloud9 roster team", async ({ page }) => {
   for (const team of ["cloud9", "cloud9-gc"]) {
     await page.goto(`/?data=fake&team=${team}&tab=players`);
-    await expect(page.locator(".first-screen-grid, main > .detail-panel").first()).toBeVisible();
+    await expect(page.locator(".first-screen-grid, main > .detail-panel, .pool-page, .situations-page").first()).toBeVisible();
     await expect(page.locator('[data-action="view"][data-view="players"]')).toHaveCount(0);
   }
 });
