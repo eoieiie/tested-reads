@@ -416,6 +416,55 @@ describe("map canvas", () => {
     expect(context.arc).toHaveBeenCalledWith(80, 70, 5, 0, Math.PI * 2);
   });
 
+  it.each([["brief-map", false], ["brief-map-print", true], ["map", false]] as const)("layers ability discs and marker leaders on %s", (id, print) => {
+    vi.stubGlobal("window", { devicePixelRatio: 1 });
+    vi.stubGlobal("Path2D", class {});
+    const context = {
+      arc: vi.fn(), beginPath: vi.fn(), clearRect: vi.fn(), fill: vi.fn(), fillRect: vi.fn(),
+      fillText: vi.fn(), measureText: vi.fn(() => ({ width: 30 })), moveTo: vi.fn(), lineTo: vi.fn(),
+      save: vi.fn(), restore: vi.fn(), scale: vi.fn(), setTransform: vi.fn(), stroke: vi.fn(), translate: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+    const bounds = { width: 320, height: 320 };
+    const canvas = {
+      id, style: {}, dataset: {}, parentElement: { getBoundingClientRect: () => bounds },
+      getBoundingClientRect: () => bounds, getContext: () => context,
+    } as unknown as HTMLCanvasElement;
+    const data: MapData = {
+      map: "testmap", grid: 10, cells: [], sites: [{ letter: "A", u: 0.5, v: 0.5 }],
+      zones: [], callouts: [{ name: "Test", u: 0.5, v: 0.5 }],
+    };
+    drawMap(canvas, data, {
+      feature: "c", text: "at Test", ability: "turret",
+      layer: { grid: 10, cells: [], spot: { name: "Test", u: 0.5, v: 0.5 }, site: null },
+    }, [{ number: 1, u: 0.5, v: 0.5 }, { number: 2, u: 0.5, v: 0.5 }], print);
+    const arcs = vi.mocked(context.arc);
+    const discIndex = arcs.mock.calls.findIndex((call) => call[2] === 13);
+    const dotIndex = arcs.mock.calls.findIndex((call) => call[2] === 5);
+    const markerIndices = arcs.mock.calls.flatMap((call, index) => call[2] === 11 ? [index] : []);
+    const discOrder = arcs.mock.invocationCallOrder[discIndex];
+    const dotOrder = arcs.mock.invocationCallOrder[dotIndex];
+    const leaderOrders = vi.mocked(context.lineTo).mock.invocationCallOrder;
+    const strokes = vi.mocked(context.stroke);
+    const iconIndex = strokes.mock.calls.findIndex((call) => call.length > 0);
+    const iconOrder = strokes.mock.invocationCallOrder[iconIndex];
+    expect(discIndex).toBeGreaterThanOrEqual(0);
+    expect(dotIndex).toBeGreaterThanOrEqual(0);
+    expect(iconIndex).toBeGreaterThanOrEqual(0);
+    expect(leaderOrders).toHaveLength(2);
+    expect(markerIndices).toHaveLength(2);
+    if (id.startsWith("brief")) {
+      expect(dotOrder).toBeLessThan(discOrder);
+      expect(Math.max(...leaderOrders)).toBeLessThan(discOrder);
+    } else {
+      expect(discOrder).toBeLessThan(dotOrder);
+      expect(discOrder).toBeLessThan(Math.min(...leaderOrders));
+    }
+    expect(discOrder).toBeLessThan(iconOrder);
+    expect(iconOrder).toBeLessThan(arcs.mock.invocationCallOrder[markerIndices[0]]);
+    expect(arcs.mock.invocationCallOrder[markerIndices[1]]).toBeLessThan(vi.mocked(context.fillText).mock.invocationCallOrder.at(-1)!);
+    vi.unstubAllGlobals();
+  });
+
   it("keeps markers clear of site badges, highlighted site names, and spot labels", () => {
     vi.stubGlobal("window", { devicePixelRatio: 1 });
     const context = {

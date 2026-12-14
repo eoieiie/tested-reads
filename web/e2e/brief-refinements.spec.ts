@@ -124,6 +124,41 @@ for (const [team, map, reads] of [["flyquest-red", "haven", 2], ["sen-otters", "
   });
 }
 
+for (const media of ["screen", "print"] as const) {
+  for (const deviceScaleFactor of [1, 2]) {
+    test.describe(`${media} ability disc dpr ${deviceScaleFactor}`, () => {
+      test.use({ deviceScaleFactor });
+      test("covers the marker leader and spot dot", async ({ page }) => {
+        await page.setViewportSize(media === "screen" ? { width: 1440, height: 900 } : { width: 1123, height: 794 });
+        await page.goto("/?view=brief&team=flyquest-red&map=haven");
+        await expect(page.locator(".brief-card")).toHaveCount(2);
+        if (media === "print") await page.emulateMedia({ media: "print" });
+        const canvas = page.locator(media === "print" ? "#brief-map-print" : "#brief-map");
+        await expect(canvas).toBeVisible();
+        if (media === "print") await expect.poll(() => canvas.getAttribute("data-draw-size")).not.toBeNull();
+        await expect.poll(() => canvas.getAttribute("data-marker-boxes")).not.toBeNull();
+        const pixels = await canvas.evaluate((element: HTMLCanvasElement) => {
+          const boxes = JSON.parse(element.dataset.markerBoxes!) as { left: number; top: number; right: number; bottom: number }[];
+          const box = boxes.at(-1)!;
+          const bounds = element.getBoundingClientRect();
+          const context = element.getContext("2d")!;
+          const x = (box.left + box.right) / 2;
+          const y = (box.top + box.bottom) / 2;
+          return [[10, 0], [0, 10], [-10, 0], [0, -10]].map(([dx, dy]) => {
+            const pixelX = Math.floor((x + dx * (box.right - box.left) / 26) * element.width / bounds.width);
+            const pixelY = Math.floor((y + dy * (box.bottom - box.top) / 26) * element.height / bounds.height);
+            return Array.from(context.getImageData(pixelX, pixelY, 1, 1).data);
+          });
+        });
+        const fill = media === "print" ? [255, 255, 255, 255] : [11, 11, 13, 255];
+        for (const pixel of pixels) {
+          for (const [channel, value] of pixel.entries()) expect(Math.abs(value - fill[channel])).toBeLessThanOrEqual(8);
+        }
+      });
+    });
+  }
+}
+
 test("three-read print cards use the available height for readable type", async ({ page }) => {
   await page.setViewportSize({ width: 1123, height: 794 });
   await page.goto("/?view=brief&team=sen-otters&map=pearl");

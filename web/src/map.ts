@@ -348,6 +348,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     start: position, end: mapPoint(markers[index]), padding: 1,
   }] : []);
   const siteBoxes = siteBadges.map(({ x, y }) => ({ left: x - 16, right: x + 16, top: y - 16, bottom: y + 16 }));
+  let drawBriefAbility: (() => void) | undefined;
 
   const grid = Math.max(1, data.grid);
   const cellSizeX = mapWidth / grid;
@@ -458,19 +459,23 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       if (selected.ability && typeof Path2D !== "undefined") {
         const kind = abilityIconKind(selected.ability);
         const disc = geometry?.disc ?? placement?.icon ?? { x: spotX + 23, y: spotY };
-        context.beginPath();
-        context.arc(disc.x, disc.y, 13, 0, Math.PI * 2);
-        context.fillStyle = colors.marker;
-        context.fill();
-        context.save();
-        context.translate(disc.x - 8, disc.y - 8);
-        context.scale(2 / 3, 2 / 3);
-        context.strokeStyle = print ? printAbilityColors[kind] : abilityColors[kind];
-        context.lineWidth = 2;
-        context.lineCap = "round";
-        context.lineJoin = "round";
-        context.stroke(new Path2D(abilityPaths[kind]));
-        context.restore();
+        const drawAbility = () => {
+          context.beginPath();
+          context.arc(disc.x, disc.y, 13, 0, Math.PI * 2);
+          context.fillStyle = colors.marker;
+          context.fill();
+          context.save();
+          context.translate(disc.x - 8, disc.y - 8);
+          context.scale(2 / 3, 2 / 3);
+          context.strokeStyle = print ? printAbilityColors[kind] : abilityColors[kind];
+          context.lineWidth = 2;
+          context.lineCap = "round";
+          context.lineJoin = "round";
+          context.stroke(new Path2D(abilityPaths[kind]));
+          context.restore();
+        };
+        if (brief) drawBriefAbility = drawAbility;
+        else drawAbility();
         if (placement) markerBoxes.push(placement.iconBox);
       }
       context.font = "600 13px Barlow, sans-serif";
@@ -556,10 +561,10 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     const y = Math.min(height - 15, point.y + 14);
     context.fillText(zone.name, x, y);
   }
-  for (const [index, marker] of markers.entries()) {
+  const drawLeader = (marker: { u: number; v: number }, index: number) => {
     const { x: originX, y: originY } = mapPoint(marker);
     const position = positions[index];
-    if (!position) continue;
+    if (!position) return;
     const { x, y } = position;
     if (x !== originX || y !== originY) {
       context.beginPath();
@@ -569,6 +574,16 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.lineWidth = 2;
       context.stroke();
     }
+  };
+  if (brief) {
+    for (const [index, marker] of markers.entries()) drawLeader(marker, index);
+    drawBriefAbility?.();
+  }
+  for (const [index, marker] of markers.entries()) {
+    const position = positions[index];
+    if (!position) continue;
+    if (!brief) drawLeader(marker, index);
+    const { x, y } = position;
     context.beginPath();
     context.arc(x, y, 11, 0, Math.PI * 2);
     context.fillStyle = colors.accent;
