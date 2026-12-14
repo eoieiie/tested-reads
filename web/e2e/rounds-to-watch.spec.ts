@@ -8,11 +8,11 @@ test.afterEach(async ({ page }) => {
 
 test("default watch rows show each actual moment, not the utility window", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".topbar .brand")).toHaveText("Opponent scouting");
+  await expect(page.locator(".topbar .brand")).toHaveText("Tested ReadsOpponent scouting");
   await expect(page.locator(".topbar .brand-mark")).toHaveCount(0);
   const alignment = await page.locator(".topbar").evaluate((bar) => {
     const heading = bar.querySelector(".brand")!.getBoundingClientRect();
-    const controls = bar.querySelector(".controls")!.getBoundingClientRect();
+    const controls = bar.querySelector(".topbar-actions")!.getBoundingClientRect();
     return { gap: controls.left - heading.right, verticalOffset: Math.abs(heading.top + heading.height / 2 - controls.top - controls.height / 2) };
   });
   expect(alignment.gap).toBeGreaterThanOrEqual(0);
@@ -23,22 +23,24 @@ test("default watch rows show each actual moment, not the utility window", async
   for (const row of await rows.all()) await expect(row).not.toContainText("0:20 (");
 });
 
-test("error states keep a clear retry action without branding", async ({ page }) => {
+test("error states keep a clear retry action and the new logo", async ({ page }) => {
   await page.route("**/data-fake/index.json", (route) => route.abort());
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa");
   await expect(page.locator(".error-state h1")).toHaveText("Data loading failed");
   await expect(page.locator(".error-state")).toContainText("Check the aggregate index, then try again.");
   await expect(page.locator(".brand-mark")).toHaveCount(0);
+  await expect(page.locator(".error-state .app-logo")).toHaveCount(1);
   await page.unroute("**/data-fake/index.json");
   await page.locator(".error-state").getByRole("button", { name: "Retry" }).click();
-  await expect(page.locator(".topbar .brand")).toHaveText("Opponent scouting");
+  await expect(page.locator(".topbar .brand")).toHaveText("Tested ReadsOpponent scouting");
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", (route) => route.abort());
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa");
   await expect(page.locator(".error-state h1")).toHaveText("Data loading failed");
   await expect(page.locator(".error-state")).toContainText("Check that the aggregate export is available, then try again.");
+  await expect(page.locator(".error-state .app-logo")).toHaveCount(1);
   await page.unroute("**/data-fake/teams/fake-bravo/fakemapa.json");
   await page.locator(".error-state").getByRole("button", { name: "Retry" }).click();
-  await expect(page.locator(".topbar .brand")).toHaveText("Opponent scouting");
+  await expect(page.locator(".topbar .brand")).toHaveText("Tested ReadsOpponent scouting");
 });
 
 test("watch rounds have one newest-first header per match", async ({ page }) => {
@@ -165,6 +167,8 @@ test("utility pointers avoid duplicate cards and select their map layer", async 
   await expect(pointer).toContainText("In Use today above");
   await pointer.click();
   await expect(pointer).toHaveClass(/selected/);
+  await expect(pointer).toHaveCSS("background-color", "rgb(33, 33, 37)");
+  await expect(pointer).toHaveCSS("color", "rgb(244, 244, 246)");
   await expect(page.locator(".today-section .today-card").nth(1)).toHaveClass(/selected/);
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-layer", await page.locator(".today-section .today-card").nth(1).getAttribute("data-layer-name") ?? "");
   await expect(page.getByLabel("Map legend")).toContainText("early defence utility casts");
@@ -755,7 +759,7 @@ test("Operator view shows holders, timed layers, and its descriptive note", asyn
   await expect(page.locator(".operator-summary")).toContainText("Operator in 30/90 defence rounds");
   await expect(page.locator(".operator-summary")).toContainText("Main holder Player09 (Sova) 9/30 rounds · someone else 21/30");
   await expect(page.locator(".operator-summary h4").filter({ hasText: "Holders" }).locator("+ ul")).toContainText(
-    "Player09 · Sova · 9/30 Operator rounds",
+    "Player09 · SVSova · 9/30 Operator rounds",
   );
   const spot = page.locator(".operator-window-grid section").first().locator("li").first();
   const forward = page.locator(".operator-summary > ul").nth(1).locator("li").first();
@@ -836,7 +840,7 @@ test("default page separates recommendation grids and formats About coverage", a
   await page.goto("/?team=nrg&map=corrode");
 
   const teamMap = page.locator(".section-heading .eyebrow");
-  const period = page.locator(".section-heading .selection-period");
+  const period = page.locator(".hero .selection-period");
   const todayHeading = page.getByRole("heading", { name: "Use today" });
   const onMapGrid = page.locator(".on-map-grid");
   const otherMapsHeading = page.getByRole("heading", { name: "From their other maps" });
@@ -862,7 +866,7 @@ test("default page separates recommendation grids and formats About coverage", a
   expect(onMapBounds).not.toBeNull();
   expect(otherHeadingBounds).not.toBeNull();
   expect(sectionBounds).not.toBeNull();
-  expect(periodBounds!.y).toBeGreaterThanOrEqual(teamBounds!.y + teamBounds!.height);
+  expect(teamBounds!.y).toBeGreaterThanOrEqual(periodBounds!.y + periodBounds!.height);
   expect(titleBounds!.y).toBeGreaterThanOrEqual(periodBounds!.y + periodBounds!.height);
   expect(Math.abs(titleBounds!.x - onMapBounds!.x)).toBeLessThanOrEqual(4);
   expect(otherHeadingBounds!.width).toBeGreaterThanOrEqual(sectionBounds!.width * 0.9);
@@ -873,8 +877,8 @@ test("default page separates recommendation grids and formats About coverage", a
   expect(await otherMapCards.count()).toBeGreaterThan(0);
   expect(await onMapGrid.locator(":scope > *").count()).toBe(await onMapCards.count());
   expect(await otherMapGrid.locator(":scope > *").count()).toBe(await otherMapCards.count());
-  expect(await onMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(await onMapCards.count());
-  expect(await otherMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(3);
+  expect(await onMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(2);
+  expect(await otherMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(2);
   const onMapBoundsList = await Promise.all((await onMapCards.all()).map((card) => card.boundingBox()));
   expect(Math.abs(onMapBoundsList.at(-1)!.x + onMapBoundsList.at(-1)!.width - onMapBounds!.x - onMapBounds!.width)).toBeLessThan(1);
   const onMapBottom = Math.max(...onMapBoundsList.map((bounds) => bounds!.y + bounds!.height));

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapData } from "./data";
-import { densityLegendLabels, densityThresholds, drawMap, mapRenderMode, placeMarkers, routeCallout } from "./map";
+import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, placeMarkers, routeCallout } from "./map";
 
 describe("map canvas", () => {
   it("places markers clear of callout labels and each other within the canvas", () => {
@@ -34,6 +34,7 @@ describe("map canvas", () => {
   });
 
   it("calculates five per-layer quantile thresholds", () => {
+    expect(densityColors).toEqual(["rgba(212,255,63,.35)", "rgba(212,255,63,.475)", "rgba(212,255,63,.6)", "rgba(212,255,63,.725)", "rgba(212,255,63,.85)"]);
     expect(densityThresholds([[0, 0, 1], [1, 0, 2], [2, 0, 3], [3, 0, 4], [4, 0, 5], [5, 0, 6], [6, 0, 7], [7, 0, 8], [8, 0, 9], [9, 0, 10]])).toEqual([2, 4, 6, 8, 10]);
     expect(densityThresholds([[0, 0, 1], [1, 0, 1], [2, 0, 2]])).toEqual([1, 2]);
     expect(densityThresholds([])).toEqual([]);

@@ -71,6 +71,7 @@ import {
 import { COACH_PRESETS } from "./coachPresets";
 import { formatHabitLine, habitDataThrough, nextGoalDate, playerBrief, playerLines, playerMap, playerStatus, visibleHabits } from "./players";
 import { recomputeUntil, sortEventsByDate, splitAtGoal } from "./habits";
+import { abilityColors, abilityIcon, abilityIconKind, agentBadge, appLogo } from "./icons";
 import "./style.css";
 
 const mount = document.querySelector<HTMLDivElement>("#app");
@@ -182,7 +183,7 @@ if (mount) {
     const usesAllMaps = operator.fallback === "all_maps";
     const displayed = usesAllMaps && operator.all_maps ? operator.all_maps : operator;
     const defence = displayed.defence_rounds;
-    const holders = displayed.holders.map((holder) => `<li>${escapeHtml(holder.player)} · ${escapeHtml(featureLabel(holder.agent))} · ${formatKn(holder.rounds, defence.operator_k)} Operator rounds</li>`).join("");
+    const holders = displayed.holders.map((holder) => `<li>${escapeHtml(holder.player)} · ${agentBadge(holder.agent)}${escapeHtml(featureLabel(holder.agent))} · ${formatKn(holder.rounds, defence.operator_k)} Operator rounds</li>`).join("");
     const positionWindows = [["0–20 s", "t10", "0_20"], ["20–40 s", "t30", "20_40"]] as const;
     const spots = positionWindows.map(([label, window, forwardWindow]) => {
       const positionWindow = displayed.position_windows[window];
@@ -259,17 +260,24 @@ if (mount) {
     const noteEditor = noteEditorKey === key
       ? `<textarea class="coach-note-input" data-action="coach-note-field" data-card-key="${escapeHtml(key)}" aria-label="Note for ${escapeHtml(formatCardHeadline(shownItem))}" maxlength="280">${escapeHtml(note ?? "")}</textarea>`
       : "";
+    const plan = displayPlan(shownItem.plan ?? "");
+    const planParts = plan.match(/^(If .+?,\s+)(.+)$/i);
+    const rate = formatPercent(item.rate);
+    const comparisonSuffix = comparison.startsWith(rate) ? comparison.slice(rate.length) : comparison;
     return `<article class="today-card${selected}" data-card-location="${location}" data-feature="${escapeHtml(item.feature)}" data-layer-name="${escapeHtml(item.layer?.name ?? "")}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
       ${selected ? `<span class="on-map-tag">On map</span>` : ""}
-      ${shownItem.plan ? `<p class="recommendation-plan">${escapeHtml(displayPlan(shownItem.plan))}</p>` : ""}
-      <div class="today-title-row"><button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>
-      <div class="today-metric"><strong>${escapeHtml(comparison)}</strong> · ${escapeHtml(count)}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</div></div>
+      <div class="today-title-row"><span class="ability-well" style="background:${abilityColors[abilityIconKind(item.ability)]}24">${abilityIcon(item.ability)}</span><button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>${item.player || item.agent ? `<span class="today-agent">${item.agent ? agentBadge(item.agent) : ""}${escapeHtml([item.player, item.agent ? featureLabel(item.agent) : ""].filter(Boolean).join(", "))}</span>` : ""}</div>
+      <div class="today-metric"><strong><span class="big-rate">${escapeHtml(rate)}</span><span class="comparison-suffix">${escapeHtml(comparisonSuffix)}</span></strong><span class="metric-count"><span class="visually-hidden" aria-hidden="true"> · </span><span class="metric-group"><span class="metric-value">${escapeHtml(count.slice(0, count.lastIndexOf(" ")))}</span> <span class="metric-label">${escapeHtml(count.slice(count.lastIndexOf(" ") + 1))}</span></span>${coverage ? `<span class="visually-hidden" aria-hidden="true"> · </span><span class="metric-group"><span class="metric-value">${escapeHtml(coverage.slice(0, coverage.indexOf(" ")))}</span> <span class="metric-label">${escapeHtml(coverage.slice(coverage.indexOf(" ") + 1))}</span></span>` : ""}</span></div>
+      <div class="comparison-bars" aria-hidden="true"><span>${escapeHtml(teamData?.team ?? "")}</span><span class="bar-track"><i style="width:${Math.max(0, Math.min(100, (item.rate || 0) * 100))}%"></i></span><span>League</span><span class="bar-track league"><i style="width:${Math.max(0, Math.min(100, (item.league_rate || 0) * 100))}%"></i></span></div>
+      ${shownItem.plan ? `<p class="recommendation-plan">${planParts ? `<span class="plan-condition">${escapeHtml(planParts[1])}</span><span class="plan-action">${escapeHtml(planParts[2])}</span>` : escapeHtml(plan)}</p>` : ""}
+      ${also.map((entry) => `<p class="today-also">${abilityIcon(entry.ability, 18)}<span class="also-copy">${escapeHtml(formatAlsoItem(entry, teamData?.self_scout)).replace(/^(.*?)( · )(\d+%)/, '<span class="also-title">$1</span>$2<span class="also-rate">$3</span>')}</span></p>`).join("")}
       ${route ? `<p class="utility-route">${escapeHtml(route)}</p>` : ""}
-      ${also.map((entry) => `<p class="today-also">${escapeHtml(formatAlsoItem(entry, teamData?.self_scout))}</p>`).join("")}
       ${seen ? `<p class="today-seen">${escapeHtml(seen)}</p>` : ""}
+      <div class="today-actions">
       ${item.watch?.length ? `<button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>` : ""}
       ${detail ? `<details class="recommendation-details"><summary>Details</summary><p class="recommendation-detail">${escapeHtml(detail)}${item.feature === "c" ? " Early = buy phase through 20 s after barriers drop." : ""}</p></details>` : ""}
       ${coachActions(item)}
+      </div>
       ${reason ? `<p class="coach-reason">${escapeHtml(reason)}</p>` : ""}
       ${note ? `<p class="coach-note">${escapeHtml(note)}</p>` : ""}${noteEditor}
     </article>`;
@@ -335,7 +343,7 @@ if (mount) {
       const status = habit.label === "Strong" ? "strong" : habit.label === "Lean" ? "lean" : "changing";
       const agent = habit.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(habit.agent);
       return `<article class="habit-row${selected}">
-        <button class="line-button habit-select" data-action="${otherMap ? "select-habit-map" : "select-item"}" data-item="${escapeHtml(key)}" ${otherMap ? `data-map="${escapeHtml(otherMap)}"` : ""}><strong>${escapeHtml(habit.player)}</strong> <span>(${escapeHtml(agent)}) · ${escapeHtml(habit.zone)}${otherMap ? ` · ${escapeHtml(featureLabel(otherMap))}` : ""}</span></button>
+        <button class="line-button habit-select" data-action="${otherMap ? "select-habit-map" : "select-item"}" data-item="${escapeHtml(key)}" ${otherMap ? `data-map="${escapeHtml(otherMap)}"` : ""}><strong>${escapeHtml(habit.player)}</strong> <span>(${agentBadge(habit.agent)}${escapeHtml(agent)}) · ${escapeHtml(habit.zone)}${otherMap ? ` · ${escapeHtml(featureLabel(otherMap))}` : ""}</span></button>
         <span>${formatKn(habit.k, habit.n)}</span><span class="status-chip ${status}">${escapeHtml(habit.label)}</span>
         <span>${formatPp(habit.vs_league_pp)}</span><span>${formatHeldMatch(habit.held_k, habit.held_n)}</span>
       </article>`;
@@ -348,7 +356,7 @@ if (mount) {
         const changing = card.share < 0.55;
         const agent = card.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(card.agent);
         return `<article class="player-card">
-          <strong>${escapeHtml(card.player)}</strong><span>${escapeHtml(agent)} · ${escapeHtml(card.top_zone)} · ${escapeHtml(card.window.replace(/^t/, ""))} s after barriers drop</span>
+          <strong>${escapeHtml(card.player)}</strong><span>${agentBadge(card.agent)}${escapeHtml(agent)} · ${escapeHtml(card.top_zone)} · ${escapeHtml(card.window.replace(/^t/, ""))} s after barriers drop</span>
           <span>${formatKn(card.k, card.n)} · ${formatPercent(card.share)} share · league ${formatPercent(card.league_rate)}</span>
           ${changing ? `<span class="changes-often">Changes often</span>` : ""}
         </article>`;
@@ -541,6 +549,7 @@ if (mount) {
       mapRead = selectedRecommendation;
       activeMapHighlight = selectedRecommendation.layer ? {
         feature: selectedRecommendation.feature,
+        ability: selectedRecommendation.ability,
         text: `${formatCardHeadline(selectedRecommendation)} ${selectedRecommendation.line}`,
         site: selectedRecommendation.site,
         layer: selectedRecommendation.layer,
@@ -566,6 +575,7 @@ if (mount) {
       mapRead = mapItem;
       activeMapHighlight = mapItem?.layer ? {
         feature: mapItem.feature,
+        ability: mapItem.ability,
         text: [formatCardHeadline(mapItem), recommendationDetail(mapItem)].filter(Boolean).join(" "),
         site: mapItem.site,
         layer: mapItem.layer,
@@ -596,7 +606,7 @@ if (mount) {
     };
     const mapMarkerLegend = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") ? "◎ cast from: where the player stood when casting" : "◎ selected position";
     const hasRoute = Boolean(routeCallout(mapData, activeMapHighlight ?? undefined));
-    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><div class="legend-row"><span class="map-key">${mapMarkerLegend}</span>${hasRoute ? '<span class="map-key">→ route in: most common attacker move into the spot</span>' : ""}<span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}<span class="legend-unit">${legendUnit}</span></span><span class="map-key">A B C sites</span></div></div>`;
+    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><div class="legend-row"><span class="map-key"><span class="marker-key-symbol">◎</span>${mapMarkerLegend.slice(1)}</span>${hasRoute ? '<span class="map-key"><span class="route-key-symbol">→</span> route in: most common attacker move into the spot</span>' : ""}<span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}<span class="legend-unit">${legendUnit}</span></span><span class="map-key">A B C sites</span></div></div>`;
     const ringLabel = activeMapHighlight?.layer?.spot?.name
       ?? (activeMapHighlight?.site ? `Site ${activeMapHighlight.site}` : activeMapHighlight?.zone ?? "");
     const mapLayerName = activeMapHighlight?.layer?.name ?? activeMapHighlight?.feature ?? "";
@@ -621,7 +631,7 @@ if (mount) {
         const note = coachProfile.notes[coachKeyFor(item)];
         const evidence = formatBriefEvidence(item.watch ?? []);
         return `<article class="brief-card">
-          <div class="brief-card-heading"><span class="brief-card-number">${index + 1}.</span> <h3>${escapeHtml(headline)}</h3></div>
+          <div class="brief-card-heading"><span class="brief-card-number">${index + 1}.</span> ${abilityIcon(item.ability, 18)}<h3>${escapeHtml(headline)}</h3>${item.agent ? agentBadge(item.agent) : ""}</div>
           <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</p>
           ${formatRoute(item, teamData!.team) ? `<p class="utility-route">${escapeHtml(formatRoute(item, teamData!.team))}</p>` : ""}
           ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
@@ -632,7 +642,7 @@ if (mount) {
         </article>`;
       }).join("");
       mount.innerHTML = `<main class="brief-page">
-        <header class="brief-header"><div><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1><p class="selection-period">${escapeHtml(matchPeriod)}</p></div><button class="brief-print" data-action="print-brief">Print</button></header>
+        <header class="brief-header">${appLogo()}<div><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1><p class="selection-period">${escapeHtml(matchPeriod)}</p></div><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}</section>
           <section class="brief-map"><h2>Use today on the map</h2><canvas id="brief-map" data-render="${briefRenderMode}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
         </div>
@@ -672,20 +682,20 @@ if (mount) {
     const movedOut = movedOutItems.map((item) => `<p class="moved-out">Moved out of Use today: ${escapeHtml(formatCardHeadline(item))} · ${escapeHtml(profileActive ? positionReason(item, teamData!.team, state!.map, coachProfile, true, { position: "out", profileMoved: scoreOrder.indexOf(keyForItem(item)) !== weightedOrder.indexOf(keyForItem(item)) }) : "the original selection was restored")}</p>`).join("");
 
     mount.innerHTML = `<header class="topbar">
-      <div class="brand"><strong>Opponent scouting</strong></div>
-      <div class="controls">
-        <label><span>Team</span>${teamSelect()}</label>
-        <label><span>Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select></label>
-      </div>
+      <div class="brand">${appLogo()}<div><span class="brand-name">Tested Reads</span><strong>Opponent scouting</strong></div></div>
       <div class="topbar-actions"><button class="brief-link" data-action="brief">Brief (PDF)</button><button class="about-link" data-action="about">About the numbers</button><button class="coach-open" data-action="coach-open" aria-expanded="${coachPanelOpen}">Coach</button></div>
     </header>
     ${coachPanel()}
     ${state.notice ? `<p class="notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
     <main>
+      <div class="hero"><div class="controls">
+        <label><span class="visually-hidden">Team</span>${teamSelect()}</label>
+        <label><span class="visually-hidden">Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select></label>
+      </div>${matchPeriod ? `<p class="selection-period">${escapeHtml(matchPeriod)}</p>` : ""}</div>
       <div class="section-heading">
         <p class="eyebrow">${escapeHtml(teamData.team)}${teamData.self_scout ? ` <span class="self-scout-tag">Self-scout</span>` : ""} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p>
-        ${matchPeriod ? `<p class="selection-period">${escapeHtml(matchPeriod)}</p>` : ""}
       </div>
+      <div class="first-screen-grid">
       ${today.length ? `<section class="today-section" aria-labelledby="today-title">
         ${firstVisitQuestion()}
         <h1 id="today-title">${todayTitle}</h1>
@@ -693,12 +703,13 @@ if (mount) {
         ${movedOut}
         ${todayPanelItem ? watchPanel(todayPanelItem, "today") : ""}
       </section>` : ""}
-      <section class="workspace" aria-label="Opponent analysis">
         <div class="map-panel panel">
-          <div class="panel-heading"><h2>${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h2><span>Defence tendencies</span></div>
+          <div class="panel-heading"><h2>${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h2><span>Defence tendencies</span>${mapRead ? `<span class="map-read">${abilityIcon(mapRead.ability, 18)}${escapeHtml(formatCardHeadline(mapRead))}</span>` : ""}</div>
           <canvas id="map-canvas" data-layer="${escapeHtml(mapLayerName)}" data-ring="${escapeHtml(ringLabel)}" data-render="${renderMode}" data-route="${hasRoute ? "true" : "false"}" aria-label="Map density with sites and zones" role="img"></canvas>
           ${mapLegend}
         </div>
+      </div>
+      <section class="workspace" aria-label="Opponent analysis">
         <section class="detail-panel panel" aria-label="Recommendation details">
           ${availableTabs.length ? `<nav class="tabs" aria-label="Analysis tabs">${availableTabs.map(([id, label]) => `<button class="tab-button${id === state?.tab ? " active" : ""}" data-action="tab" data-tab="${id}" aria-current="${id === state?.tab ? "page" : "false"}"><span>${label}</span></button>`).join("")}</nav>` : ""}
           <div class="tab-content">${activeTab ? `<h2 class="visually-hidden">${activeTab}</h2>` : ""}${state.tab === "players" && rosterData ? rosterSection(rosterData, state.map) : isHabits ? habitSection(teamData) : recommendationList(mainList, today)}</div>
@@ -767,7 +778,7 @@ if (mount) {
       render();
     } catch {
       if (currentRequest !== requestNumber || !mount) return;
-      mount.innerHTML = `<main class="error-state"><h1>Data loading failed</h1><p>Check that the aggregate export is available, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
+      mount.innerHTML = `<main class="error-state">${appLogo()}<h1>Data loading failed</h1><p>Check that the aggregate export is available, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
     }
   };
 
@@ -783,7 +794,7 @@ if (mount) {
       await loadView();
     } catch {
       if (mount) {
-        mount.innerHTML = `<main class="error-state"><h1>Data loading failed</h1><p>Check the aggregate index, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
+        mount.innerHTML = `<main class="error-state">${appLogo()}<h1>Data loading failed</h1><p>Check the aggregate index, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
       }
     }
   };

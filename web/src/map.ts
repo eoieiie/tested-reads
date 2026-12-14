@@ -1,4 +1,5 @@
 import type { MapData, MapLayer } from "./data";
+import { abilityColors, abilityIconKind, abilityPaths } from "./icons";
 
 export interface MapHighlight {
   feature?: string;
@@ -7,6 +8,7 @@ export interface MapHighlight {
   site?: string;
   layer?: MapLayer | null;
   approach?: string;
+  ability?: string;
 }
 
 /** Resolve a route only when both the callout and cast-from marker exist. */
@@ -15,7 +17,7 @@ export function routeCallout(data: MapData, selected?: MapHighlight) {
   return data.callouts.find((callout) => callout.name?.toLowerCase() === selected.approach?.toLowerCase());
 }
 
-export const densityColors = ["#fff2b2", "#ffd166", "#fca636", "#f46d43", "#b2182b"] as const;
+export const densityColors = ["rgba(212,255,63,.35)", "rgba(212,255,63,.475)", "rgba(212,255,63,.6)", "rgba(212,255,63,.725)", "rgba(212,255,63,.85)"] as const;
 
 export function mapRenderMode(pointCount: number): "dots" | "heatmap" {
   return pointCount < 10 ? "dots" : "heatmap";
@@ -93,7 +95,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   }
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   context.clearRect(0, 0, width, height);
-  context.fillStyle = "#f7f8f8";
+  context.fillStyle = "rgb(16, 16, 18)";
   context.fillRect(0, 0, width, height);
   const labelBoxes: { left: number; right: number; top: number; bottom: number }[] = [];
   const siteBadges: { x: number; y: number; radius: number }[] = [];
@@ -102,7 +104,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   const cellSizeX = width / grid;
   const cellSizeY = height / grid;
   for (const [x, y] of data.cells) {
-    context.fillStyle = "rgba(105, 121, 127, 0.58)";
+    context.fillStyle = "#3A3A40";
     context.fillRect(x * cellSizeX, y * cellSizeY, Math.max(1, cellSizeX), Math.max(1, cellSizeY));
   }
 
@@ -112,7 +114,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     const layerCellY = height / Math.max(1, layer.grid);
     const thresholds = densityThresholds(layer.cells);
     if (mapRenderMode(layer.cells.length) === "dots") {
-      context.font = "600 10px system-ui, sans-serif";
+      context.font = "600 13px Barlow, sans-serif";
       context.textBaseline = "middle";
       for (const [x, y, count] of layer.cells) {
         const thresholdStep = thresholds.findIndex((threshold) => count <= threshold);
@@ -126,7 +128,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
         context.fill();
         const labelOnRight = centerX + radius + 3 < width;
         context.textAlign = labelOnRight ? "left" : "right";
-        context.fillStyle = "#54211b";
+        context.fillStyle = "rgba(244,244,246,.75)";
         context.fillText(String(count), labelOnRight ? centerX + radius + 3 : centerX - radius - 3, centerY);
       }
     } else {
@@ -165,7 +167,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.lineTo(tipX - 10 * Math.cos(angle - Math.PI / 6), tipY - 10 * Math.sin(angle - Math.PI / 6));
       context.moveTo(tipX, tipY);
       context.lineTo(tipX - 10 * Math.cos(angle + Math.PI / 6), tipY - 10 * Math.sin(angle + Math.PI / 6));
-      context.strokeStyle = "#335d69";
+      context.strokeStyle = "#FFFFFF";
       context.lineWidth = 3;
       context.stroke();
     }
@@ -174,15 +176,31 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       const spotY = layer.spot.v * height;
       context.beginPath();
       context.arc(spotX, spotY, 8, 0, Math.PI * 2);
-      context.fillStyle = "#ffffff";
+      context.fillStyle = "#0B0B0D";
       context.fill();
-      context.strokeStyle = "#7d251e";
+      context.strokeStyle = "#D4FF3F";
       context.lineWidth = 3;
       context.stroke();
-      context.font = "600 10px system-ui, sans-serif";
+      if (selected.ability && typeof Path2D !== "undefined") {
+        const kind = abilityIconKind(selected.ability);
+        context.beginPath();
+        context.arc(spotX + 23, spotY, 13, 0, Math.PI * 2);
+        context.fillStyle = "#0B0B0D";
+        context.fill();
+        context.save();
+        context.translate(spotX + 14, spotY - 9);
+        context.scale(0.75, 0.75);
+        context.strokeStyle = abilityColors[kind];
+        context.lineWidth = 2;
+        context.lineCap = "round";
+        context.lineJoin = "round";
+        context.stroke(new Path2D(abilityPaths[kind]));
+        context.restore();
+      }
+      context.font = "600 13px Barlow, sans-serif";
       context.textAlign = "left";
       context.textBaseline = "bottom";
-      context.fillStyle = "#54211b";
+      context.fillStyle = "rgba(244,244,246,.75)";
       const spotLabel = ["c", "p_util"].includes(selected?.feature ?? "") ? `Cast from: ${layer.spot.name}` : layer.spot.name;
       const labelX = Math.min(width - 4, spotX + 11);
       const labelY = Math.max(12, spotY - 5);
@@ -216,37 +234,36 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     const highlighted = selectedCallouts.includes(callout);
     context.beginPath();
     context.arc(callout.u * width, callout.v * height, highlighted ? 5 : 1.8, 0, Math.PI * 2);
-    context.fillStyle = highlighted ? "#335d69" : "rgba(65, 75, 81, 0.38)";
+    context.fillStyle = highlighted ? "#D4FF3F" : "rgba(244,244,246,.4)";
     context.fill();
   }
 
   for (const site of data.sites) {
     const letter = site.letter ?? "";
     const highlighted = highlightAllZones || selectedSiteLetters.has(letter);
-    const color = letter === "A" ? "#c44851" : letter === "B" ? "#3975a8" : "#27825d";
     siteBadges.push({ x: site.u * width, y: site.v * height, radius: 13 });
     context.beginPath();
     context.arc(site.u * width, site.v * height, 10, 0, Math.PI * 2);
-    context.fillStyle = color;
+    context.fillStyle = "#2C2C31";
     context.fill();
     if (highlighted) {
       context.beginPath();
       context.arc(site.u * width, site.v * height, 14, 0, Math.PI * 2);
-      context.strokeStyle = "#335d69";
+      context.strokeStyle = "#D4FF3F";
       context.lineWidth = 3;
       context.stroke();
-      context.font = "600 11px system-ui, sans-serif";
+      context.font = "600 13px Barlow, sans-serif";
       context.textAlign = "left";
       context.textBaseline = "middle";
-      context.fillStyle = "#54211b";
+      context.fillStyle = "rgba(244,244,246,.75)";
       const label = `Site ${letter}`;
       const labelX = Math.min(width - 42, site.u * width + 17);
       const labelY = site.v * height;
       labelBoxes.push({ left: labelX - 3, right: labelX + context.measureText(label).width + 3, top: labelY - 8.5, bottom: labelY + 8.5 });
       context.fillText(label, labelX, labelY);
     }
-    context.fillStyle = "#ffffff";
-    context.font = "600 11px system-ui, sans-serif";
+    context.fillStyle = "#F4F4F6";
+    context.font = "600 13px Barlow, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(letter, site.u * width, site.v * height);
@@ -256,10 +273,10 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     if (!zone.name) {
       continue;
     }
-    context.font = "11px system-ui, sans-serif";
+    context.font = "600 13px Barlow, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "top";
-    context.fillStyle = "#3e474c";
+    context.fillStyle = "rgba(244,244,246,.75)";
     const x = zone.u * width;
     const y = Math.min(height - 15, zone.v * height + 14);
     const textWidth = context.measureText(zone.name).width;
@@ -277,21 +294,21 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.beginPath();
       context.moveTo(x, y);
       context.lineTo(originX, originY);
-      context.strokeStyle = "#7d251e";
+      context.strokeStyle = "#D4FF3F";
       context.lineWidth = 2;
       context.stroke();
     }
     context.beginPath();
     context.arc(x, y, 11, 0, Math.PI * 2);
-    context.fillStyle = "#7d251e";
+    context.fillStyle = "#D4FF3F";
     context.fill();
-    context.strokeStyle = "#ffffff";
+    context.strokeStyle = "#D4FF3F";
     context.lineWidth = 2;
     context.stroke();
-    context.font = "700 12px system-ui, sans-serif";
+    context.font = "700 12px Barlow, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.fillStyle = "#ffffff";
+    context.fillStyle = "#0B0B0D";
     context.fillText(String(marker.number), x, y);
   }
 }
