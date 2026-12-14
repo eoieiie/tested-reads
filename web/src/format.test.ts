@@ -32,6 +32,9 @@ describe("display formatting", () => {
       "vs Fake Rival · Fake Event · Map 4 · Round 1",
     ]);
     expect(formatEvidenceRounds([{ ...round, opponent: undefined, event: "" }])).toEqual(["Opponent unavailable · Event unavailable · Map 5 · Round 12"]);
+    expect(formatEvidenceRounds([round, { ...round, date: "2025-02-01", round_number: 11 }])).toEqual([
+      "vs Fake Rival · Fake Event · Map 5 · Round 12", "vs Fake Rival · Fake Event · Map 5 · Round 11",
+    ]);
     expect(formatEvidenceRounds([])).toEqual([]);
   });
   const recommendation = {

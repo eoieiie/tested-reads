@@ -10,6 +10,9 @@ import {
   groupTodayItems,
   formatAlsoItem,
   displayPlan,
+  formatBriefEvidence,
+  formatBriefMarkerRange,
+  sortOperatorSpots,
   selectBriefItems,
 } from "./brief";
 
@@ -50,6 +53,20 @@ const teamData = (today: RecommendationItem[], attackPlan: RecommendationItem[] 
 });
 
 describe("brief helpers", () => {
+  it("limits evidence before grouping and labels the actual marker numbers", () => {
+    const rounds = [4, 8, 6].map((round_number) => ({ opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number }));
+    expect(formatBriefEvidence(rounds)).toEqual(["vs Fake Rival · Fake Event · Map 2 · Rounds 4 and 8"]);
+    expect(formatBriefEvidence([rounds[0], { ...rounds[1], opponent: "Other" }, rounds[2]])).toEqual([
+      "vs Fake Rival · Fake Event · Map 2 · Round 4", "vs Other · Fake Event · Map 2 · Round 8",
+    ]);
+    expect(formatBriefEvidence([])).toEqual([]);
+    expect([[], [1], [1, 2], [1, 2, 3], [1, 3]].map(formatBriefMarkerRange)).toEqual(["", "1", "1-2", "1-3", "1, 3"]);
+  });
+  it("sorts operator spots by descending count with alphabetical ties", () => {
+    expect(sortOperatorSpots({ "C Main": 2, "B Site": 5, "A Site": 5, "A Main": 1 }))
+      .toEqual([["A Site", 5], ["B Site", 5], ["C Main", 2], ["A Main", 1]]);
+    expect(sortOperatorSpots({})).toEqual([]);
+  });
   it("groups only matching player, cast spot and map after ranking", () => {
     const first = recommendation("Alarmbot", 10, { feature: "c", player: "Fake", spot: "B Site", ability: "alarmbot", map: "haven" });
     const second = recommendation("Nanoswarm", 9, { feature: "c", player: "Fake", spot: "B Site", ability: "nanoswarm", k: 39, n: 69, map: "haven", plan: "Across the league, attackers reach B Site through Mid (8 of 10): expect Killjoy. Keep moving on entry and plant off the default spot." });

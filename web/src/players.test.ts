@@ -25,7 +25,7 @@ const opponent = (map: string, utility: RecommendationItem[], today: Recommendat
 
 describe("player cards", () => {
   it("builds ordered selected-map lane, matched risk, plan and evidence lines", () => {
-    const risk = item("A Main", 5, { title: "Fake A setup", plan: "Clear A Main.", watch: [
+    const risk = item("A Main", 5, { title: "Fake A setup", plan: "Expect a setup. Watch the entry. Clear A Main.", watch: [
       { opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number: 4 },
       { opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number: 8 },
       { opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number: 6 },
@@ -34,8 +34,9 @@ describe("player cards", () => {
       { label: "Your lane", text: "A · 6/10 attack rounds" },
       { label: "Their risk", text: "Fake A setup · A Main · 7/10" },
       { label: "Today", text: "Clear A Main." },
-      { label: "Rounds", text: "vs Fake Rival · Fake Event · Map 2 · Rounds 4, 8 and 6" },
+      { label: "Rounds", text: "vs Fake Rival · Fake Event · Map 2 · Rounds 4 and 8" },
     ]);
+    expect(playerBrief(player, "haven", opponent("haven", [item("A Main", 1, { plan: "Single action." })]))[2].text).toBe("Single action.");
     expect(playerBrief(player, "missing", opponent("haven", [risk]))).toEqual([]);
     expect(playerBrief(player, "haven", opponent("haven", [item("A Main", 1)]))[1].text).toBe("A Main · 7/10");
     expect(playerBrief(player, "haven", opponent("haven", [], []))).toEqual([{ label: "Your lane", text: "A · 6/10 attack rounds" }]);

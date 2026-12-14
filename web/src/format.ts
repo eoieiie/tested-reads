@@ -93,7 +93,7 @@ export function formatWatchRound(round: WatchRound, feature: string): { main: st
 export function formatEvidenceRounds(rounds: readonly WatchRound[]): string[] {
   const groups = new Map<string, WatchRound[]>();
   for (const round of rounds) {
-    const key = JSON.stringify([round.opponent ?? "", round.event, round.map_number]);
+    const key = JSON.stringify([round.opponent ?? "", round.event, round.match_group ?? round.date, round.map_number]);
     const group = groups.get(key) ?? [];
     group.push(round);
     groups.set(key, group);

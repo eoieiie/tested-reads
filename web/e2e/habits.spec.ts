@@ -1,5 +1,22 @@
 import { expect, test } from "@playwright/test";
 
+test("Operator positions are ordered by count and alphabetically for ties in every window", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.operator.position_windows = {
+      t10: { n: 10, spots: { "C Main": 2, "B Site": 5, "A Site": 5 } },
+      t30: { n: 8, spots: { "A Main": 1, "B Main": 6 } },
+    };
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=habits");
+  await page.locator('[data-action="habit-view"][data-view="operator"]').click();
+  const windows = page.locator(".operator-window-grid section");
+  await expect(windows.nth(0).locator("li")).toHaveText(["A Site 5/10", "B Site 5/10", "C Main 2/10"]);
+  await expect(windows.nth(1).locator("li")).toHaveText(["B Main 6/8", "A Main 1/8"]);
+});
+
 test("player habit history and goals persist, reset, and round-trip", async ({ page }) => {
   await page.route("**/data-fake/index.json", async (route) => {
     const response = await route.fetch();

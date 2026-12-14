@@ -13,6 +13,8 @@ test("player cards show the selected-map plan, sampled status and habit date", a
         lanes: { fakemapa: { site: "A", n: 10, share: 0.6 } }, habits: [
           { key: "fake", map: "fakemapa", agent: "breach", zone: "A Main", label: "Strong", k: 7, n: 10,
             league_rate: null, by_event: [], series: [{ date: "2025-04-12T00:00:00Z", event: "Fake Event", k: 7, n: 10 }] },
+          { key: "other", map: "other", agent: "breach", zone: "B Main", label: "Strong", k: 7, n: 10,
+            league_rate: null, by_event: [], series: [] },
         ] },
       { player: "Fake Two", agents: [], last_match: "2025-04-12", defence_samples: { fakemapa: 16 }, lanes: {}, habits: [] },
     ],
@@ -21,33 +23,55 @@ test("player cards show the selected-map plan, sampled status and habit date", a
     const response = await route.fetch();
     const data = await response.json();
     data.today = [{ feature: "c", title: "Fake A setup", spot: "A Main", side: "their_defence", k: 7, n: 10,
-      score: 3, plan: "Clear A Main.", watch: [
-        { opponent: "Fake Rival", event: "Fake Event", map_number: 2, round_number: 4 },
-        { opponent: "Fake Rival", event: "Fake Event", map_number: 2, round_number: 8 },
-        { opponent: "Fake Rival", event: "Fake Event", map_number: 2, round_number: 6 },
+      score: 3, plan: "Expect a fake setup. Clear A Main carefully before your team commits through the narrow entrance.", watch: [
+        { opponent: "Fake Rival", event: "A Very Long Fake Event Name For Wrapping", date: "2025-01-01", map_number: 2, round_number: 4 },
+        { opponent: "Fake Rival", event: "A Very Long Fake Event Name For Wrapping", date: "2025-01-01", map_number: 2, round_number: 8 },
+        { opponent: "Fake Rival", event: "A Very Long Fake Event Name For Wrapping", date: "2025-01-01", map_number: 2, round_number: 6 },
       ] }];
     await route.fulfill({ response, json: data });
   });
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=players");
   const cards = page.locator(".roster-card");
   await expect(cards.first().locator(".player-brief-line")).toHaveText([
-    "Your lane · A · 6/10 attack rounds", "Their risk · Fake A setup · A Main · 7/10", "Today · Clear A Main.",
-    "Rounds · vs Fake Rival · Fake Event · Map 2 · Rounds 4, 8 and 6",
+    "Your lane · A · 6/10 attack rounds", "Their risk · Fake A setup · A Main · 7/10", "Today · Clear A Main carefully before your team commits through the narrow entrance.",
+    "Rounds · vs Fake Rival · A Very Long Fake Event Name For Wrapping · Map 2 · Rounds 4 and 8",
   ]);
+  await page.setViewportSize({ width: 390, height: 900 });
+  for (const line of await cards.first().locator(".player-brief-line").all()) {
+    expect(await line.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("normal");
+    expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  for (const line of await cards.first().locator(".player-brief-line").all().then((lines) => lines.slice(2))) {
+    expect(await line.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map((rect) => rect.y)).size;
+    })).toBeGreaterThan(1);
+  }
   await expect(cards.nth(1).locator(".player-status")).toHaveText(["No repeated defence habit on Fakemapa in 16 sampled rounds", "No attack-lane sample on Fakemapa."]);
   await expect(cards.nth(1).getByRole("button", { name: "Habits", exact: true })).toHaveCount(0);
   await cards.first().getByRole("button", { name: "Habits", exact: true }).click();
-  await expect(cards.first().getByRole("button", { name: "All maps" })).toHaveCount(0);
+  const buttons = cards.first().locator(".player-habit-actions button");
+  await expect(buttons).toHaveText(["Habits", "All maps"]);
+  const boxes = await buttons.evaluateAll((elements) => elements.map((el) => ({ y: el.getBoundingClientRect().y, height: el.getBoundingClientRect().height })));
+  expect(boxes[0]).toEqual(boxes[1]);
   await expect(cards.first().locator(".player-habit h4")).toContainText("on Breach");
   await expect(cards.first().getByLabel("Goal start")).toHaveValue("2025-08-31");
   await expect(cards.first()).toContainText("Data through 2025-04-12");
+  await page.evaluate(() => {
+    document.body.classList.add("printing-player");
+    document.querySelector(".roster-card")!.classList.add("print-player-target");
+  });
+  const pdf = await page.pdf({ printBackground: true });
+  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
 });
 
 test("brief shows three numbered cast-from markers matching its list", async ({ page }) => {
+  let markerCount = 3;
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
-    data.today = [1, 2, 3].map((number) => ({
+    data.today = [1, 2, 3].slice(0, markerCount).map((number) => ({
       feature: "c", title: `Fake setup ${number}`, spot: "A Main", side: "their_defence", k: 7, n: 10, score: 4 - number,
       plan: "Clear the setup.", watch: [1, 2, 3].map((round_number) => ({ opponent: "Fake Rival", event: "Fake Event", map_number: 2, round_number })),
       layer: { grid: 64, cells: [], site: null, spot: { name: "A Main", u: number / 5, v: number / 5 } },
@@ -59,6 +83,38 @@ test("brief shows three numbered cast-from markers matching its list", async ({ 
   await expect(page.locator("#brief-map")).toHaveAttribute("data-markers", "1,2,3");
   await expect(page.locator(".brief-card-number")).toHaveText(["1.", "2.", "3."]);
   await expect(page.locator(".brief-card h3")).toHaveText(["Fake setup 1", "Fake setup 2", "Fake setup 3"]);
-  await expect(page.locator(".brief-evidence").first()).toContainText("vs Fake Rival · Fake Event · Map 2 · Rounds 1, 2 and 3");
+  await expect(page.locator(".brief-evidence").first()).toContainText("vs Fake Rival · Fake Event · Map 2 · Rounds 1 and 2");
   await expect(page.locator(".brief-legend")).toContainText("1-3: cast from, numbered as in the list");
+  for (const [count, legend] of [[2, "1-2"], [1, "1"]] as const) {
+    markerCount = count;
+    await page.reload();
+    await expect(page.locator("#brief-map")).toHaveAttribute("data-markers", count === 2 ? "1,2" : "1");
+    await expect(page.locator(".brief-legend")).toContainText(`${legend}: cast from, numbered as in the list`);
+  }
+});
+
+test("brief and player cards keep the first two cross-match references", async ({ page }) => {
+  await page.route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.players = { vct: "players/cross-match.json" };
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/data-fake/players/cross-match.json", (route) => route.fulfill({ json: {
+    group: "vct", team: "Cloud9", roster: [{ player: "Fake Player", agents: [], habits: [], lanes: { fakemapa: { site: "A", n: 10, share: 0.6 } } }],
+  } }));
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.today = [{ feature: "c", title: "Fake setup", spot: "A Main", side: "their_defence", score: 3, k: 7, n: 10,
+      plan: "Expect a fake setup. Clear it.", watch: ["First", "Second", "Third"].map((opponent, index) => ({
+        opponent, event: "Fake Event", date: "2025-01-01", map_number: 1, round_number: 5 - index,
+      })) }];
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&view=brief");
+  await expect(page.locator(".brief-evidence")).toHaveText("Evidence: vs First · Fake Event · Map 1 · Round 5; vs Second · Fake Event · Map 1 · Round 4");
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=players");
+  await expect(page.locator(".player-brief-line").filter({ hasText: /^Today ·/ })).toHaveText("Today · Clear it.");
+  await expect(page.locator(".player-brief-line").filter({ hasText: /^Rounds ·/ })).toHaveText("Rounds · vs First · Fake Event · Map 1 · Round 5; vs Second · Fake Event · Map 1 · Round 4");
 });

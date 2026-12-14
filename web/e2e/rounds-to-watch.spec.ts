@@ -74,6 +74,11 @@ test("default plans are distinct, details expand, and tabs contain actual reads"
   await expect(page.locator(".brief-card")).toHaveCount(2);
   await expect(page.locator(".brief-also")).toContainText("Also from B Site");
   await expect(page.locator("#brief-map")).toHaveAttribute("data-markers", "1,2");
+  await expect(page.locator(".brief-legend")).toContainText("1-2: cast from, numbered as in the list");
+  const grouped = page.locator(".brief-card").filter({ has: page.locator(".brief-also") });
+  const order = await grouped.locator("p").evaluateAll((nodes) => nodes.map((node) => node.className));
+  expect(order.indexOf("brief-also")).toBeGreaterThan(2);
+  expect(order.indexOf("brief-evidence")).toBeGreaterThan(order.indexOf("brief-also"));
   const pdf = await page.pdf({ printBackground: true });
   expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
 });
@@ -821,9 +826,10 @@ test("default page separates recommendation grids and formats About coverage", a
   expect(await otherMapCards.count()).toBeGreaterThan(0);
   expect(await onMapGrid.locator(":scope > *").count()).toBe(await onMapCards.count());
   expect(await otherMapGrid.locator(":scope > *").count()).toBe(await otherMapCards.count());
-  expect(await onMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(3);
+  expect(await onMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(await onMapCards.count());
   expect(await otherMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(3);
   const onMapBoundsList = await Promise.all((await onMapCards.all()).map((card) => card.boundingBox()));
+  expect(Math.abs(onMapBoundsList.at(-1)!.x + onMapBoundsList.at(-1)!.width - onMapBounds!.x - onMapBounds!.width)).toBeLessThan(1);
   const onMapBottom = Math.max(...onMapBoundsList.map((bounds) => bounds!.y + bounds!.height));
   expect(otherHeadingBounds!.y).toBeGreaterThanOrEqual(onMapBottom);
 

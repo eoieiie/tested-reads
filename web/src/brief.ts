@@ -1,6 +1,23 @@
-import type { DataPeriod, EventCoverage, GroupName, HeadlineResult, PublicCardTest, RecommendationItem, TeamMapData } from "./data";
-import { featureLabel, formatCount, formatPp } from "./format";
+import type { DataPeriod, EventCoverage, GroupName, HeadlineResult, PublicCardTest, RecommendationItem, TeamMapData, WatchRound } from "./data";
+import { featureLabel, formatCount, formatEvidenceRounds, formatPp } from "./format";
 import { selectExportedUseToday, type CoachProfile } from "./coach";
+
+/** Limit compact evidence to the first two exported, newest-first rounds. */
+export function formatBriefEvidence(rounds: readonly WatchRound[]): string[] {
+  return formatEvidenceRounds(rounds.slice(0, 2));
+}
+
+/** Describe the actual marker numbers, including gaps in the list. */
+export function formatBriefMarkerRange(numbers: number[]): string {
+  if (numbers.length < 2) return numbers.join("");
+  return numbers.every((number, index) => number === numbers[0] + index)
+    ? `${numbers[0]}-${numbers.at(-1)}` : numbers.join(", ");
+}
+
+/** Sort Operator positions by count, then by callout name. */
+export function sortOperatorSpots(spots: Record<string, number>): [string, number][] {
+  return Object.entries(spots).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
 
 /** Group selected cast reads for display without changing their order or identities. */
 export function groupTodayItems(items: readonly RecommendationItem[]): { item: RecommendationItem; also: RecommendationItem[] }[] {

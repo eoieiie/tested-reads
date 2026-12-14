@@ -25,14 +25,16 @@ import {
   formatTeamSpecificHeadline,
   displayPlan,
   formatAlsoItem,
+  formatBriefEvidence,
+  formatBriefMarkerRange,
   groupTodayItems,
   selectBriefItems,
+  sortOperatorSpots,
 } from "./brief";
 import {
   escapeHtml,
   featureLabel,
   formatCardHeadline,
-  formatEvidenceRounds,
   formatMatchCoverage,
   formatHeldMatch,
   formatKn,
@@ -182,8 +184,8 @@ if (mount) {
     const spots = positionWindows.map(([label, window, forwardWindow]) => {
       const positionWindow = displayed.position_windows[window];
       const windowN = positionWindow?.n ?? displayed.forward[forwardWindow]?.n ?? 0;
-      const entries = Object.entries(positionWindow?.spots ?? {}).map(([name, k]) => ({ name, k }));
-      return `<section><h4>${label}</h4><ul>${entries.map((spot) => `<li>${escapeHtml(spot.name)} ${formatKn(spot.k, windowN)}</li>`).join("")}</ul></section>`;
+      const entries = sortOperatorSpots(positionWindow?.spots ?? {});
+      return `<section><h4>${label}</h4><ul>${entries.map(([name, k]) => `<li>${escapeHtml(name)} ${formatKn(k, windowN)}</li>`).join("")}</ul></section>`;
     }).join("");
     const forward = (["0_20", "20_40"] as const).map((window) => {
       const value = displayed.forward[window];
@@ -403,8 +405,8 @@ if (mount) {
       ${lines.map((line) => `<p class="player-brief-line${line.label === "Your lane" && lane && lane.share < 0.5 ? " changes-often" : ""}" title="${escapeHtml(line.text)}"><strong>${escapeHtml(line.label)}</strong> · ${escapeHtml(line.text)}${chosenMap !== map ? ` · ${escapeHtml(featureLabel(chosenMap!))}` : ""}</p>`).join("")}
       ${!currentHabits.length ? `<p class="player-status">No repeated defence habit on ${escapeHtml(featureLabel(map))}${sampled === undefined ? "; sampled-round count unavailable" : ` in ${sampled} sampled rounds`}</p>` : ""}
       ${status ? `<p class="player-status">${escapeHtml(status)}</p>` : ""}
-      ${allHabits.length ? `<button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>` : ""}
-      ${allHabits.length && openPlayerHabits.has(player.player) ? `<div class="player-habits">${otherHabits ? `<button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>` : ""}${!currentHabits.length && !allMapPlayerHabits.has(player.player) ? `<p>No repeated defence habit on ${escapeHtml(featureLabel(map))}; select All maps to see other habits.</p>` : ""}${visibleHabits(player, map, allMapPlayerHabits.has(player.player)).map((habit) => playerHabit(player, habit, player.habits.indexOf(habit))).join("")}</div>` : ""}
+      ${allHabits.length ? `<div class="player-habit-actions"><button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>${openPlayerHabits.has(player.player) && otherHabits ? `<button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>` : ""}</div>` : ""}
+      ${allHabits.length && openPlayerHabits.has(player.player) ? `<div class="player-habits">${!currentHabits.length && !allMapPlayerHabits.has(player.player) ? `<p>No repeated defence habit on ${escapeHtml(featureLabel(map))}; select All maps to see other habits.</p>` : ""}${visibleHabits(player, map, allMapPlayerHabits.has(player.player)).map((habit) => playerHabit(player, habit, player.habits.indexOf(habit))).join("")}</div>` : ""}
     </article>`;
     }).join("")}</div>`;
   };
@@ -608,13 +610,13 @@ if (mount) {
         const detail = recommendationDetail(isSelfScout ? { ...item, detail: item.self_headline ?? item.detail } : item);
         const coverage = formatMatchCoverage(item.matches_seen);
         const note = coachProfile.notes[coachKeyFor(item)];
-        const evidence = formatEvidenceRounds(item.watch ?? []);
+        const evidence = formatBriefEvidence(item.watch ?? []);
         return `<article class="brief-card">
           <div class="brief-card-heading"><span class="brief-card-number">${index + 1}.</span> <h3>${escapeHtml(headline)}</h3></div>
           <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</p>
-          ${also.map((entry) => `<p class="brief-also">${escapeHtml(formatAlsoItem(entry, isSelfScout))}</p>`).join("")}
           ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
           ${plan ? `<p>${escapeHtml(plan)}</p>` : ""}
+          ${also.map((entry) => `<p class="brief-also">${escapeHtml(formatAlsoItem(entry, isSelfScout))}</p>`).join("")}
           <p class="brief-evidence">Evidence: ${escapeHtml(evidence.length ? evidence.join("; ") : "No round references available")}</p>
           ${note ? `<p class="brief-coach-note">Note · ${escapeHtml(note)}</p>` : ""}
         </article>`;
@@ -622,7 +624,7 @@ if (mount) {
       mount.innerHTML = `<main class="brief-page">
         <header class="brief-header"><div><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1><p class="selection-period">${escapeHtml(matchPeriod)}</p></div><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}</section>
-          <section class="brief-map"><h2>Use today on the map</h2><canvas id="brief-map" data-render="${briefRenderMode}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">1-3: cast from, numbered as in the list · ${selectedLegend} · heat: relative density · letters: sites</p></section>
+          <section class="brief-map"><h2>Use today on the map</h2><canvas id="brief-map" data-render="${briefRenderMode}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
         </div>
         <footer class="brief-notice">Official GRID esports data is provided for this hackathon and shown only as aggregates. Raw data is not included. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</footer>
       </main>`;
@@ -656,7 +658,7 @@ if (mount) {
       return { position, profileMoved: scoreOrder.indexOf(key) !== weightedOrder.indexOf(key) };
     };
     const renderTodayCard = ({ item, also }: typeof todayGroups[number]): string => todayCard(item, "today", originalToday.indexOf(item) !== today.indexOf(item), reasonForToday(item), also);
-    const todayContent = `${onMapToday.length ? `<div class="today-grid on-map-grid">${onMapToday.map(renderTodayCard).join("")}</div>` : ""}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2><div class="today-grid other-map-grid">${otherMapToday.map(renderTodayCard).join("")}</div>` : ""}`;
+    const todayContent = `${onMapToday.length ? `<div class="today-grid on-map-grid" style="--today-columns: ${onMapToday.length}">${onMapToday.map(renderTodayCard).join("")}</div>` : ""}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2><div class="today-grid other-map-grid">${otherMapToday.map(renderTodayCard).join("")}</div>` : ""}`;
     const movedOut = movedOutItems.map((item) => `<p class="moved-out">Moved out of Use today: ${escapeHtml(formatRecommendationHeadline(item))} · ${escapeHtml(profileActive ? positionReason(item, teamData!.team, state!.map, coachProfile, true, { position: "out", profileMoved: scoreOrder.indexOf(keyForItem(item)) !== weightedOrder.indexOf(keyForItem(item)) }) : "the original selection was restored")}</p>`).join("");
 
     mount.innerHTML = `<header class="topbar">

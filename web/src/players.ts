@@ -1,6 +1,6 @@
 import type { RecommendationItem, RosterHabit, RosterPlayer, TeamMapData } from "./data";
-import { featureLabel, formatEvidenceRounds, formatKn } from "./format";
-import { displayPlan } from "./brief";
+import { featureLabel, formatKn } from "./format";
+import { displayPlan, formatBriefEvidence } from "./brief";
 
 export type PlayerLine =
   | { kind: "utility"; map: string; item: RecommendationItem }
@@ -63,8 +63,8 @@ export function playerBrief(player: RosterPlayer, map: string, data?: TeamMapDat
     const spot = risk.spot ?? risk.layer?.spot?.name;
     const location = spot && !risk.title.toLowerCase().includes(spot.toLowerCase()) ? ` · ${spot}` : "";
     result.push({ label: "Their risk", text: `${risk.title}${location} · ${risk.k}/${risk.n}` });
-    if (risk.plan) result.push({ label: "Today", text: displayPlan(risk.plan) });
-    const rounds = formatEvidenceRounds(risk.watch ?? []);
+    if (risk.plan) result.push({ label: "Today", text: displayPlan(risk.plan).trim().split(/(?<=[.!?])\s+/).at(-1)! });
+    const rounds = formatBriefEvidence(risk.watch ?? []);
     if (rounds.length) result.push({ label: "Rounds", text: rounds.join("; ") });
   }
   return result;

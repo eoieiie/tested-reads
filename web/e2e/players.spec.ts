@@ -79,6 +79,16 @@ test("player cards use the group roster, fall back by map and print one card", a
   await expect(page.locator("body")).toHaveAttribute("data-printed", "Fake Two");
   await expect(page.locator("body")).toHaveAttribute("data-print-header", "none");
   await expect(page.locator("body")).toHaveAttribute("data-print-habit", "on Jett · Holds B Main on defence · 8/20 defence rounds with a position sample · Other");
+  await page.evaluate(() => {
+    document.body.classList.add("printing-player");
+    document.querySelectorAll(".roster-card")[1].classList.add("print-player-target");
+  });
+  const pdf = await page.pdf({ printBackground: true });
+  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
+  await page.evaluate(() => {
+    document.body.classList.remove("printing-player");
+    document.querySelector(".print-player-target")?.classList.remove("print-player-target");
+  });
   await page.emulateMedia({ media: "screen" });
   await expect(cards).toHaveCount(2);
 });
