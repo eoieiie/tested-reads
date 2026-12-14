@@ -3,13 +3,13 @@
 This project was built with Junie CLI run headless from task files, following the rules in `.junie/AGENTS.md`.
 Each run must pass build, pytest, Vitest, Playwright and the public-text check before it is committed.
 
-- Junie commits: 81 of 97 repository commits through the last Junie commit
+- Junie commits: 82 of 99 repository commits through the last Junie commit
 - First and last Junie commit dates: 2026-12-06 / 2026-12-15
-- Junie commits with a verify line: 56
-- pytest passed, first / latest: 176 / 271
-- Vitest passed, first / latest: 37 / 126
-- Playwright passed, first / latest: 17 / 123
-- Latest tests diff: functions 251->251, asserts 1342->1342, deleted files 0
+- Junie commits with a verify line: 57
+- pytest passed, first / latest: 176 / 272
+- Vitest passed, first / latest: 37 / 127
+- Playwright passed, first / latest: 17 / 125
+- Latest tests diff: functions 251->252, asserts 1342->1351, deleted files 0
 - Regenerate: `python tools/junie_log.py`
 
 | Date | Hash | Title | pytest passed | tests diff | Vitest passed | Playwright passed | public text |
@@ -95,3 +95,4 @@ Each run must pass build, pytest, Vitest, Playwright and the public-text check b
 | 2026-12-15 | c0b8c5b | Map drawn as a smooth walkable shape with site zones instead of grid dots | - | - | - | - | - |
 | 2026-12-15 | 3c42508 | Smooth site zones, clear site labels, fewer map islands and a compact map pool | 271 | functions 251->251, asserts 1342->1342, deleted files 0 | 126 | 120 | rc 0 |
 | 2026-12-15 | bdd3963 | Use today keeps titles, rates and buttons on one line at 1440 and 1280 with the map under the cards | 271 | functions 251->251, asserts 1342->1342, deleted files 0 | 126 | 123 | rc 0 |
+| 2026-12-15 | ffb4ef3 | Key number and round counts name what they measure and over which matches | 272 | functions 251->252, asserts 1342->1351, deleted files 0 | 127 | 125 | rc 0 |
