@@ -41,12 +41,13 @@ export function densityLegendLabels(thresholds: number[]): string[] {
   });
 }
 
-/** Place numbered circles without covering callout labels or other circles. */
+/** Place numbered circles without covering labels, site badges, or other circles. */
 export function placeMarkers(
   markers: readonly { u: number; v: number }[],
   labelBoxes: readonly { left: number; right: number; top: number; bottom: number }[],
   width: number,
   height: number,
+  siteBadges: readonly { x: number; y: number; radius: number }[] = [],
 ): ({ x: number; y: number } | null)[] {
   const placed: { x: number; y: number }[] = [];
   const diagonal = Math.SQRT1_2;
@@ -58,6 +59,7 @@ export function placeMarkers(
     const offsets = [[0, 0], ...[26, 40].flatMap((distance) => directions.map(([x, y]) => [x * distance, y * distance]))];
     const free = ({ x, y }: { x: number; y: number }): boolean =>
       placed.every((other) => Math.hypot(x - other.x, y - other.y) >= 24)
+      && siteBadges.every((badge) => Math.hypot(x - badge.x, y - badge.y) >= 11 + badge.radius)
       && labelBoxes.every((box) => {
         const nearestX = Math.max(box.left, Math.min(x, box.right));
         const nearestY = Math.max(box.top, Math.min(y, box.bottom));
@@ -93,6 +95,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   context.clearRect(0, 0, width, height);
   context.fillStyle = "#f7f8f8";
   context.fillRect(0, 0, width, height);
+  const labelBoxes: { left: number; right: number; top: number; bottom: number }[] = [];
+  const siteBadges: { x: number; y: number; radius: number }[] = [];
 
   const grid = Math.max(1, data.grid);
   const cellSizeX = width / grid;
@@ -180,7 +184,10 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.textBaseline = "bottom";
       context.fillStyle = "#54211b";
       const spotLabel = ["c", "p_util"].includes(selected?.feature ?? "") ? `Cast from: ${layer.spot.name}` : layer.spot.name;
-      context.fillText(spotLabel, Math.min(width - 4, spotX + 11), Math.max(12, spotY - 5));
+      const labelX = Math.min(width - 4, spotX + 11);
+      const labelY = Math.max(12, spotY - 5);
+      labelBoxes.push({ left: labelX - 3, right: labelX + context.measureText(spotLabel).width + 3, top: labelY - 13, bottom: labelY + 3 });
+      context.fillText(spotLabel, labelX, labelY);
     }
   }
 
@@ -217,6 +224,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     const letter = site.letter ?? "";
     const highlighted = highlightAllZones || selectedSiteLetters.has(letter);
     const color = letter === "A" ? "#c44851" : letter === "B" ? "#3975a8" : "#27825d";
+    siteBadges.push({ x: site.u * width, y: site.v * height, radius: 13 });
     context.beginPath();
     context.arc(site.u * width, site.v * height, 10, 0, Math.PI * 2);
     context.fillStyle = color;
@@ -231,7 +239,11 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.textAlign = "left";
       context.textBaseline = "middle";
       context.fillStyle = "#54211b";
-      context.fillText(`Site ${letter}`, Math.min(width - 42, site.u * width + 17), site.v * height);
+      const label = `Site ${letter}`;
+      const labelX = Math.min(width - 42, site.u * width + 17);
+      const labelY = site.v * height;
+      labelBoxes.push({ left: labelX - 3, right: labelX + context.measureText(label).width + 3, top: labelY - 8.5, bottom: labelY + 8.5 });
+      context.fillText(label, labelX, labelY);
     }
     context.fillStyle = "#ffffff";
     context.font = "600 11px system-ui, sans-serif";
@@ -240,7 +252,6 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     context.fillText(letter, site.u * width, site.v * height);
   }
 
-  const labelBoxes: { left: number; right: number; top: number; bottom: number }[] = [];
   for (const zone of data.zones) {
     if (!zone.name) {
       continue;
@@ -255,7 +266,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     labelBoxes.push({ left: x - textWidth / 2 - 3, right: x + textWidth / 2 + 3, top: y - 3, bottom: y + 16 });
     context.fillText(zone.name, x, y);
   }
-  const positions = placeMarkers(markers, labelBoxes, width, height);
+  const positions = placeMarkers(markers, labelBoxes, width, height, siteBadges);
   for (const [index, marker] of markers.entries()) {
     const originX = marker.u * width;
     const originY = marker.v * height;

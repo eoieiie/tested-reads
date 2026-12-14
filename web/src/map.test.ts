@@ -24,6 +24,8 @@ describe("map canvas", () => {
     expect(placeMarkers([{ u: 0.5, v: 0.5 }], [], 20, 20)).toEqual([null]);
     expect(placeMarkers([{ u: 0.5, v: 0.5 }], [{ left: 40, right: 160, top: 40, bottom: 160 }], 200, 200)).toEqual([{ x: 11, y: 11 }]);
     expect(placeMarkers([{ u: 0.5, v: 0.5 }], [{ left: 0, right: 200, top: 0, bottom: 200 }], 200, 200)).toEqual([null]);
+    expect(placeMarkers([{ u: 0.5, v: 0.5 }], [], 200, 200, [{ x: 100, y: 100, radius: 13 }])).toEqual([{ x: 126, y: 100 }]);
+    expect(placeMarkers([{ u: 0.59, v: 0.59 }], [], 200, 200, [{ x: 100, y: 100, radius: 13 }])).toEqual([{ x: 118, y: 118 }]);
   });
   it("uses dots for fewer than ten occupied cells and heatmap at ten", () => {
     expect(mapRenderMode(0)).toBe("dots");
@@ -134,7 +136,8 @@ describe("map canvas", () => {
     vi.mocked(context.lineTo).mockClear();
     drawMap(canvas, data, undefined, [{ number: 2, u: 0.2, v: 0.37 }]);
     expect(context.measureText).toHaveBeenCalledWith("Site A");
-    expect(context.fillText).toHaveBeenCalledWith("2", 64, 48);
+    expect(context.fillText).toHaveBeenCalledWith("2", 104, 74);
+    expect(Math.hypot(104 - 64, 74 - 60)).toBeGreaterThanOrEqual(24);
     expect(context.lineTo).toHaveBeenCalledWith(64, 74);
     const labels = vi.mocked(context.fillText).mock.calls.map((call) => call[0]);
     expect(labels.indexOf("Site A")).toBeLessThan(labels.indexOf("2"));
@@ -144,6 +147,67 @@ describe("map canvas", () => {
       text: "Player cast Recon Bolt from A Main in 4 of the 8 defence rounds where they used it before or within 20 s after barriers drop",
     });
     expect(context.arc).toHaveBeenCalledWith(80, 70, 5, 0, Math.PI * 2);
+  });
+
+  it("keeps markers clear of site badges, highlighted site names, and spot labels", () => {
+    vi.stubGlobal("window", { devicePixelRatio: 1 });
+    const context = {
+      arc: vi.fn(),
+      beginPath: vi.fn(),
+      clearRect: vi.fn(),
+      fill: vi.fn(),
+      fillRect: vi.fn(),
+      fillText: vi.fn(),
+      measureText: vi.fn((text: string) => ({ width: text.startsWith("Cast from:") ? 80 : 30 })),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      setTransform: vi.fn(),
+      stroke: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+    const canvas = {
+      getBoundingClientRect: () => ({ width: 320, height: 200 }),
+      getContext: () => context,
+    } as unknown as HTMLCanvasElement;
+    const data: MapData = {
+      map: "testmap", grid: 10, cells: [],
+      sites: [{ letter: "A", u: 0.2, v: 0.3 }, { letter: "B", u: 0.8, v: 0.7 }],
+      zones: [], callouts: [],
+    };
+
+    for (const [letter, u, v] of [["A", 0.2, 0.3], ["B", 0.8, 0.7]] as const) {
+      vi.mocked(context.fillText).mockClear();
+      vi.mocked(context.lineTo).mockClear();
+      drawMap(canvas, data, { site: "A" }, [{ number: 1, u, v }]);
+      const marker = vi.mocked(context.fillText).mock.calls.find(([text]) => text === "1")!;
+      expect(marker, `${letter} badge`).toBeDefined();
+      expect(Math.hypot(marker[1] - u * 320, marker[2] - v * 200)).toBeGreaterThanOrEqual(24);
+      expect(context.lineTo).toHaveBeenCalledWith(u * 320, v * 200);
+    }
+
+    vi.mocked(context.fillText).mockClear();
+    vi.mocked(context.lineTo).mockClear();
+    drawMap(canvas, data, { site: "A" }, [{ number: 2, u: 100 / 320, v: 0.3 }]);
+    const siteMarker = vi.mocked(context.fillText).mock.calls.find(([text]) => text === "2")!;
+    expect(siteMarker).toBeDefined();
+    expect(siteMarker.slice(1)).not.toEqual([100, 60]);
+    const siteNearestX = Math.max(78, Math.min(siteMarker[1], 114));
+    const siteNearestY = Math.max(51.5, Math.min(siteMarker[2], 68.5));
+    expect(Math.hypot(siteMarker[1] - siteNearestX, siteMarker[2] - siteNearestY)).toBeGreaterThanOrEqual(11);
+    expect(context.lineTo).toHaveBeenCalledWith(100, 60);
+
+    vi.mocked(context.fillText).mockClear();
+    vi.mocked(context.lineTo).mockClear();
+    drawMap(canvas, data, {
+      feature: "c",
+      layer: { grid: 64, cells: [], spot: { u: 0.5, v: 0.5, name: "C Garage" }, site: null },
+    }, [{ number: 3, u: 195 / 320, v: 0.45 }]);
+    const spotMarker = vi.mocked(context.fillText).mock.calls.find(([text]) => text === "3")!;
+    expect(context.fillText).toHaveBeenCalledWith("Cast from: C Garage", 171, 95);
+    expect(spotMarker).toBeDefined();
+    const nearestX = Math.max(168, Math.min(spotMarker[1], 254));
+    const nearestY = Math.max(82, Math.min(spotMarker[2], 98));
+    expect(Math.hypot(spotMarker[1] - nearestX, spotMarker[2] - nearestY)).toBeGreaterThanOrEqual(11);
+    expect(context.lineTo).toHaveBeenCalledWith(195, 90);
   });
 
   it("draws small layers as count-sized solid dots with labels", () => {
