@@ -25,6 +25,7 @@ import {
   formatMatchPeriod,
   formatTeamSpecificHeadline,
   displayPlan,
+  splitPlan,
   formatAlsoItem,
   formatBriefEvidence,
   formatBriefMarkerRange,
@@ -262,7 +263,7 @@ if (mount) {
       ? `<textarea class="coach-note-input" data-action="coach-note-field" data-card-key="${escapeHtml(key)}" aria-label="Note for ${escapeHtml(formatCardHeadline(shownItem))}" maxlength="280">${escapeHtml(note ?? "")}</textarea>`
       : "";
     const plan = displayPlan(shownItem.plan ?? "");
-    const planParts = plan.match(/^(If .+?,\s+)(.+)$/i);
+    const planParts = splitPlan(plan);
     const rate = formatPercent(item.rate);
     const comparisonSuffix = comparison.startsWith(rate) ? comparison.slice(rate.length) : comparison;
     return `<article class="today-card${selected}" data-card-location="${location}" data-feature="${escapeHtml(item.feature)}" data-layer-name="${escapeHtml(item.layer?.name ?? "")}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
@@ -382,8 +383,11 @@ if (mount) {
     const events = sortEventsByDate(habit.by_event, habit.series);
     const dataThrough = habitDataThrough(habit, player.last_match);
     const goalDate = goalDates.get(id) ?? (nextGoalDate(player.last_match?.slice(0, 10)) || nextGoalDate(dataThrough));
+    const habitLine = formatHabitLine(habit, state?.map ?? "");
+    const rate = habit.n ? Math.round(100 * habit.k / habit.n) : 0;
     return `<section class="player-habit" data-habit-index="${habitIndex}">
-      <h4>on ${agentBadge(habit.agent)}${escapeHtml(featureLabel(habit.agent))} · ${abilityMention(habit.zone) ? abilityIcon(abilityMention(habit.zone), 18) : ""}${escapeHtml(formatHabitLine(habit, state?.map ?? ""))}</h4>
+      <h4 class="visually-hidden">on ${agentBadge(habit.agent)}${escapeHtml(featureLabel(habit.agent))} · ${abilityMention(habit.zone) ? abilityIcon(abilityMention(habit.zone), 18) : ""}${escapeHtml(habitLine)}</h4>
+      <div class="habit-headline" aria-hidden="true"><div class="habit-subject">${agentBadge(habit.agent)}<strong>${escapeHtml(featureLabel(habit.agent))} · ${escapeHtml(habitLine.split(" · ")[0])}</strong></div><div class="habit-rate">${rate}%</div><div class="habit-headline-bar"><i style="width:${Math.max(0, Math.min(100, rate))}%"></i></div><p class="habit-headline-meta">${habit.k} of ${habit.n} defence rounds with a position sample · ${escapeHtml(featureLabel(habit.map))}</p></div>
       <div class="habit-events">${events.map((entry) => `<div class="habit-event"><span class="habit-event-name">${escapeHtml(entry.event)}</span><div class="habit-event-row"><span class="habit-bar"><span style="width:${entry.n ? Math.max(0, Math.min(100, 100 * entry.k / entry.n)) : 0}%"></span></span><span>${formatKn(entry.k, entry.n)}</span></div></div>`).join("")}</div>
       ${dates.length ? `<label class="habit-date-label">Through <output class="habit-date">${escapeHtml(date)}</output><input type="range" data-action="habit-date" min="0" max="${dates.length - 1}" value="${dates.indexOf(date)}" aria-label="History date for ${escapeHtml(habit.label)} ${escapeHtml(habit.zone)}"></label><p class="habit-total">${habitMetric(recomputeUntil(habit.series, date))}</p>` : ""}
       ${goal ? `<div class="habit-comparison">${goalComparison(habit, goal.target_date, date)}</div><button class="outline-button" data-action="remove-goal">Remove goal</button>` : `<div class="habit-goal"><label>Goal start <input type="date" data-action="goal-date" value="${escapeHtml(goalDate)}" required></label>${dataThrough ? `<span>Data through ${escapeHtml(dataThrough)}</span>` : ""}<button class="outline-button" data-action="set-goal">Change this habit</button></div>`}
@@ -407,7 +411,7 @@ if (mount) {
       const lines = chosenMap ? playerBrief(player, chosenMap, opponentMaps[chosenMap]) : [];
       return { player, index, chosenMap, lines, priority: lines.some((line) => line.label === "Their risk") ? 0 : lines.some((line) => line.label === "Your lane") ? 1 : 2 };
     }).sort((a, b) => a.priority - b.priority || a.index - b.index);
-    return `${shared.length ? `<p class="shared-operator">${pictureIcon("scope", 16)}<strong>Their Operator</strong> · ${shared.map(({ line, players }) => `${escapeHtml(line.site)} side in ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often ${escapeHtml(line.spot)} · ${escapeHtml(players.join(", "))}`).join("; ")}</p>` : ""}<div class="roster-cards">${cards.map(({ player, index, chosenMap, lines }) => {
+    return `${shared.length ? `<div class="shared-operator"><span class="visually-hidden">Their Operator · ${shared.map(({ line, players }) => `${escapeHtml(line.site)} side in ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often ${escapeHtml(line.spot)} · ${escapeHtml(players.join(", "))}`).join("; ")}</span><div aria-hidden="true"><div class="shared-operator-subject"><span class="ability-well">${pictureIcon("scope", 18)}</span><strong>Their Operator</strong></div>${shared.map(({ line, players }) => `<div class="shared-operator-count"><strong>${line.k} of ${line.n}</strong> <span>Operator defence rounds on the ${escapeHtml(line.site)} side</span></div><p>holder alive at 10 or 15 s after barriers drop · most often ${escapeHtml(line.spot)} · ${escapeHtml(players.join(", "))}</p>`).join("")}</div></div>` : ""}<div class="roster-cards">${cards.map(({ player, index, chosenMap, lines }) => {
     const lane = chosenMap ? player.lanes[chosenMap] : null;
     const status = playerStatus(player, map, playerBrief(player, map, opponentMaps[map]));
     const allHabits = visibleHabits(player, map, true);
@@ -419,7 +423,11 @@ if (mount) {
         const original = `${line.label} · ${line.text}${chosenMap !== map ? ` · ${featureLabel(chosenMap!)}` : ""}`;
         if (line.label === "Your lane" && lane) return `<div class="player-brief-line player-lane${lane.share < 0.5 ? " changes-often" : ""}" title="${escapeHtml(original)}"><span class="visually-hidden">${escapeHtml(original)}</span><div class="player-visual" aria-hidden="true"><div class="player-metric"><span class="player-rate">${formatPercent(lane.share)}</span><span class="player-lane-name">lane ${escapeHtml(lane.site)}</span></div><div class="player-bar"><i style="width:${Math.max(0, Math.min(100, lane.share * 100))}%"></i></div><p class="player-metric-meta">${pictureIcon("route", 16)}${Math.round(lane.share * lane.n)} of ${lane.n} attack rounds${lane.share < 0.5 ? " · most used lane" : ""}</p></div></div>`;
         if (line.label === "Their risk" && risk) return `<div class="player-brief-line player-risk" title="${escapeHtml(original)}"><span class="visually-hidden">${escapeHtml(original)}</span><div class="player-visual" aria-hidden="true"><div class="player-risk-subject"><span class="ability-well" style="background:${abilityColors[readIconKind(risk)]}24">${pictureIcon(readIconKind(risk), 18)}</span><strong>${escapeHtml(risk.title)}</strong></div><div class="player-metric"><span class="player-rate">${formatPercent(risk.k / risk.n)}</span></div><div class="player-bar"><i style="width:${Math.max(0, Math.min(100, 100 * risk.k / risk.n))}%"></i></div><p class="player-metric-meta">${risk.k} of ${risk.n} rounds</p></div></div>`;
-        return `<p class="player-brief-line${line.label === "Today" ? " player-today" : " player-rounds"}" title="${escapeHtml(original)}"><span class="visually-hidden">${escapeHtml(line.label)} · </span>${escapeHtml(line.text)}</p>`;
+        if (line.label === "Today") {
+          const parts = splitPlan(line.text);
+          return `<p class="player-brief-line player-today" title="${escapeHtml(original)}"><span class="visually-hidden">${escapeHtml(original)}</span><span aria-hidden="true">${parts ? `<span class="plan-condition">${escapeHtml(parts[1])}</span><span class="plan-action">${escapeHtml(parts[2])}</span>` : escapeHtml(line.text)}</span></p>`;
+        }
+        return `<p class="player-brief-line player-rounds" title="${escapeHtml(original)}"><span class="visually-hidden">${escapeHtml(line.label)} · </span>${escapeHtml(line.text)}</p>`;
       }).join("")}
       ${status ? `<p class="player-status">${escapeHtml(status)}</p>` : ""}
       <div class="player-habit-actions"><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button>${allHabits.length ? `<button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>${openPlayerHabits.has(player.player) && otherHabits ? `<button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>` : ""}` : ""}</div>

@@ -117,7 +117,7 @@ test("default plans are distinct, details expand, and tabs contain actual reads"
     const pdf = await page.pdf({ path, printBackground: true });
     expect((await stat(path)).size).toBe(pdf.length);
     expect(pdf.length).toBeGreaterThan(0);
-    expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(2);
+    expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
   } finally {
     await rm(directory, { recursive: true });
   }
@@ -568,6 +568,20 @@ test("self-scout uses private-team copy and labels the block", async ({ page }) 
   await expect(page.locator(".today-card").nth(1)).not.toContainText("Check A Main for Trapwire before you commit there.");
 });
 
+test("default two-read brief fits one landscape page", async ({ page }) => {
+  await page.goto("/?view=brief&team=flyquest-red&map=haven");
+  await expect(page.locator(".brief-card")).toHaveCount(2);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".brief-rate")).toHaveCount(2);
+  for (const number of await page.locator(".brief-rate").all()) expect(parseFloat(await number.evaluate((element) => getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(34 * 96 / 72);
+  for (const meta of await page.locator(".brief-count, .brief-evidence, .brief-legend, .brief-notice").all()) expect(parseFloat(await meta.evaluate((element) => getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(8.5 * 96 / 72 - 0.01);
+  for (const size of ["letter", "a4"]) {
+    await page.addStyleTag({ content: `@page { size: ${size} landscape; }` });
+    const pdf = await page.pdf({ printBackground: true, preferCSSPageSize: true });
+    expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
+  }
+});
+
 test("Brief opens a printable PDF with eligible standout cards", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.context().addInitScript(() => {
@@ -622,7 +636,7 @@ test("Brief opens a printable PDF with eligible standout cards", async ({ page }
   await brief.getByRole("button", { name: "Print" }).click();
   await expect(brief.locator("html")).toHaveAttribute("data-print-called", "true");
   const pdf = await brief.pdf({ printBackground: true });
-  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(2);
+  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
 });
 
 test("utility brief explains that the marker is the player's cast position", async ({ page }) => {

@@ -11,6 +11,7 @@ import {
   groupTodayItems,
   formatAlsoItem,
   displayPlan,
+  splitPlan,
   formatBriefEvidence,
   formatBriefMarkerRange,
   sortOperatorSpots,
@@ -54,6 +55,11 @@ const teamData = (today: RecommendationItem[], attackPlan: RecommendationItem[] 
 });
 
 describe("brief helpers", () => {
+  it("splits conditional plans without changing their words", () => {
+    expect(splitPlan("If a fake setup appears, clear it.")?.slice(1)).toEqual(["If a fake setup appears, ", "clear it."]);
+    expect(splitPlan("Clear the fake setup.")).toBeNull();
+    expect(splitPlan("If nothing happens,")).toBeNull();
+  });
   it("limits evidence before grouping and labels the actual marker numbers", () => {
     const rounds = [4, 8, 6].map((round_number) => ({ opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number }));
     expect(formatBriefEvidence(rounds)).toEqual(["vs Fake Rival · Fake Event · Map 2 · Rounds 4 and 8"]);

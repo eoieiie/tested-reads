@@ -41,6 +41,11 @@ export function displayPlan(plan: string | undefined): string {
   return (plan ?? "").replace(/^(Teams attacking .+? reach .+? through .+?|Across the league, attackers reach .+? through .+?) \(\d+ of \d+\): expect /, "$1: expect ");
 }
 
+/** Split a conditional plan into its condition and action when possible. */
+export function splitPlan(plan: string): RegExpMatchArray | null {
+  return plan.match(/^(If .+?,\s+)(.+)$/i);
+}
+
 /** Summarize an additional cast with its action rather than its approach. */
 export function formatAlsoItem(item: RecommendationItem, selfScout = false): string {
   const ability = item.headline?.startsWith("Cast from ") && item.headline.includes(" · ") ? item.headline.split(" · ").at(-1)! : featureLabel(item.ability ?? "Utility");

@@ -1,5 +1,31 @@
 import { expect, test } from "@playwright/test";
 
+test.use({ deviceScaleFactor: 2 });
+
+test("Use today and brief stay within the viewport", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.today = [{ feature: "c", kind: "utility", title: "Fake utility", headline: "Fake utility", line: "Fake detail", plan: "If a fake setup appears, clear it carefully.", side: "their_defence", k: 8, n: 10, league_k: 2, league_n: 10, league_rate: 0.2, score: 2, use_today: true, watch: [] }];
+    await route.fulfill({ response, json: data });
+  });
+  for (const view of ["", "&view=brief"]) {
+    await page.goto(`/?data=fake&team=fake-bravo&map=fakemapa${view}`);
+    const cards = page.locator(view ? ".brief-card" : ".today-section .today-card");
+    await expect(cards.first()).toBeVisible();
+    for (const [width, height] of [[390, 844], [768, 800], [1280, 800], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      for (const card of await cards.all()) {
+        const bounds = (await card.boundingBox())!;
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1);
+        expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+      }
+    }
+  }
+});
+
 test("player cards show the selected-map plan, sampled status and habit date", async ({ page }) => {
   await page.route("**/data-fake/index.json", async (route) => {
     const response = await route.fetch();
@@ -23,7 +49,7 @@ test("player cards show the selected-map plan, sampled status and habit date", a
     const response = await route.fetch();
     const data = await response.json();
     data.today = [{ feature: "c", title: "Fake A setup", spot: "A Main", side: "their_defence", k: 7, n: 10,
-      score: 3, plan: "Expect a fake setup. Clear A Main carefully before your team commits through the narrow entrance.", watch: [
+      score: 3, plan: "If a fake setup appears, clear A Main carefully before your team commits through the narrow entrance.", watch: [
         { opponent: "Fake Rival", event: "A Very Long Fake Event Name For Wrapping", date: "2025-01-01", map_number: 2, round_number: 4 },
         { opponent: "Fake Rival", event: "A Very Long Fake Event Name For Wrapping", date: "2025-01-01", map_number: 2, round_number: 8 },
         { opponent: "Fake Rival", event: "A Very Long Fake Event Name For Wrapping", date: "2025-01-01", map_number: 2, round_number: 6 },
@@ -33,12 +59,22 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=players");
   const cards = page.locator(".roster-card");
   await expect(cards.first().locator(".player-brief-line")).toHaveText([
-    "Your lane · A · 6/10 attack rounds60%lane A6 of 10 attack rounds", "Their risk · Fake A setup · A Main · 7/10Fake A setup70%7 of 10 rounds", "Today · Expect a fake setup. Clear A Main carefully before your team commits through the narrow entrance.",
+    "Your lane · A · 6/10 attack rounds60%lane A6 of 10 attack rounds", "Their risk · Fake A setup · A Main · 7/10Fake A setup70%7 of 10 rounds", "Today · If a fake setup appears, clear A Main carefully before your team commits through the narrow entrance.If a fake setup appears, clear A Main carefully before your team commits through the narrow entrance.",
     "Rounds · vs Fake Rival · A Very Long Fake Event Name For Wrapping · Map 2 · Rounds 4 and 8",
   ]);
   await expect(cards.first().locator(".player-lane")).toHaveAttribute("title", "Your lane · A · 6/10 attack rounds");
   await expect(cards.first().locator(".player-risk")).toHaveAttribute("title", "Their risk · Fake A setup · A Main · 7/10");
-  await page.setViewportSize({ width: 390, height: 900 });
+  await expect(cards.first().locator(".player-today .plan-condition")).toHaveText("If a fake setup appears,");
+  await expect(cards.first().locator(".player-today .plan-action")).toHaveText("clear A Main carefully before your team commits through the narrow entrance.");
+  await expect(cards.first().locator(".player-today .plan-action")).toHaveCSS("font-size", "18px");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const activeTab = (await page.locator('.tab-button.active').boundingBox())!;
+  const firstContent = (await page.locator('.shared-operator, .roster-card').first().boundingBox())!;
+  expect(activeTab.y + activeTab.height <= firstContent.y || firstContent.y + firstContent.height <= activeTab.y || activeTab.x + activeTab.width <= firstContent.x || firstContent.x + firstContent.width <= activeTab.x).toBe(true);
+  for (const card of await cards.all()) {
+    expect(await card.evaluate((element) => [...element.querySelectorAll('*')].every((child) => child.getBoundingClientRect().right <= element.getBoundingClientRect().right + 1))).toBe(true);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   for (const line of await cards.first().locator(".player-brief-line").all()) {
     expect(await line.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("normal");
     expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -61,9 +97,29 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   expect(boxes[1].height).toBe(boxes[2].height);
   const widths = await buttons.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().width));
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
-  expect(widths[0]).toBe(160);
+  expect(widths[0]).toBeCloseTo(Math.min(160, ((await cards.first().locator(".player-habit-actions").boundingBox())!.width - 16) / 3), 1);
   expect((await cards.nth(1).getByRole("button", { name: "Print player" }).boundingBox())!.width).toBe(widths[0]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect((await cards.first().boundingBox())!.y).toBe((await cards.nth(1).boundingBox())!.y);
+  const desktopBoxes = await buttons.evaluateAll((elements) => elements.map((el) => ({ y: el.getBoundingClientRect().y, width: el.getBoundingClientRect().width })));
+  expect(desktopBoxes[0].width).toBeCloseTo(Math.min(160, ((await cards.first().locator(".player-habit-actions").boundingBox())!.width - 16) / 3), 1);
+  expect(Math.max(...desktopBoxes.map((box) => box.width)) - Math.min(...desktopBoxes.map((box) => box.width))).toBeLessThan(1);
+  expect(new Set(desktopBoxes.map((box) => box.y)).size).toBe(1);
+  expect((await cards.nth(1).getByRole("button", { name: "Print player" }).boundingBox())!.width).toBe(desktopBoxes[0].width);
   await expect(cards.first().locator(".player-habit h4")).toContainText("on Breach");
+  await expect(cards.first().locator(".habit-rate")).toHaveText("70%");
+  await expect(cards.first().locator(".habit-headline-meta")).toContainText("7 of 10 defence rounds with a position sample · Fakemapa");
+  await expect(cards.first().locator(".habit-headline-bar")).toHaveCSS("height", "8px");
+  for (const [width, height] of [[390, 844], [768, 800], [1280, 800], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    for (const card of await cards.all()) {
+      expect(await card.evaluate((element) => [...element.querySelectorAll('*')].every((child) => child.getBoundingClientRect().right <= element.getBoundingClientRect().right + 1))).toBe(true);
+    }
+    const tab = (await page.locator('.tab-button.active').boundingBox())!;
+    const content = (await page.locator('.shared-operator, .roster-card').first().boundingBox())!;
+    expect(tab.y + tab.height <= content.y || content.y + content.height <= tab.y || tab.x + tab.width <= content.x || content.x + content.width <= tab.x).toBe(true);
+  }
   await expect(cards.first().getByLabel("Goal start")).toHaveValue("2025-08-31");
   await expect(cards.first()).toContainText("Data through 2025-04-12");
   await expect(cards.first().locator(".roster-card-head .agent-badge")).toHaveCount(2);
@@ -199,6 +255,7 @@ test("brief and player cards keep the first two cross-match references", async (
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&view=brief");
   await expect(page.locator(".brief-evidence")).toHaveText("Evidence: vs First · Fake Event · Map 1 · Round 5; vs Second · Fake Event · Map 1 · Round 4");
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=players");
-  await expect(page.locator(".player-brief-line").filter({ hasText: /^Today ·/ })).toHaveText("Today · Expect a fake setup. Clear it.");
+  await expect(page.locator(".player-brief-line").filter({ hasText: /^Today ·/ }).locator(".visually-hidden")).toHaveText("Today · Expect a fake setup. Clear it.");
+  await expect(page.locator(".player-today > [aria-hidden=true]")).toHaveText("Expect a fake setup. Clear it.");
   await expect(page.locator(".player-brief-line").filter({ hasText: /^Rounds ·/ })).toHaveText("Rounds · vs First · Fake Event · Map 1 · Round 5; vs Second · Fake Event · Map 1 · Round 4");
 });

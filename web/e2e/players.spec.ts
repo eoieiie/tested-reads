@@ -131,7 +131,18 @@ test("shared Operator lines appear once while each player's lane has utility", a
   });
   await page.goto("/?data=fake&team=fake-bravo&tab=players");
   const cards = page.locator(".roster-card");
-  await expect(page.locator(".shared-operator")).toHaveText("Their Operator · A side in 11 of 20 Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often A Main · Fake One, Fake Two");
+  await expect(page.locator(".shared-operator > .visually-hidden")).toHaveText("Their Operator · A side in 11 of 20 Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often A Main · Fake One, Fake Two");
+  await expect(page.locator(".shared-operator-count strong")).toHaveText("11 of 20");
+  for (const [width, height] of [[390, 844], [768, 800], [1280, 800], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const tab = (await page.locator(".tab-button.active").boundingBox())!;
+    const content = (await page.locator(".shared-operator").boundingBox())!;
+    expect(tab.y + tab.height <= content.y || content.y + content.height <= tab.y || tab.x + tab.width <= content.x || content.x + content.width <= tab.x).toBe(true);
+    for (const card of (await cards.all()).slice(0, 2)) {
+      expect(await card.evaluate((element) => [...element.querySelectorAll("*")].every((child) => child.getBoundingClientRect().right <= element.getBoundingClientRect().right + 1))).toBe(true);
+    }
+  }
   await expect(page.locator(".shared-operator")).not.toContainText("Fake Varies");
   await expect(page.locator(".shared-operator")).not.toContainText("B side");
   await expect(cards).toHaveCount(4);
