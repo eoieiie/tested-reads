@@ -3,12 +3,12 @@
 This project was built with Junie CLI run headless from task files, following the rules in `.junie/AGENTS.md`.
 Each run must pass build, pytest, Vitest, Playwright and the public-text check before it is committed.
 
-- Junie commits: 68 of 80 repository commits through the last Junie commit
+- Junie commits: 71 of 84 repository commits through the last Junie commit
 - First and last Junie commit dates: 2026-12-06 / 2026-12-14
-- Junie commits with a verify line: 45
+- Junie commits with a verify line: 48
 - pytest passed, first / latest: 176 / 256
-- Vitest passed, first / latest: 37 / 98
-- Playwright passed, first / latest: 17 / 71
+- Vitest passed, first / latest: 37 / 100
+- Playwright passed, first / latest: 17 / 78
 - Latest tests diff: functions 236->236, asserts 1276->1276, deleted files 0
 - Regenerate: `python tools/junie_log.py`
 
@@ -82,3 +82,6 @@ Each run must pass build, pytest, Vitest, Playwright and the public-text check b
 | 2026-12-14 | 95b6cf5 | Map labels pick a free spot around the cast-from ring, clear of site labels and brief markers | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 97 | 58 | rc 0 |
 | 2026-12-14 | 37447bd | Map canvas keeps a fixed size on high-density screens (no resize feedback loop) | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 98 | 70 | rc 0 |
 | 2026-12-14 | 3bb48fe | About the numbers keeps punctuation with the headline result lines | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 98 | 71 | rc 0 |
+| 2026-12-14 | 09d6dcc | Player cards with big lane and risk numbers, equal player buttons, larger agent badges and a single-line first-screen header | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 99 | 75 | rc 0 |
+| 2026-12-14 | d1da097 | Light print and PDF palette for the brief and player print, light print map; screen stays dark | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 99 | 76 | rc 0 |
+| 2026-12-14 | a2496f5 | Player tab for every screen size: one row of equal player buttons, condition and action lines, Operator and habit headlines as big numbers, one-page print brief | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 100 | 78 | rc 0 |
