@@ -49,15 +49,18 @@ test("three compact cards show their evidence and fit on screen", async ({ page 
   const weak = page.locator('.tab-content .today-card').filter({ hasText: "Fake weak spot" });
   await expect(weak.locator(".recommendation-plan")).toHaveText("Clear Garage utility before committing to the site.");
   await expect(weak.locator(".today-seen")).toHaveText("Seen: vs Fake opponent · Fake event · Map 1 · Round 4");
-  await weak.getByRole("button", { name: /^Rate/ }).click();
+  await weak.getByRole("button", { name: "Rate, pin or note" }).click();
   await weak.getByRole("button", { name: "Pin to brief" }).click();
   await expect(weak.locator(".coach-mark")).toHaveAttribute("aria-label", "Pinned");
+  await weak.getByRole("button", { name: "Useful", exact: true }).click();
+  await expect(weak.locator(".coach-mark")).toHaveAttribute("aria-label", "Rated and Pinned");
+  await expect(weak.locator(".coach-mark")).toHaveAttribute("title", "Pinned");
   await weak.getByRole("button", { name: "Note", exact: true }).click();
   await weak.getByRole("textbox").fill("Fake coach note");
   await weak.getByRole("textbox").blur();
   await expect(weak.locator(".coach-note")).toHaveText("Fake coach note");
-  await weak.getByRole("button", { name: /^Rate/ }).click();
-  await expect(weak.getByRole("button", { name: /^Rate/ })).toHaveAttribute("aria-expanded", "false");
+  await weak.getByRole("button", { name: "Rate, pin or note" }).click();
+  await expect(weak.getByRole("button", { name: "Rate, pin or note" })).toHaveAttribute("aria-expanded", "false");
   await expect(weak.getByRole("button", { name: "Pin to brief", includeHidden: true })).toBeHidden();
 });
 

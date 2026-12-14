@@ -46,7 +46,8 @@ test("coach ratings personalize Use today, reset and import restore order, and p
   await expect(page.getByRole("heading", { name: "Use today" })).toBeVisible();
   const originalOrder = await visibleTitles(page);
   expect(originalOrder).toEqual(["Fake recon read", "Fake trap read", "Fake suppress read"]);
-  const firstRate = page.locator(".today-section .today-card").first().getByRole("button", { name: /^Rate/ });
+  const firstRate = page.locator(".today-section .today-card").first().getByRole("button", { name: "Rate, pin or note" });
+  await expect(firstRate).toHaveText("Rate · Pin");
   await expect(firstRate).toHaveAttribute("aria-expanded", "false");
   await firstRate.focus();
   await page.keyboard.press("Enter");
@@ -59,9 +60,9 @@ test("coach ratings personalize Use today, reset and import restore order, and p
 
   await page.locator(".today-section .today-card").filter({ hasText: "Fake recon read" }).getByRole("button", { name: "Not useful", exact: true }).click();
   await expect(page.locator(".today-section .today-card").filter({ hasText: "Fake recon read" }).locator(".coach-mark")).toHaveAttribute("aria-label", "Rated");
-  await page.locator(".today-section .today-card").filter({ hasText: "Fake trap read" }).getByRole("button", { name: /^Rate/ }).click();
+  await page.locator(".today-section .today-card").filter({ hasText: "Fake trap read" }).getByRole("button", { name: "Rate, pin or note" }).click();
   await page.locator(".today-section .today-card").filter({ hasText: "Fake trap read" }).getByRole("button", { name: "Useful", exact: true }).click();
-  await page.locator(".today-section .today-card").filter({ hasText: "Fake suppress read" }).getByRole("button", { name: /^Rate/ }).click();
+  await page.locator(".today-section .today-card").filter({ hasText: "Fake suppress read" }).getByRole("button", { name: "Rate, pin or note" }).click();
   await page.locator(".today-section .today-card").filter({ hasText: "Fake suppress read" }).getByRole("button", { name: "Already know", exact: true }).click();
   const ratedOrder = await visibleTitles(page);
   expect(ratedOrder).not.toEqual(originalOrder);
@@ -97,7 +98,7 @@ test("coach ratings personalize Use today, reset and import restore order, and p
   const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(horizontalOverflow).toBe(false);
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobileRate = page.locator(".today-section .today-card").first().getByRole("button", { name: /^Rate/ });
+  const mobileRate = page.locator(".today-section .today-card").first().getByRole("button", { name: "Rate, pin or note" });
   if (await mobileRate.getAttribute("aria-expanded") === "false") await mobileRate.click();
   for (const word of ["Useful", "Not useful", "Know it", "Pin", "Note"]) {
     await expect(page.locator(".today-section .today-card").first().getByText(word, { exact: true })).toBeVisible();
@@ -192,7 +193,7 @@ test("Trap-first explains incoming and displaced reads in the FlyQuest Red Pearl
     const data = await response.json();
     const first = fakeCard("Fake first trap", "utility", "c", 1.2, { ability: "nanoswarm" });
     const second = fakeCard("Fake second trap", "utility", "c", 1.1, { ability: "alarmbot" });
-    const info = fakeCard("Fake info read", "utility", "c", 1, { ability: "haunt" });
+    const info = fakeCard("Fake info read", "utility", "c", 1, { ability: "haunt", spot: "A Main", headline: "Cast from A Main · Haunt", layer: { name: "Cast from A Main · Haunt", grid: 1, cells: [], spot: { name: "A Main", u: 0.5, v: 0.5 }, site: null } });
     const turret = fakeCard("B Hall · Turret", "utility", "c", 0.9, { ability: "turret" });
     data.team = "FlyQuest Red";
     data.map = "pearl";
@@ -216,10 +217,17 @@ test("Trap-first explains incoming and displaced reads in the FlyQuest Red Pearl
   expect(displaced.length).toBeGreaterThan(0);
   for (const title of displaced) await expect(page.locator(".moved-out")).toContainText(title);
   await expect(page.locator(".moved-out")).toContainText("profile weights");
+  await expect(page.locator(".moved-out")).toContainText("Moved out of Use today: Haunt cast from A Main");
+  expect(await page.locator("body").innerText()).not.toMatch(/Cast from .+ · /);
   await page.getByRole("button", { name: "Info-first", exact: true }).click();
   await expect(incoming).toHaveCount(0);
   await page.getByRole("button", { name: "Trap-first", exact: true }).click();
   await expect(incoming.locator(".coach-reason")).toContainText("New in Use today · your profile weights");
+  await page.getByRole("button", { name: "Info-first", exact: true }).click();
+  await page.goto("/?data=fake&team=flyquest-red&map=pearl&view=brief");
+  await expect(page.getByRole("heading", { name: "Strongest signals" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Haunt cast from A Main" })).toBeVisible();
+  expect(await page.locator("body").innerText()).not.toMatch(/Cast from .+ · /);
 });
 
 test("first-visit prep choice changes the default analysis tab", async ({ page }) => {
@@ -241,7 +249,7 @@ test("unavailable localStorage keeps ratings in memory and shows the fallback no
   await installFakeCoachCards(page);
   await page.goto("/?data=fake&team=fake-bravo");
   await expect(page.getByText("Ratings are kept for this visit only")).toBeVisible();
-  await page.locator(".today-section .today-card").first().getByRole("button", { name: /^Rate/ }).click();
+  await page.locator(".today-section .today-card").first().getByRole("button", { name: "Rate, pin or note" }).click();
   await page.locator(".today-section .today-card").first().getByRole("button", { name: "Useful", exact: true }).click();
   await expect(page.locator(".today-section .today-card").first().getByRole("button", { name: "Useful", exact: true }))
     .toHaveAttribute("aria-pressed", "true");

@@ -41,7 +41,6 @@ import {
   formatKn,
   formatPercent,
   formatPp,
-  formatRecommendationHeadline,
   formatRecommendationStat,
   formatRoute,
   formatRepresentativeWatchRound,
@@ -226,7 +225,7 @@ if (mount) {
     const open = noteEditorKey === key;
     const expanded = openCoachActions.has(key);
     const mark = [activeRating ? "Rated" : "", pinned ? "Pinned" : ""].filter(Boolean).join(" and ");
-    return `<div class="coach-controls"><button class="coach-toggle" data-action="coach-toggle" data-card-key="${escapeHtml(key)}" aria-expanded="${expanded}">Rate${mark ? ` <span class="coach-mark" aria-label="${mark}" title="${mark}">●</span>` : ""}</button>
+    return `<div class="coach-controls"><button class="coach-toggle" data-action="coach-toggle" data-card-key="${escapeHtml(key)}" aria-label="Rate, pin or note" aria-expanded="${expanded}">Rate · Pin${mark ? ` <span class="coach-mark" aria-label="${mark}" title="${pinned ? "Pinned" : mark}">●</span>` : ""}</button>
     <div class="coach-card-actions" aria-label="Coach controls"${expanded ? "" : " hidden"}>
       <button class="coach-icon-button${activeRating === "useful" ? " active" : ""}" data-action="coach-rate" data-verdict="useful" data-card-key="${escapeHtml(key)}" aria-label="Useful" aria-pressed="${activeRating === "useful"}" title="Useful">✓ <span>Useful</span></button>
       <button class="coach-icon-button${activeRating === "not_useful" ? " active" : ""}" data-action="coach-rate" data-verdict="not_useful" data-card-key="${escapeHtml(key)}" aria-label="Not useful" aria-pressed="${activeRating === "not_useful"}" title="Not useful">× <span>Not useful</span></button>
@@ -258,7 +257,7 @@ if (mount) {
     const reason = positionReason(item, teamData?.team ?? "", state?.map ?? "", coachProfile, positionChanged, reasonContext);
     const note = coachProfile.notes[key];
     const noteEditor = noteEditorKey === key
-      ? `<textarea class="coach-note-input" data-action="coach-note-field" data-card-key="${escapeHtml(key)}" aria-label="Note for ${escapeHtml(item.title)}" maxlength="280">${escapeHtml(note ?? "")}</textarea>`
+      ? `<textarea class="coach-note-input" data-action="coach-note-field" data-card-key="${escapeHtml(key)}" aria-label="Note for ${escapeHtml(formatCardHeadline(shownItem))}" maxlength="280">${escapeHtml(note ?? "")}</textarea>`
       : "";
     return `<article class="today-card${selected}" data-card-location="${location}" data-feature="${escapeHtml(item.feature)}" data-layer-name="${escapeHtml(item.layer?.name ?? "")}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
       ${selected ? `<span class="on-map-tag">On map</span>` : ""}
@@ -281,7 +280,7 @@ if (mount) {
     const todayKeys = new Set(today.map(keyForItem));
     const primaryByKey = new Map(groupTodayItems(today).flatMap(({ item, also }) => also.map((entry) => [keyForItem(entry), keyForItem(item)])));
     return `${ranked.map((item, index) => state?.tab === "utility" && todayKeys.has(keyForItem(item))
-      ? `<button class="today-pointer${state.item === (primaryByKey.get(keyForItem(item)) ?? keyForItem(item)) ? " selected" : ""}" data-action="select-item" data-item="${escapeHtml(primaryByKey.get(keyForItem(item)) ?? keyForItem(item))}">${escapeHtml(formatRecommendationHeadline(item))} · In Use today above</button>`
+      ? `<button class="today-pointer${state.item === (primaryByKey.get(keyForItem(item)) ?? keyForItem(item)) ? " selected" : ""}" data-action="select-item" data-item="${escapeHtml(primaryByKey.get(keyForItem(item)) ?? keyForItem(item))}">${escapeHtml(formatCardHeadline(item))} · In Use today above</button>`
       : todayCard(item, "list", items.indexOf(item) !== index)).join("")}${selectedRecommendation ? watchPanel(selectedRecommendation, "list") : ""}`;
   };
 
@@ -542,7 +541,7 @@ if (mount) {
       mapRead = selectedRecommendation;
       activeMapHighlight = selectedRecommendation.layer ? {
         feature: selectedRecommendation.feature,
-        text: `${formatRecommendationHeadline(selectedRecommendation)} ${selectedRecommendation.line}`,
+        text: `${formatCardHeadline(selectedRecommendation)} ${selectedRecommendation.line}`,
         site: selectedRecommendation.site,
         layer: selectedRecommendation.layer,
         approach: selectedRecommendation.approach?.zone,
@@ -567,7 +566,7 @@ if (mount) {
       mapRead = mapItem;
       activeMapHighlight = mapItem?.layer ? {
         feature: mapItem.feature,
-        text: [formatRecommendationHeadline(mapItem), recommendationDetail(mapItem)].filter(Boolean).join(" "),
+        text: [formatCardHeadline(mapItem), recommendationDetail(mapItem)].filter(Boolean).join(" "),
         site: mapItem.site,
         layer: mapItem.layer,
         approach: mapItem.approach?.zone,
@@ -578,7 +577,7 @@ if (mount) {
     const renderMode = mapRenderMode(densityCells.length);
     const densityValues = densityThresholds(densityCells);
     const densityLabels = densityLegendLabels(densityValues);
-    const legendTitle = (activeMapHighlight?.feature === "c" && mapRead
+    const legendTitle = (["c", "p_util"].includes(activeMapHighlight?.feature ?? "") && mapRead
       ? formatCardHeadline(mapRead).replace(/\s+early$/, "")
       : undefined) ?? activeMapHighlight?.layer?.name
       ?? activeMapHighlight?.layer?.spot?.name
@@ -610,12 +609,12 @@ if (mount) {
       const isSelfScout = teamData.self_scout;
       const briefRenderMode = mapRenderMode(topItem?.layer?.cells.length ?? mapData.cells.length);
       const selectedLegend = ["c", "p_util"].includes(topItem?.feature ?? "") ? "◎ cast from: where the player stood when casting" : "◎ selected position";
-      const briefMapTitle = topItem?.layer?.name ?? "All player positions";
+      const briefMapTitle = topItem && ["c", "p_util"].includes(topItem.feature) ? formatCardHeadline(topItem) : topItem?.layer?.name ?? "All player positions";
       const markers = briefItems.flatMap((item, index) => item.scope !== "other_map" && ["c", "p_util"].includes(item.feature) && item.layer?.spot
         ? [{ number: index + 1, u: item.layer.spot.u, v: item.layer.spot.v }] : []);
       const cards = briefGroups.map(({ item, also }, index) => {
         const baseHeadline = isSelfScout && item.kind !== "utility" ? item.self_headline ?? item.headline : item.headline;
-        const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${baseHeadline ?? item.title}`;
+        const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${formatCardHeadline({ ...item, headline: baseHeadline })}`;
         const plan = displayPlan(isSelfScout ? item.self_plan ?? item.plan : item.plan);
         const detail = recommendationDetail(isSelfScout ? { ...item, detail: item.self_headline ?? item.detail } : item);
         const coverage = formatMatchCoverage(item.matches_seen);
@@ -643,7 +642,7 @@ if (mount) {
       if (briefCanvas) {
         drawMap(briefCanvas, mapData, topItem?.layer ? {
           feature: topItem.feature,
-          text: formatRecommendationHeadline(topItem),
+          text: formatCardHeadline(topItem),
           site: topItem.site,
           layer: topItem.layer,
         } : undefined, markers);
@@ -670,7 +669,7 @@ if (mount) {
     };
     const renderTodayCard = ({ item, also }: typeof todayGroups[number]): string => todayCard(item, "today", originalToday.indexOf(item) !== today.indexOf(item), reasonForToday(item), also);
     const todayContent = `${onMapToday.length ? `<div class="today-grid on-map-grid" style="--today-columns: ${onMapToday.length}">${onMapToday.map(renderTodayCard).join("")}</div>` : ""}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2><div class="today-grid other-map-grid">${otherMapToday.map(renderTodayCard).join("")}</div>` : ""}`;
-    const movedOut = movedOutItems.map((item) => `<p class="moved-out">Moved out of Use today: ${escapeHtml(formatRecommendationHeadline(item))} · ${escapeHtml(profileActive ? positionReason(item, teamData!.team, state!.map, coachProfile, true, { position: "out", profileMoved: scoreOrder.indexOf(keyForItem(item)) !== weightedOrder.indexOf(keyForItem(item)) }) : "the original selection was restored")}</p>`).join("");
+    const movedOut = movedOutItems.map((item) => `<p class="moved-out">Moved out of Use today: ${escapeHtml(formatCardHeadline(item))} · ${escapeHtml(profileActive ? positionReason(item, teamData!.team, state!.map, coachProfile, true, { position: "out", profileMoved: scoreOrder.indexOf(keyForItem(item)) !== weightedOrder.indexOf(keyForItem(item)) }) : "the original selection was restored")}</p>`).join("");
 
     mount.innerHTML = `<header class="topbar">
       <div class="brand"><span class="brand-mark">C9</span><strong>Opponent scouting</strong></div>

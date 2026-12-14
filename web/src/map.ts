@@ -41,6 +41,43 @@ export function densityLegendLabels(thresholds: number[]): string[] {
   });
 }
 
+/** Place numbered circles without covering callout labels or other circles. */
+export function placeMarkers(
+  markers: readonly { u: number; v: number }[],
+  labelBoxes: readonly { left: number; right: number; top: number; bottom: number }[],
+  width: number,
+  height: number,
+): ({ x: number; y: number } | null)[] {
+  const placed: { x: number; y: number }[] = [];
+  const diagonal = Math.SQRT1_2;
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [diagonal, diagonal], [-diagonal, -diagonal], [diagonal, -diagonal], [-diagonal, diagonal]];
+  return markers.map((marker) => {
+    if (width < 22 || height < 22) return null;
+    const originX = marker.u * width;
+    const originY = marker.v * height;
+    const offsets = [[0, 0], ...[26, 40].flatMap((distance) => directions.map(([x, y]) => [x * distance, y * distance]))];
+    const free = ({ x, y }: { x: number; y: number }): boolean =>
+      placed.every((other) => Math.hypot(x - other.x, y - other.y) >= 24)
+      && labelBoxes.every((box) => {
+        const nearestX = Math.max(box.left, Math.min(x, box.right));
+        const nearestY = Math.max(box.top, Math.min(y, box.bottom));
+        return Math.hypot(x - nearestX, y - nearestY) >= 11;
+      });
+    let position = offsets.map(([dx, dy]) => ({
+      x: Math.max(11, Math.min(width - 11, originX + dx)),
+      y: Math.max(11, Math.min(height - 11, originY + dy)),
+    })).find(free);
+    for (let y = 11; !position && y <= height - 11; y += 1) {
+      for (let x = 11; !position && x <= width - 11; x += 1) {
+        if (free({ x, y })) position = { x, y };
+      }
+    }
+    if (!position) return null;
+    placed.push(position);
+    return position;
+  });
+}
+
 export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight, markers: { number: number; u: number; v: number }[] = []): void {
   const bounds = canvas.getBoundingClientRect();
   const width = Math.max(1, bounds.width);
@@ -203,6 +240,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     context.fillText(letter, site.u * width, site.v * height);
   }
 
+  const labelBoxes: { left: number; right: number; top: number; bottom: number }[] = [];
   for (const zone of data.zones) {
     if (!zone.name) {
       continue;
@@ -211,19 +249,19 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     context.textAlign = "center";
     context.textBaseline = "top";
     context.fillStyle = "#3e474c";
-    context.fillText(zone.name, zone.u * width, Math.min(height - 15, zone.v * height + 14));
+    const x = zone.u * width;
+    const y = Math.min(height - 15, zone.v * height + 14);
+    const textWidth = context.measureText(zone.name).width;
+    labelBoxes.push({ left: x - textWidth / 2 - 3, right: x + textWidth / 2 + 3, top: y - 3, bottom: y + 16 });
+    context.fillText(zone.name, x, y);
   }
-  const placed: { x: number; y: number }[] = [];
-  for (const marker of markers) {
+  const positions = placeMarkers(markers, labelBoxes, width, height);
+  for (const [index, marker] of markers.entries()) {
     const originX = marker.u * width;
     const originY = marker.v * height;
-    const offsets = [[0, 0], [26, 0], [-26, 0], [0, 26], [0, -26], [26, 26], [-26, -26]];
-    const positions = offsets.map(([dx, dy]) => ({
-      x: Math.max(11, Math.min(width - 11, originX + dx)),
-      y: Math.max(11, Math.min(height - 11, originY + dy)),
-    }));
-    const { x, y } = positions.find((position) => placed.every((other) => Math.hypot(position.x - other.x, position.y - other.y) >= 24)) ?? positions[0];
-    placed.push({ x, y });
+    const position = positions[index];
+    if (!position) continue;
+    const { x, y } = position;
     if (x !== originX || y !== originY) {
       context.beginPath();
       context.moveTo(x, y);

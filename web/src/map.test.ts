@@ -1,8 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapData } from "./data";
-import { densityLegendLabels, densityThresholds, drawMap, mapRenderMode, routeCallout } from "./map";
+import { densityLegendLabels, densityThresholds, drawMap, mapRenderMode, placeMarkers, routeCallout } from "./map";
 
 describe("map canvas", () => {
+  it("places markers clear of callout labels and each other within the canvas", () => {
+    const markers = [{ u: 0.5, v: 0.5 }, { u: 0.5, v: 0.5 }, { u: 0, v: 0 }];
+    const boxes = [{ left: 80, right: 120, top: 90, bottom: 110 }];
+    const positions = placeMarkers(markers, boxes, 200, 200);
+    expect(positions).toHaveLength(3);
+    for (const position of positions) {
+      expect(position).not.toBeNull();
+      const { x, y } = position!;
+      expect(x).toBeGreaterThanOrEqual(11);
+      expect(x).toBeLessThanOrEqual(189);
+      expect(y).toBeGreaterThanOrEqual(11);
+      expect(y).toBeLessThanOrEqual(189);
+      const nearestX = Math.max(boxes[0].left, Math.min(x, boxes[0].right));
+      const nearestY = Math.max(boxes[0].top, Math.min(y, boxes[0].bottom));
+      expect(Math.hypot(x - nearestX, y - nearestY)).toBeGreaterThanOrEqual(11);
+    }
+    expect(positions[0]).not.toEqual({ x: 100, y: 100 });
+    expect(Math.hypot(positions[0]!.x - positions[1]!.x, positions[0]!.y - positions[1]!.y)).toBeGreaterThanOrEqual(24);
+    expect(placeMarkers([{ u: 0.5, v: 0.5 }], [], 20, 20)).toEqual([null]);
+    expect(placeMarkers([{ u: 0.5, v: 0.5 }], [{ left: 40, right: 160, top: 40, bottom: 160 }], 200, 200)).toEqual([{ x: 11, y: 11 }]);
+    expect(placeMarkers([{ u: 0.5, v: 0.5 }], [{ left: 0, right: 200, top: 0, bottom: 200 }], 200, 200)).toEqual([null]);
+  });
   it("uses dots for fewer than ten occupied cells and heatmap at ten", () => {
     expect(mapRenderMode(0)).toBe("dots");
     expect(mapRenderMode(9)).toBe("dots");
@@ -26,6 +48,7 @@ describe("map canvas", () => {
       fill: vi.fn(),
       fillRect: vi.fn(),
       fillText: vi.fn(),
+      measureText: vi.fn(() => ({ width: 30 })),
       moveTo: vi.fn(),
       lineTo: vi.fn(),
       drawImage: vi.fn(),
@@ -107,6 +130,14 @@ describe("map canvas", () => {
     expect(context.fillText).toHaveBeenCalledWith("2", 186, 100);
     expect(context.fillText).toHaveBeenCalledWith("3", 134, 100);
     expect(context.lineTo).toHaveBeenCalledWith(160, 100);
+    vi.mocked(context.fillText).mockClear();
+    vi.mocked(context.lineTo).mockClear();
+    drawMap(canvas, data, undefined, [{ number: 2, u: 0.2, v: 0.37 }]);
+    expect(context.measureText).toHaveBeenCalledWith("Site A");
+    expect(context.fillText).toHaveBeenCalledWith("2", 64, 48);
+    expect(context.lineTo).toHaveBeenCalledWith(64, 74);
+    const labels = vi.mocked(context.fillText).mock.calls.map((call) => call[0]);
+    expect(labels.indexOf("Site A")).toBeLessThan(labels.indexOf("2"));
     vi.mocked(context.arc).mockClear();
     drawMap(canvas, data, {
       feature: "c",
