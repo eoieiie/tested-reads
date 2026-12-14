@@ -34,6 +34,11 @@ export function abilityIconKind(ability?: string): AbilityIconKind {
   return kinds[(ability ?? "").trim().toLowerCase().replace(/[\s-]+/g, "-")] ?? "unknown";
 }
 
+export function abilityMention(text: string): string | undefined {
+  const normalized = text.toLowerCase().replace(/[\s-]+/g, "-");
+  return Object.keys(kinds).find((name) => new RegExp(`(?:^|[^a-z0-9])${name}(?:$|[^a-z0-9])`).test(normalized));
+}
+
 export function abilityIcon(ability?: string, size = 24): string {
   const kind = abilityIconKind(ability);
   return `<svg class="ability-icon" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:${abilityColors[kind]}"><path d="${abilityPaths[kind]}"/></svg>`;
@@ -57,5 +62,5 @@ export function agentBadge(agent?: string): string {
   const name = (agent ?? "").trim();
   const monogram = agents[name.toLowerCase()]?.[1] ?? name.slice(0, 2).toUpperCase();
   const color = roleColors[agentRole(name)];
-  return `<span class="agent-badge" aria-hidden="true" style="color:${color};background:${color}38">${escapeHtml(monogram)}</span>`;
+  return `<span class="agent-badge" aria-hidden="true" data-monogram="${escapeHtml(monogram)}" style="color:${color};background:${color}38"></span>`;
 }

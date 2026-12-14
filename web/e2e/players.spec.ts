@@ -51,6 +51,8 @@ test("player cards use the group roster, fall back by map and print one card", a
   const cards = page.locator(".roster-card");
   await expect(cards).toHaveCount(2);
   await expect(cards.first().locator(".roster-meta")).toHaveText("Cloud9 · Sova · Fakemapa");
+  await expect(cards.first().locator('.roster-meta .agent-badge[aria-hidden="true"]')).toHaveCount(1);
+  await expect(cards.first().locator(".roster-card-head h3")).toHaveCSS("font-size", "28px");
   await expect(cards.first()).toContainText("Your lane · A · 6/10 attack rounds");
   await expect(cards.first()).toContainText("Their risk · Clear A Site · 6/10");
   await expect(cards.first()).toContainText("Sova casts Recon Bolt from A Site: hold your first peek.");

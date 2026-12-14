@@ -8,10 +8,13 @@ test("Operator positions are ordered by count and alphabetically for ties in eve
       t10: { n: 10, spots: { "C Main": 2, "B Site": 5, "A Site": 5 } },
       t30: { n: 8, spots: { "A Main": 1, "B Main": 6 } },
     };
+    data.operator.holders = [{ player: "Fake Holder", agent: "jett", rounds: 5 }];
     await route.fulfill({ response, json: data });
   });
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=habits");
   await page.locator('[data-action="habit-view"][data-view="operator"]').click();
+  await expect(page.locator('.operator-holders .agent-badge[aria-hidden="true"]')).toHaveCount(1);
+  await expect(page.locator(".operator-holders")).toContainText("Jett");
   const windows = page.locator(".operator-window-grid section");
   await expect(windows.nth(0).locator("li")).toHaveText(["A Site 5/10", "B Site 5/10", "C Main 2/10"]);
   await expect(windows.nth(1).locator("li")).toHaveText(["B Main 6/8", "A Main 1/8"]);
@@ -105,7 +108,7 @@ test("opponent habits default to the selected map and reveal other maps on reque
     const response = await page.request.get("/data-fake/teams/fake-bravo/fakemapa.json");
     const data = await response.json();
     data.map = "other";
-    data.habits = [{ player: "Other Map Player", agent: "Sova", zone: "B Main", map: "other", k: 7, n: 10, share: 0.7, label: "Strong", held_k: 5, held_n: 8, vs_league_pp: 10 }];
+    data.habits = [{ player: "Other Map Player", agent: "Sova", zone: "Recon Bolt at B Main", map: "other", k: 7, n: 10, share: 0.7, label: "Strong", held_k: 5, held_n: 8, vs_league_pp: 10 }];
     await route.fulfill({ json: data });
   });
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=habits");
@@ -114,6 +117,8 @@ test("opponent habits default to the selected map and reveal other maps on reque
   await expect(panel).not.toContainText("Other Map Player");
   await panel.getByRole("button", { name: "All maps" }).click();
   await expect(panel).toContainText("Other Map Player");
+  await expect(panel.locator(".habit-row").filter({ hasText: "Other Map Player" }).locator(".ability-icon")).toHaveCount(1);
+  await expect(panel.locator(".habit-row").filter({ hasText: "Other Map Player" }).locator(".agent-badge")).toHaveCount(1);
   await expect(panel).toContainText("Other");
   await panel.getByRole("button", { name: "All maps" }).click();
   await expect(panel).not.toContainText("Other Map Player");

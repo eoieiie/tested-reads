@@ -52,9 +52,12 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await expect(cards.nth(1).getByRole("button", { name: "Habits", exact: true })).toHaveCount(0);
   await cards.first().getByRole("button", { name: "Habits", exact: true }).click();
   const buttons = cards.first().locator(".player-habit-actions button");
-  await expect(buttons).toHaveText(["Habits", "All maps"]);
+  await expect(buttons).toHaveText(["Print player", "Habits", "All maps"]);
   const boxes = await buttons.evaluateAll((elements) => elements.map((el) => ({ y: el.getBoundingClientRect().y, height: el.getBoundingClientRect().height })));
   expect(boxes[0]).toEqual(boxes[1]);
+  expect(boxes[1]).toEqual(boxes[2]);
+  const widths = await buttons.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().width));
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
   await expect(cards.first().locator(".player-habit h4")).toContainText("on Breach");
   await expect(cards.first().getByLabel("Goal start")).toHaveValue("2025-08-31");
   await expect(cards.first()).toContainText("Data through 2025-04-12");

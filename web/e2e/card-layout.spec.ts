@@ -109,12 +109,17 @@ test("three cards show their evidence in the new desktop grid", async ({ page })
   await expect(page.locator(".today-section > .watch-panel .watch-row")).toHaveCount(2);
   await page.locator('.tab-button[data-tab="weak_spots"]').click();
   const weak = page.locator('.tab-content .today-card').filter({ hasText: "Fake weak spot" });
+  await expect(weak.locator(".big-rate")).toHaveCSS("font-size", "72px");
+  await expect(weak.locator(".big-rate")).toHaveCSS("color", "rgb(244, 244, 246)");
+  await expect(weak.locator(".bar-track:not(.league) i")).toHaveCSS("background-color", "rgb(244, 244, 246)");
   await expect(weak.locator(".recommendation-plan")).toHaveText("Clear Garage utility before committing to the site.");
   await expect(weak.locator(".today-seen")).toHaveText("Seen: vs Fake opponent · Fake event · Map 1 · Round 4");
   await weak.getByRole("button", { name: "Rate, pin or note" }).click();
   await weak.getByRole("button", { name: "Pin to brief" }).click();
   await expect(weak.locator(".coach-mark")).toHaveAttribute("aria-label", "Pinned");
   await weak.getByRole("button", { name: "Useful", exact: true }).click();
+  await expect(weak.getByRole("button", { name: "Useful", exact: true })).toHaveCSS("background-color", "rgb(212, 255, 63)");
+  await expect(weak.getByRole("button", { name: "Useful", exact: true })).toHaveCSS("border-top-width", "0px");
   await expect(weak.locator(".coach-mark")).toHaveAttribute("aria-label", "Rated and Pinned");
   await expect(weak.locator(".coach-mark")).toHaveAttribute("title", "Pinned");
   await weak.getByRole("button", { name: "Note", exact: true }).click();

@@ -759,8 +759,9 @@ test("Operator view shows holders, timed layers, and its descriptive note", asyn
   await expect(page.locator(".operator-summary")).toContainText("Operator in 30/90 defence rounds");
   await expect(page.locator(".operator-summary")).toContainText("Main holder Player09 (Sova) 9/30 rounds · someone else 21/30");
   await expect(page.locator(".operator-summary h4").filter({ hasText: "Holders" }).locator("+ ul")).toContainText(
-    "Player09 · SVSova · 9/30 Operator rounds",
+    "Player09 · Sova · 9/30 Operator rounds",
   );
+  await expect(page.locator('.operator-holders .agent-badge[data-monogram="SV"]')).toBeVisible();
   const spot = page.locator(".operator-window-grid section").first().locator("li").first();
   const forward = page.locator(".operator-summary > ul").nth(1).locator("li").first();
   const spotCount = (await spot.textContent())?.match(/(\d+)\/(\d+)/);

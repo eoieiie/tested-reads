@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { abilityClass } from "./abilities";
-import { abilityIcon, abilityIconKind, abilityPaths, agentBadge, agentRole, appLogo } from "./icons";
+import { abilityIcon, abilityIconKind, abilityMention, abilityPaths, agentBadge, agentRole, appLogo } from "./icons";
 
 describe("picture marks", () => {
+  it("recognizes named abilities in habit text without matching partial words", () => {
+    expect(abilityMention("Holds Recon Bolt near A")).toBe("recon-bolt");
+    expect(abilityMention("TRAPWIRE at B")).toBe("trapwire");
+    expect(abilityMention("A Main")).toBeUndefined();
+    expect(abilityMention("healthy position")).toBeUndefined();
+  });
   it("maps the public abilities and normalizes case and spacing", () => {
     const abilities = ["alarmbot", "arc-rose", "gravnet", "haunt", "nanoswarm", "owl-drone", "prowler", "razorvine", "recon-bolt", "shear", "sonic-sensor", "spycam", "stealth-drone", "trademark", "trapwire", "turret", "zero-point"];
     for (const ability of abilities) {
@@ -29,14 +35,14 @@ describe("picture marks", () => {
       expect(agentRole(name.toUpperCase())).toBe(role);
       const badge = agentBadge(name);
       expect(badge).toContain('aria-hidden="true"');
-      const monogram = badge.match(/>([^<]+)<\/span>/)?.[1];
+      const monogram = badge.match(/data-monogram="([^"]+)"/)?.[1];
       expect(monogram).toMatch(/^[A-Z]{2}$/);
       monograms.add(monogram!);
     }
     expect(monograms.size).toBe(28);
     expect(agentRole("unknown")).toBe("Unknown");
-    expect(agentBadge("unknown")).toContain(">UN</span>");
-    expect(agentBadge("KAY/O")).toContain(">KO</span>");
+    expect(agentBadge("unknown")).toContain('data-monogram="UN"');
+    expect(agentBadge("KAY/O")).toContain('data-monogram="KO"');
   });
 
   it("draws the logo without text", () => {

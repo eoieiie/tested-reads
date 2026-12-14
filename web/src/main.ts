@@ -71,7 +71,7 @@ import {
 import { COACH_PRESETS } from "./coachPresets";
 import { formatHabitLine, habitDataThrough, nextGoalDate, playerBrief, playerLines, playerMap, playerStatus, visibleHabits } from "./players";
 import { recomputeUntil, sortEventsByDate, splitAtGoal } from "./habits";
-import { abilityColors, abilityIcon, abilityIconKind, agentBadge, appLogo } from "./icons";
+import { abilityColors, abilityIcon, abilityIconKind, abilityMention, agentBadge, appLogo } from "./icons";
 import "./style.css";
 
 const mount = document.querySelector<HTMLDivElement>("#app");
@@ -166,15 +166,16 @@ if (mount) {
     const firstScreen = firstScreenText ? `<p>${escapeHtml(firstScreenText)}</p>` : "";
     const scopeText = formatPublicCardScope(index.public_card_test);
     const scope = scopeText ? `<p>${escapeHtml(scopeText)}</p>` : "";
+    const headlineResult = escapeHtml(formatHeadlineResult(index.headline)).replace(/([+-]\d+(?:\.\d+)? pp)( in (?:VCT|Game Changers) \(95% CI [^)]*\))/g, '<span class="headline-result"><span class="headline-number">$1</span><span class="headline-context">$2</span></span>');
     return `<dialog id="about-dialog" aria-labelledby="about-title">
       <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
       <section><h3>Data</h3>${groups}</section>
-      <section><h3>Headline result · Prediction test of the utility-read method</h3><p>${escapeHtml(formatHeadlineResult(index.headline))}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>Public-card test</h3><p>Cards selected from earlier matches are tested on eligible casts in the latest match against a pre-match league baseline. Differences use a series-cluster bootstrap 95% interval; cards are counted when they have an eligible test cast.</p>${publicCards}${firstScreen}${scope}<h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card. For utility, it counts the player's defence rounds on that map in which they used the ability before or within 20 s after barriers drop. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
+      <section><h3>Headline result · Prediction test of the utility-read method</h3><p>${headlineResult}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>Public-card test</h3><p>Cards selected from earlier matches are tested on eligible casts in the latest match against a pre-match league baseline. Differences use a series-cluster bootstrap 95% interval; cards are counted when they have an eligible test cast.</p>${publicCards}${firstScreen}${scope}<h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card. For utility, it counts the player's defence rounds on that map in which they used the ability before or within 20 s after barriers drop. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
       <p>Cast from means where the player stood when casting. An attacker move is one attacker changing callout between the 20, 30 and 40 s samples after barriers drop; a route is shown with at least 10 moves and a 40% share, from this opponent's defence rounds first, league-wide otherwise.</p>
       <p>Your coach profile stays in your browser.</p>
-      <p>Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. The repository and the app contain aggregates of this data only. Match data loads from the GRID starter repository through STL_DATA_DIR.</p>
-      <p>Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games.</p>
-      <p>This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
+      <p class="legal-notice">Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. The repository and the app contain aggregates of this data only. Match data loads from the GRID starter repository through STL_DATA_DIR.</p>
+      <p class="legal-notice">Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games.</p>
+      <p class="legal-notice">This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
     </dialog>`;
   };
 
@@ -189,7 +190,7 @@ if (mount) {
       const positionWindow = displayed.position_windows[window];
       const windowN = positionWindow?.n ?? displayed.forward[forwardWindow]?.n ?? 0;
       const entries = sortOperatorSpots(positionWindow?.spots ?? {});
-      return `<section><h4>${label}</h4><ul>${entries.map(([name, k]) => `<li>${escapeHtml(name)} ${formatKn(k, windowN)}</li>`).join("")}</ul></section>`;
+      return `<section><h4>${label}</h4><ul>${entries.map(([name, k]) => `<li><span>${escapeHtml(name)}</span> <strong>${formatKn(k, windowN)}</strong></li>`).join("")}</ul></section>`;
     }).join("");
     const forward = (["0_20", "20_40"] as const).map((window) => {
       const value = displayed.forward[window];
@@ -208,7 +209,7 @@ if (mount) {
       <h3>Operator spots${usesAllMaps ? " · All maps" : ""}</h3>
       <p>Operator in ${formatKn(defence.operator_k, defence.operator_n)} defence rounds.</p>
       ${mainHolder}
-      <h4>Holders</h4><ul>${holders}</ul>
+      <h4>Holders</h4><ul class="operator-holders">${holders}</ul>
       <div class="operator-window-grid">${spots}</div>
       <h4>Forward</h4><ul>${forward}</ul>
       ${layerActions}
@@ -301,7 +302,7 @@ if (mount) {
   ];
 
   const prepButtons = (): string => prepOptions.map(([value, label]) =>
-    `<button class="coach-choice${coachProfile.prep_first === value ? " active" : ""}" data-action="coach-prep" data-prep-first="${value}" aria-pressed="${coachProfile.prep_first === value}">${label}</button>`,
+    `<button class="coach-choice${coachProfile.prep_first === value ? " active" : ""}" data-action="coach-prep" data-prep-first="${value}" aria-pressed="${coachProfile.prep_first === value}">${value === "utility" ? abilityIcon("recon-bolt", 16) : value === "weak_spots" ? abilityIcon("trapwire", 16) : value === "habits" ? abilityIcon("spycam", 16) : value === "operator" ? abilityIcon("trademark", 16) : ""}${label}</button>`,
   ).join("");
 
   const firstVisitQuestion = (): string => coachStore.questionDone() ? "" : `<section class="coach-question" aria-labelledby="coach-question-title">
@@ -316,8 +317,8 @@ if (mount) {
     return `<aside class="coach-panel" aria-labelledby="coach-panel-title">
       <div class="coach-panel-head"><h2 id="coach-panel-title">Coach</h2><button class="quiet-button" data-action="coach-close" aria-label="Close coach panel">Close</button></div>
       <section><h3>What do you prep first?</h3><div class="coach-choices">${prepButtons()}</div></section>
-      <section><h3>Example profiles</h3>${exampleProfileActive ? `<p class="coach-profile-status">Example profile</p>` : ""}<div class="coach-presets">${COACH_PRESETS.map((preset, presetIndex) => `<button class="outline-button" data-action="coach-preset" data-preset="${presetIndex}">${escapeHtml(preset.name)}</button>`).join("")}</div></section>
-      <section><h3>Ratings</h3><p class="coach-rating-counts">Useful ${counts.useful} · Not useful ${counts.not_useful} · Already know ${counts.known}</p></section>
+      <section><h3>Example profiles</h3>${exampleProfileActive ? `<p class="coach-profile-status">Example profile</p>` : ""}<div class="coach-presets">${COACH_PRESETS.map((preset, presetIndex) => `<button class="outline-button${exampleProfileActive && coachProfile === preset.profile ? " active" : ""}" data-action="coach-preset" data-preset="${presetIndex}" aria-pressed="${exampleProfileActive && coachProfile === preset.profile}">${abilityIcon(presetIndex === 3 ? "trapwire" : presetIndex === 1 ? "spycam" : "recon-bolt", 16)}${escapeHtml(preset.name)}</button>`).join("")}</div></section>
+      <section><h3>Ratings</h3><p class="coach-rating-counts">Useful <strong>${counts.useful}</strong> · Not useful <strong>${counts.not_useful}</strong> · Already know <strong>${counts.known}</strong></p></section>
       <section class="coach-panel-actions">
         <button class="outline-button" data-action="coach-export">Export</button>
         <button class="outline-button" data-action="coach-import">Import</button>
@@ -342,9 +343,10 @@ if (mount) {
       const selected = !otherMap && state?.item === key ? " selected" : "";
       const status = habit.label === "Strong" ? "strong" : habit.label === "Lean" ? "lean" : "changing";
       const agent = habit.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(habit.agent);
+      const ability = abilityMention(habit.zone);
       return `<article class="habit-row${selected}">
-        <button class="line-button habit-select" data-action="${otherMap ? "select-habit-map" : "select-item"}" data-item="${escapeHtml(key)}" ${otherMap ? `data-map="${escapeHtml(otherMap)}"` : ""}><strong>${escapeHtml(habit.player)}</strong> <span>(${agentBadge(habit.agent)}${escapeHtml(agent)}) · ${escapeHtml(habit.zone)}${otherMap ? ` · ${escapeHtml(featureLabel(otherMap))}` : ""}</span></button>
-        <span>${formatKn(habit.k, habit.n)}</span><span class="status-chip ${status}">${escapeHtml(habit.label)}</span>
+        <button class="line-button habit-select" data-action="${otherMap ? "select-habit-map" : "select-item"}" data-item="${escapeHtml(key)}" ${otherMap ? `data-map="${escapeHtml(otherMap)}"` : ""}>${ability ? abilityIcon(ability, 18) : ""}<strong>${escapeHtml(habit.player)}</strong> <span>(${agentBadge(habit.agent)}${escapeHtml(agent)}) · ${escapeHtml(habit.zone)}${otherMap ? ` · ${escapeHtml(featureLabel(otherMap))}` : ""}</span></button>
+        <span class="habit-count">${formatKn(habit.k, habit.n)}</span><span class="status-chip ${status}">${escapeHtml(habit.label)}</span>
         <span>${formatPp(habit.vs_league_pp)}</span><span>${formatHeldMatch(habit.held_k, habit.held_n)}</span>
       </article>`;
     }).join("");
@@ -381,7 +383,7 @@ if (mount) {
     const dataThrough = habitDataThrough(habit, player.last_match);
     const goalDate = goalDates.get(id) ?? (nextGoalDate(player.last_match?.slice(0, 10)) || nextGoalDate(dataThrough));
     return `<section class="player-habit" data-habit-index="${habitIndex}">
-      <h4>on ${escapeHtml(featureLabel(habit.agent))} · ${escapeHtml(formatHabitLine(habit, state?.map ?? ""))}</h4>
+      <h4>on ${agentBadge(habit.agent)}${escapeHtml(featureLabel(habit.agent))} · ${abilityMention(habit.zone) ? abilityIcon(abilityMention(habit.zone), 18) : ""}${escapeHtml(formatHabitLine(habit, state?.map ?? ""))}</h4>
       <div class="habit-events">${events.map((entry) => `<div class="habit-event"><span class="habit-event-name">${escapeHtml(entry.event)}</span><div class="habit-event-row"><span class="habit-bar"><span style="width:${entry.n ? Math.max(0, Math.min(100, 100 * entry.k / entry.n)) : 0}%"></span></span><span>${formatKn(entry.k, entry.n)}</span></div></div>`).join("")}</div>
       ${dates.length ? `<label class="habit-date-label">Through <output class="habit-date">${escapeHtml(date)}</output><input type="range" data-action="habit-date" min="0" max="${dates.length - 1}" value="${dates.indexOf(date)}" aria-label="History date for ${escapeHtml(habit.label)} ${escapeHtml(habit.zone)}"></label>` : "<p>Dated history entries: 0</p>"}
       <p class="habit-total">${habitMetric(recomputeUntil(habit.series, date))}</p>
@@ -414,12 +416,12 @@ if (mount) {
     const otherHabits = allHabits.some((habit) => habit.map.toLowerCase() !== map.toLowerCase());
     const sampled = player.defence_samples?.[map];
     return `<article class="roster-card" data-player-card="${index}">
-      <div class="roster-card-head"><h3>${escapeHtml(player.player)}</h3><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button></div>
-      <p class="roster-meta">${escapeHtml([roster.team, player.agents.map((agent) => agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent)).join(", "), chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : featureLabel(map)].filter(Boolean).join(" · "))}</p>
-      ${lines.map((line) => `<p class="player-brief-line${line.label === "Your lane" && lane && lane.share < 0.5 ? " changes-often" : ""}" title="${escapeHtml(line.text)}"><strong>${escapeHtml(line.label)}</strong> · ${escapeHtml(line.text)}${chosenMap !== map ? ` · ${escapeHtml(featureLabel(chosenMap!))}` : ""}</p>`).join("")}
+      <div class="roster-card-head"><h3>${escapeHtml(player.player)}</h3></div>
+      <p class="roster-meta">${escapeHtml(roster.team)}${player.agents.length ? ` · ${player.agents.map((agent) => `${agentBadge(agent)}${escapeHtml(agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent))}`).join(", ")}` : ""} · ${escapeHtml(chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : featureLabel(map))}</p>
+      ${lines.map((line) => `<p class="player-brief-line${line.label === "Today" ? " player-today" : ""}${line.label === "Your lane" && lane && lane.share < 0.5 ? " changes-often" : ""}" title="${escapeHtml(line.text)}"><strong>${escapeHtml(line.label)}</strong> · ${escapeHtml(line.text)}${chosenMap !== map ? ` · ${escapeHtml(featureLabel(chosenMap!))}` : ""}</p>`).join("")}
       ${!currentHabits.length ? `<p class="player-status">Repeated defence habits on ${escapeHtml(featureLabel(map))}: 0 · ${sampled === undefined ? "sampled-round count: —" : `${sampled} sampled rounds`}</p>` : ""}
       ${status ? `<p class="player-status">${escapeHtml(status)}</p>` : ""}
-      ${allHabits.length ? `<div class="player-habit-actions"><button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>${openPlayerHabits.has(player.player) && otherHabits ? `<button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>` : ""}</div>` : ""}
+      <div class="player-habit-actions"><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button>${allHabits.length ? `<button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>${openPlayerHabits.has(player.player) && otherHabits ? `<button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>` : ""}` : ""}</div>
       ${allHabits.length && openPlayerHabits.has(player.player) ? `<div class="player-habits">${!currentHabits.length && !allMapPlayerHabits.has(player.player) ? `<p>Repeated defence habits on ${escapeHtml(featureLabel(map))}: 0; select All maps to see other habits.</p>` : ""}${visibleHabits(player, map, allMapPlayerHabits.has(player.player)).map((habit) => playerHabit(player, habit, player.habits.indexOf(habit))).join("")}</div>` : ""}
     </article>`;
     }).join("")}</div>`;
@@ -778,7 +780,7 @@ if (mount) {
       render();
     } catch {
       if (currentRequest !== requestNumber || !mount) return;
-      mount.innerHTML = `<main class="error-state">${appLogo()}<h1>Data loading failed</h1><p>Check that the aggregate export is available, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
+      mount.innerHTML = `<main class="error-state">${appLogo(48)}<h1>Data loading failed</h1><p>Check that the aggregate export is available, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
     }
   };
 
@@ -794,7 +796,7 @@ if (mount) {
       await loadView();
     } catch {
       if (mount) {
-        mount.innerHTML = `<main class="error-state">${appLogo()}<h1>Data loading failed</h1><p>Check the aggregate index, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
+        mount.innerHTML = `<main class="error-state">${appLogo(48)}<h1>Data loading failed</h1><p>Check the aggregate index, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
       }
     }
   };
