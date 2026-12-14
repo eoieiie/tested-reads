@@ -258,7 +258,7 @@ if (mount) {
     const itemKey = keyForItem(item);
     const key = coachKeyFor(item);
     const selected = item.layer && (state?.item === itemKey || (!state?.item && activeMapHighlight?.layer === item.layer)) ? " selected" : "";
-    const coverage = formatMatchCoverage(item.matches_seen);
+    const coverage = formatMatchCoverage(item.matches_seen, item.scope === "other_map" ? undefined : teamData?.situations?.scope?.matches);
     const [comparison, count] = formatRecommendationStat(item).split(" · ");
     const route = formatRoute(item, teamData?.team ?? "");
     const shownItem = teamData?.self_scout
@@ -625,7 +625,7 @@ if (mount) {
         const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${formatCardHeadline({ ...item, headline: baseHeadline })}`;
         const plan = displayPlan(isSelfScout ? item.self_plan ?? item.plan : item.plan);
         const detail = recommendationDetail(isSelfScout ? { ...item, detail: item.self_headline ?? item.detail } : item);
-        const coverage = formatMatchCoverage(item.matches_seen);
+        const coverage = formatMatchCoverage(item.matches_seen, item.scope === "other_map" ? undefined : teamData?.situations?.scope?.matches);
         const note = coachProfile.notes[coachKeyFor(item)];
         const evidence = formatBriefEvidence(item.watch ?? []);
         const [comparison, count] = formatRecommendationStat(item).split(" · ");

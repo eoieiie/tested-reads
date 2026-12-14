@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { densityLegendLabels, densityThresholds } from "../src/map";
 
 test.afterEach(async ({ page }) => {
-  const pageText = await page.locator("body").innerText().catch(() => "");
-  expect(pageText).not.toMatch(/\bof\s+\d+\s+matches\b/i);
+  for (const coverage of await page.locator(".other-map-grid .today-card .metric-group:last-child").all()) {
+    await expect(coverage).not.toContainText(/\bof\s+\d+\s+matches?\b/i);
+  }
 });
 
 test("default watch rows show each actual moment, not the utility window", async ({ page }) => {
@@ -527,6 +528,7 @@ test("Use today separates other-map standouts and prefixes their map", async ({ 
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
+    data.situations = { dims: [], fields: [], sites: [], cells: [], ...data.situations, scope: { matches: 3, start: null, end: null, defence: 0, attack: 0 } };
     const item = {
       feature: "a40", title: "Synthetic scope card", headline: "Synthetic scope headline", line: "Fake aggregate",
       stat: "2/3", plan: "Fake plan", use_today: true, matches_seen: 2,
@@ -545,6 +547,8 @@ test("Use today separates other-map standouts and prefixes their map", async ({ 
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText("On-map utility by 0:20");
   await expect(cards.nth(1)).toContainText("Breeze · Recon Bolt by 0:20");
+  await expect(cards.nth(0).locator(".metric-group").last()).toHaveText("2 of 3 matches");
+  await expect(cards.nth(1).locator(".metric-group").last()).toHaveText("2 matches");
   await expect(page.locator(".other-maps-heading")).toHaveText("From their other maps");
   const startsOtherMapSection = await page.locator(".other-map-grid").evaluate((grid) => grid.previousElementSibling?.classList.contains("other-maps-heading"));
   expect(startsOtherMapSection).toBe(true);
@@ -552,6 +556,10 @@ test("Use today separates other-map standouts and prefixes their map", async ({ 
   for (const forbidden of ["also common", "descriptive", "not validated", "not passed", "not built", "placebo"]) {
     expect(cardText).not.toContain(forbidden);
   }
+  await page.goto("/?data=fake&team=fake-bravo&view=brief");
+  await expect(page.locator(".brief-card").nth(0).locator(".brief-count")).toContainText("2 of 3 matches");
+  await expect(page.locator(".brief-card").nth(1).locator(".brief-count")).toContainText("2 matches");
+  await expect(page.locator(".brief-card").nth(1).locator(".brief-count-group").last()).toHaveText("2 matches");
 });
 
 test("self-scout uses private-team copy and labels the block", async ({ page }) => {
@@ -970,6 +978,7 @@ test("default page separates recommendation grids and formats About coverage", a
   const otherMapCards = otherMapGrid.locator(":scope > .today-card");
   expect(await onMapCards.count()).toBeGreaterThan(0);
   expect(await otherMapCards.count()).toBeGreaterThan(0);
+  await expect(otherMapCards.first().locator(".metric-group").last()).toHaveText(/^\d+ matches$/);
   expect(await onMapGrid.locator(":scope > *").count()).toBe(await onMapCards.count());
   expect(await otherMapGrid.locator(":scope > *").count()).toBe(await otherMapCards.count());
   expect(await onMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(2);

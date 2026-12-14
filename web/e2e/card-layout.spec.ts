@@ -42,6 +42,7 @@ test("Use today keeps the map beside the cards at 1920px", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto("/?team=flyquest-red&map=haven");
   await expect(page.locator(".today-section .today-card")).toHaveCount(2);
+  await expect(page.locator(".today-section .today-card").first().locator(".metric-group").last()).toHaveText("6 of 7 matches");
   const section = await page.locator(".today-section").boundingBox();
   const map = await page.locator(".first-screen-grid > .map-panel").boundingBox();
   expect(map!.x).toBeGreaterThanOrEqual(section!.x + section!.width);
@@ -53,6 +54,7 @@ test("desktop card details, controls, pickers and analysis panel follow the matc
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
+    data.situations = { dims: [], fields: [], sites: [], cells: [], ...data.situations, scope: { matches: 7, start: null, end: null, defence: 0, attack: 0 } };
     data.today = ["Alarmbot", "Nanoswarm"].map((ability, index) => ({
       feature: "c", kind: "utility", title: ability, headline: `Cast from B Site · ${ability}`,
       spot: "B Site", player: "Fake player", agent: "killjoy", ability: ability.toLowerCase(),
@@ -75,7 +77,7 @@ test("desktop card details, controls, pickers and analysis panel follow the matc
   await expect(also.locator(".also-title")).toHaveCSS("font-weight", "600");
   await also.locator(".also-rate").evaluate((element) => { element.textContent = "100%"; });
   expect((await also.locator(".also-rate").boundingBox())!.x + (await also.locator(".also-rate").boundingBox())!.width).toBeLessThanOrEqual((await also.locator(".also-copy").boundingBox())!.x);
-  await expect(card.locator(".metric-count")).toHaveText(" · 8 of 10 rounds · 6 matches");
+  await expect(card.locator(".metric-count")).toHaveText(" · 8 of 10 rounds · 6 of 7 matches");
   await expect(card.locator(".metric-value")).toHaveText(["8 of 10", "6"]);
   await expect(card.locator(".metric-value").first()).toHaveCSS("font-size", "19px");
   await expect(card.locator('.metric-count [aria-hidden="true"]')).toHaveCount(2);
@@ -236,7 +238,7 @@ test("FlyQuest Red Haven shows the comparison and measured route on the map and 
   const first = page.locator(".today-section .today-card").first();
   await expect(first.locator(".today-line")).toContainText("cast from");
   await expect(first.locator(".today-metric strong")).toHaveText(/^\d+% vs league \d+%$/);
-  await expect(first.locator(".today-metric")).toContainText(/\d+ of \d+ rounds · \d+ matches/);
+  await expect(first.locator(".today-metric")).toContainText(/\d+ of \d+ rounds · \d+ of \d+ matches/);
   await expect(first.locator(".utility-route")).toContainText(/Route in: .+ · \d+ of \d+ attacker moves into/);
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-route", "true");
   await expect(page.locator(".map-legend")).toContainText("→ route in: most common attacker move into the spot");

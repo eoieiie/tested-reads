@@ -90,6 +90,21 @@ describe("display formatting", () => {
     expect(formatMatchCoverage(undefined)).toBeNull();
   });
 
+  it("formats match coverage against a valid scope without misrepresenting other counts", () => {
+    expect(formatMatchCoverage(6, 7)).toBe("6 of 7 matches");
+    expect(formatMatchCoverage(1, 1)).toBe("1 of 1 match");
+    expect(formatMatchCoverage(0, 0)).toBe("0 of 0 matches");
+    expect(formatMatchCoverage(8, 7)).toBe("8 matches");
+    expect(formatMatchCoverage(1)).toBe("1 matches");
+    expect(formatMatchCoverage(1, -1)).toBe("1 matches");
+    expect(formatMatchCoverage(1, 1.5)).toBe("1 matches");
+    expect(formatMatchCoverage(1, NaN)).toBe("1 matches");
+    expect(formatMatchCoverage(-1, 7)).toBeNull();
+    expect(formatMatchCoverage(1.5, 7)).toBeNull();
+    expect(formatMatchCoverage(NaN, 7)).toBeNull();
+    expect(formatMatchCoverage(undefined, 7)).toBeNull();
+  });
+
   it("formats opponent and league movement routes and omits incomplete routes", () => {
     const item = { ...recommendation, spot: "C Garage", approach: { zone: "Mid Doors", k: 6, n: 11 }, approach_scope: "opponent" as const };
     expect(formatRoute(item, "Fake Team")).toBe("Route in: Mid Doors · 6 of 11 attacker moves into C Garage in Fake Team's defence rounds");
