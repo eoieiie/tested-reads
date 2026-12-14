@@ -17,6 +17,55 @@ test("analysis views use borderless surfaces and a large headline result", async
   expect(parseFloat(await headline.evaluate((node) => getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(40);
 });
 
+test("About dialog has no punctuation-only text lines", async ({ page }) => {
+  await page.route("**/data-fake/index.json", async (route) => {
+    const response = await route.fetch();
+    const index = await response.json();
+    index.headline.vct.difference = 0.052;
+    index.headline.vct.difference_interval = [0.01, 0.09];
+    index.headline.gc.difference = 0.062;
+    index.headline.gc.difference_interval = [0.02, 0.1];
+    await route.fulfill({ response, json: index });
+  });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/?data=fake&team=fake-alpha");
+    await page.getByRole("button", { name: "About the numbers" }).click();
+    await expect(page.locator("#about-dialog .headline-context")).toHaveCount(2);
+    const punctuationLines = await page.locator("#about-dialog").evaluate((dialog) => {
+      const lines: string[] = [];
+      for (const block of dialog.querySelectorAll("p, h2, h3, button")) {
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        const blockLines: { middle: number; text: string }[] = [];
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          const parent = node.parentElement;
+          if (!parent || getComputedStyle(parent).visibility !== "visible" || parent.getClientRects().length === 0) continue;
+          const text = node.textContent ?? "";
+          for (let index = 0; index < text.length; index += 1) {
+            if (/\s/.test(text[index])) continue;
+            const range = document.createRange();
+            range.setStart(node, index);
+            range.setEnd(node, index + 1);
+            const rect = range.getBoundingClientRect();
+            if (!rect.width || !rect.height) continue;
+            const middle = (rect.top + rect.bottom) / 2;
+            let line = blockLines.find((entry) => Math.abs(entry.middle - middle) < 2);
+            if (!line) {
+              line = { middle, text: "" };
+              blockLines.push(line);
+            }
+            line.text += text[index];
+          }
+        }
+        lines.push(...blockLines.map((line) => line.text).filter((text) => /^[,.;:]$/.test(text)));
+      }
+      return lines;
+    });
+    expect(punctuationLines, `viewport ${width}px`).toEqual([]);
+  }
+});
+
 test("data loading failure shows the logo and retry action", async ({ page }) => {
   await page.route("**/data-fake/index.json", (route) => route.abort());
   await page.goto("/?data=fake");

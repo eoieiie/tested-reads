@@ -409,6 +409,8 @@ test("the fake index default drives selection and user-facing labels", async ({ 
   const expectedPp = (value: number) => `${value > 0 ? "+" : ""}${(value * 100).toFixed(1)} pp`;
   const expectedHeadline = `Utility reads from earlier matches held in each team's latest match more often than a league baseline: ${expectedPp(index.headline.vct.difference)} in VCT (95% CI ${expectedPp(index.headline.vct.difference_interval[0])} to ${expectedPp(index.headline.vct.difference_interval[1])}), ${expectedPp(index.headline.gc.difference)} in Game Changers (95% CI ${expectedPp(index.headline.gc.difference_interval[0])} to ${expectedPp(index.headline.gc.difference_interval[1])}).`;
   await expect(dialog.locator("section").filter({ hasText: "Headline result" })).toContainText(expectedHeadline);
+  expect(await dialog.locator(".headline-result").first().locator("..").evaluate((node) => node.textContent)).toBe(expectedHeadline);
+  await expect(dialog.locator(".headline-context")).toHaveText([/in VCT \(95% CI .+\),$/, /in Game Changers \(95% CI .+\)\.$/]);
   await expect(dialog).toContainText("They are specific to the team: with another team's history in place of theirs");
   await expect(dialog).toContainText(index.method);
   await expect(dialog).toContainText("12 of 15 selected cards had an eligible cast in the latest match");

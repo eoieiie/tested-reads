@@ -166,7 +166,7 @@ if (mount) {
     const firstScreen = firstScreenText ? `<p>${escapeHtml(firstScreenText)}</p>` : "";
     const scopeText = formatPublicCardScope(index.public_card_test);
     const scope = scopeText ? `<p>${escapeHtml(scopeText)}</p>` : "";
-    const headlineResult = escapeHtml(formatHeadlineResult(index.headline)).replace(/([+-]\d+(?:\.\d+)? pp)( in (?:VCT|Game Changers) \(95% CI [^)]*\))/g, '<span class="headline-result"><span class="headline-number">$1</span><span class="headline-context">$2</span></span>');
+    const headlineResult = escapeHtml(formatHeadlineResult(index.headline)).replace(/([+-]\d+(?:\.\d+)? pp)( in (?:VCT|Game Changers) \(95% CI [^)]*\)[,.;:]?)/g, '<span class="headline-result"><span class="headline-number">$1</span><span class="headline-context">$2</span></span>');
     return `<dialog id="about-dialog" aria-labelledby="about-title">
       <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
       <section><h3>Data</h3>${groups}</section>
