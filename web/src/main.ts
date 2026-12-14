@@ -645,7 +645,7 @@ if (mount) {
         const planParts = plan.match(/^(If .+?,\s+)(.+)$/i);
         return `<article class="brief-card">
           <div class="brief-card-heading"><span class="brief-card-number">${index + 1}<span class="visually-hidden">.</span></span> <span class="ability-well" style="background:${abilityColors[readIconKind(item)]}24">${pictureIcon(readIconKind(item), 18)}</span><h3>${escapeHtml(headline)}</h3>${item.agent ? agentBadge(item.agent) : ""}</div>
-          <p class="brief-stat"><span class="brief-rate">${escapeHtml(rate)}</span><span class="brief-comparison">${escapeHtml(comparison.slice(rate.length))}</span> <span class="brief-count">· ${escapeHtml(count)}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</span></p>
+          <p class="brief-stat"><span class="brief-rate-line"><span class="brief-rate">${escapeHtml(rate)}</span><span class="brief-comparison">${escapeHtml(comparison.slice(rate.length))}</span></span> <span class="brief-count"><span class="visually-hidden">· </span><span class="brief-count-group">${escapeHtml(count)}</span>${coverage ? ` · <span class="brief-count-group">${escapeHtml(coverage)}</span>` : ""}</span></p>
           <div class="brief-bars" aria-hidden="true"><span>${escapeHtml(teamData!.team)}</span><span class="brief-bar"><i style="width:${Math.max(0, Math.min(100, (item.rate || 0) * 100))}%"></i></span><span>League</span><span class="brief-bar league"><i style="width:${Math.max(0, Math.min(100, (item.league_rate || 0) * 100))}%"></i></span></div>
           ${formatRoute(item, teamData!.team) ? `<p class="utility-route">${escapeHtml(formatRoute(item, teamData!.team))}</p>` : ""}
           ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
@@ -665,6 +665,7 @@ if (mount) {
       const briefCanvas = mount.querySelector<HTMLCanvasElement>("#brief-map");
       if (briefCanvas) {
         resizeObserver?.disconnect();
+        // A4 landscape content width, less the print grid gap, divided by its map fraction.
         resizeObserver = observeMap(briefCanvas, mapData, topItem?.layer ? {
           feature: topItem.feature,
           ability: topItem.ability,
@@ -672,7 +673,8 @@ if (mount) {
           text: formatCardHeadline(topItem),
           site: topItem.site,
           layer: topItem.layer,
-        } : undefined, markers, mount.querySelector<HTMLCanvasElement>("#brief-map-print") ?? undefined);
+        } : undefined, markers, mount.querySelector<HTMLCanvasElement>("#brief-map-print") ?? undefined,
+        (277 - (briefItems.length >= 2 ? 3 : 5)) * 96 / 25.4 / (briefItems.length === 3 ? 4 : 3));
       }
       return;
     }

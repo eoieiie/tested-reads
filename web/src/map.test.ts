@@ -182,6 +182,41 @@ describe("map canvas", () => {
     vi.unstubAllGlobals();
   });
 
+  it("draws the print canvas at the requested square size with at least triple resolution", () => {
+    const area = { getBoundingClientRect: () => ({ width: 680, height: 680 }) };
+    const canvas = { width: 0, height: 0, style: {}, dataset: {}, parentElement: area, getContext: vi.fn(() => null) } as unknown as HTMLCanvasElement;
+    const printCanvas = { width: 0, height: 0, style: {}, dataset: {}, parentElement: area, getContext: vi.fn(() => null) } as unknown as HTMLCanvasElement;
+    let callback: ResizeObserverCallback;
+    const media = { matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const windowStub = { devicePixelRatio: 1, matchMedia: vi.fn(() => media), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    vi.stubGlobal("window", windowStub);
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(notify: ResizeObserverCallback) { callback = notify; }
+      observe = vi.fn();
+      disconnect = vi.fn();
+    });
+    const data: MapData = { map: "fake", grid: 1, cells: [], sites: [], zones: [], callouts: [] };
+    const observer = observeMap(canvas, data, undefined, [], printCanvas, 258.9);
+    expect([canvas.width, canvas.height]).toEqual([680, 680]);
+    expect([printCanvas.width, printCanvas.height]).toEqual([680, 680]);
+    media.matches = true;
+    media.addEventListener.mock.calls[0][1]();
+    expect([printCanvas.width, printCanvas.height, printCanvas.dataset.drawSize]).toEqual([777, 777, "258.9"]);
+    windowStub.devicePixelRatio = 4;
+    callback!([], observer);
+    expect([printCanvas.width, printCanvas.height]).toEqual([1036, 1036]);
+    expect(printCanvas.getContext).toHaveBeenCalledTimes(3);
+    media.matches = false;
+    windowStub.addEventListener.mock.calls[0][1]();
+    expect([printCanvas.width, printCanvas.height]).toEqual([1036, 1036]);
+    windowStub.addEventListener.mock.calls[1][1]();
+    expect([printCanvas.width, printCanvas.height]).toEqual([2720, 2720]);
+    observer.disconnect();
+    expect(media.removeEventListener).toHaveBeenCalledOnce();
+    expect(windowStub.removeEventListener).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
   it("draws aggregate density, site labels, and the selected site", () => {
     vi.stubGlobal("window", { devicePixelRatio: 1 });
     const context = {

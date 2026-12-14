@@ -175,12 +175,19 @@ export function placeMarkers(
 }
 
 /** Redraw only when the independently sized map area changes materially. */
-export function observeMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight, markers: { number: number; u: number; v: number }[] = [], printCanvas?: HTMLCanvasElement): ResizeObserver {
+export function observeMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight, markers: { number: number; u: number; v: number }[] = [], printCanvas?: HTMLCanvasElement, printDrawSize?: number): ResizeObserver {
   const area = canvas.parentElement!;
   let { width, height } = area.getBoundingClientRect();
   let pixelRatio = window.devicePixelRatio || 1;
+  const printMedia = printCanvas && printDrawSize !== undefined ? window.matchMedia("print") : undefined;
+  const redrawPrint = () => {
+    if (printCanvas) drawMap(printCanvas, data, selected, markers, true, printMedia?.matches ? printDrawSize : undefined);
+  };
+  const beforePrint = () => {
+    if (printCanvas) drawMap(printCanvas, data, selected, markers, true, printDrawSize);
+  };
   drawMap(canvas, data, selected, markers);
-  if (printCanvas) drawMap(printCanvas, data, selected, markers, true);
+  redrawPrint();
   const observer = new ResizeObserver(() => {
     const bounds = area.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) return;
@@ -190,13 +197,25 @@ export function observeMap(canvas: HTMLCanvasElement, data: MapData, selected?: 
     height = bounds.height;
     pixelRatio = nextPixelRatio;
     drawMap(canvas, data, selected, markers);
-    if (printCanvas) drawMap(printCanvas, data, selected, markers, true);
+    redrawPrint();
   });
   observer.observe(area);
+  if (printMedia) {
+    printMedia.addEventListener("change", redrawPrint);
+    window.addEventListener("beforeprint", beforePrint);
+    window.addEventListener("afterprint", redrawPrint);
+    const disconnect = observer.disconnect.bind(observer);
+    observer.disconnect = () => {
+      printMedia.removeEventListener("change", redrawPrint);
+      window.removeEventListener("beforeprint", beforePrint);
+      window.removeEventListener("afterprint", redrawPrint);
+      disconnect();
+    };
+  }
   return observer;
 }
 
-export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight, markers: { number: number; u: number; v: number }[] = [], print = false): void {
+export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight, markers: { number: number; u: number; v: number }[] = [], print = false, printDrawSize?: number): void {
   const colors = print ? {
     background: "#F2F3EF", cells: "#D1D4CD", label: "rgb(17,17,20)", muted: "#6B6B73", accent: "#4D7C0F",
     site: "#E3E5DF", siteText: "rgb(17,17,20)", marker: "#FFFFFF", arrow: "rgb(17,17,20)",
@@ -210,13 +229,14 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     suppress: "rgb(101,64,146)", flash: "rgb(101,64,146)", wall: "#515B65", smoke: "#515B65", heal: "#176D50", weak: "rgb(69,69,76)", route: "rgb(23,98,142)", scope: "rgb(135,80,0)", unknown: "#515B65",
   };
   const bounds = canvas.parentElement!.getBoundingClientRect();
-  const width = Math.max(1, bounds.width);
-  const height = Math.max(1, bounds.height);
-  const pixelRatio = window.devicePixelRatio || 1;
+  const width = Math.max(1, printDrawSize ?? bounds.width);
+  const height = Math.max(1, printDrawSize ?? bounds.height);
+  const pixelRatio = printDrawSize === undefined ? window.devicePixelRatio || 1 : Math.max(3, window.devicePixelRatio || 1);
+  if (printDrawSize !== undefined) canvas.dataset.drawSize = String(width);
   canvas.style.width = `${width}px`;
   canvas.style.height = `${height}px`;
-  canvas.width = Math.round(width * pixelRatio);
-  canvas.height = Math.round(height * pixelRatio);
+  canvas.width = printDrawSize === undefined ? Math.round(width * pixelRatio) : Math.ceil(width * pixelRatio);
+  canvas.height = printDrawSize === undefined ? Math.round(height * pixelRatio) : Math.ceil(height * pixelRatio);
   const context = canvas.getContext("2d");
   if (!context) {
     return;

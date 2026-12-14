@@ -96,14 +96,14 @@
   .also-copy { grid-column: 3; min-width: 0; }
   .also-title { color: var(--ink); font-weight: 600; }
   .also-rate { position: absolute; left: 26px; top: 50%; transform: translateY(-50%); white-space: nowrap; color: var(--hot); font: 700 34px/1 'Barlow Condensed', sans-serif; }
-  .metric-count { order: 6; display: flex; gap: 30px; margin-top: auto; padding-top: 14px; color: var(--ink-3); font-size: 12.5px; }
+  .metric-count { order: 6; display: flex; gap: 30px; margin-top: 14px; color: var(--ink-3); font-size: 12.5px; }
   .metric-group { white-space: nowrap; }
   .metric-value { display: block; color: var(--ink); font: 600 19px/1.1 'Barlow Condensed', sans-serif; }
   .metric-label { display: block; }
   .utility-route, .today-seen { color: var(--ink-3); font-size: 13px; line-height: 1.4; }
   .utility-route { order: 7; margin-top: 8px; }
   .today-seen { order: 8; margin-top: 8px; }
-  .today-actions { order: 9; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-top: 10px; align-items: start; }
+  .today-actions { order: 9; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-top: auto; padding-top: 12px; align-items: start; }
   .today-actions > button, .today-actions summary, .today-actions .coach-toggle { display: flex; width: 100%; height: 36px; justify-content: center; align-items: center; margin: 0; padding: 4px; border-radius: 10px; background: var(--face-2); color: var(--ink); font: 600 13.5px Barlow, sans-serif; text-align: center; }
   .today-actions details { min-width: 0; }
   .today-actions .coach-controls { display: contents; }
@@ -1855,9 +1855,11 @@ dialog p {
 .brief-card h3 { flex: 1; min-width: 0; margin: 0; color: var(--ink); font: 600 16px/1.25 Barlow, sans-serif; }
 .brief-card p { margin: 6px 0 0; font-size: 14px; line-height: 1.35; }
 .brief-card .brief-stat { color: var(--ink-2); font-weight: 400; }
+.brief-rate-line { white-space: nowrap; }
 .brief-rate { color: var(--hot); font: 700 48px/1 'Barlow Condensed', sans-serif; }
 .brief-comparison { font: 600 20px 'Barlow Condensed', sans-serif; }
-.brief-count { color: var(--ink-2); font-size: 12.5px; }
+.brief-count { display: block; margin-top: 4px; color: var(--ink-2); font-size: 12.5px; }
+.brief-count-group { white-space: nowrap; }
 .brief-bars { display: grid; grid-template-columns: minmax(60px, auto) minmax(0, 1fr); align-items: center; gap: 4px 10px; margin: 6px 0; color: var(--ink-2); font-size: 12.5px; }
 .brief-bar { height: 8px; overflow: hidden; border-radius: 4px; background: var(--face-2); }
 .brief-bar i { display: block; height: 100%; border-radius: inherit; background: var(--hot); }
@@ -1870,7 +1872,7 @@ dialog p {
 .brief-also .ability-icon { margin-right: 5px; vertical-align: middle; }
 .brief-map canvas { width: 100%; height: auto; min-height: 300px; flex: none; border: 0; border-radius: 12px; background: #101012; }
 .map-area { position: relative; min-width: 0; min-height: 280px; flex: 1 1 0; }
-.brief-map-area { width: 100%; min-height: 300px; flex: none; aspect-ratio: 2 / 1; }
+.brief-map-area { width: min(100%, max(280px, 100vh - 220px)); min-height: 0; flex: none; align-self: center; aspect-ratio: 1 / 1; }
 .map-area canvas { position: absolute; top: 0; left: 0; min-height: 0; }
 .brief-map .legend-title, .brief-legend { margin: 8px 0 0; color: var(--ink-2); font-size: 12.5px; }
 .brief-notice { padding: 0; border: 0; color: var(--ink-2); font-size: 10.5px; }
@@ -1899,10 +1901,10 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   body, #app { min-height: 0; background: var(--bg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #app { width: 100%; margin: 0; padding: 0; }
   .brief-page { height: auto; min-height: 100vh; padding: 10mm; gap: 5mm; overflow: visible; }
-  .brief-layout { height: auto; flex: none; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 5mm; }
+  .brief-layout { height: auto; flex: none; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 5mm; }
   .brief-items { overflow: visible; }
-  .brief-map-area { display: contents; }
-  .brief-map-area canvas { position: static; width: 100% !important; height: auto !important; min-height: 300px; }
+  .brief-map-area { display: block; width: 100%; }
+  .brief-map-area canvas { position: absolute; width: 100% !important; height: 100% !important; min-height: 0; }
   .brief-map-area #brief-map { display: none; }
   .brief-map-area #brief-map-print { display: block !important; background: var(--face); }
   .brief-card { break-inside: avoid; }
@@ -1911,6 +1913,18 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   .brief-items:has(> .brief-card:nth-of-type(2):last-child) h2 { grid-column: 1 / -1; }
   .brief-items:has(> .brief-card:nth-of-type(2):last-child) .brief-card { padding: 10px; }
   .brief-layout:has(.brief-items > .brief-card:nth-of-type(2):last-child) .brief-map-area canvas { min-height: 0; }
+  .brief-layout:has(.brief-items > .brief-card:nth-of-type(3):last-child) { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 3mm; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 3mm; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) h2 { grid-column: 1 / -1; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card { padding: 10px; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card h3 { font-size: 10.5pt; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card p { font-size: 9pt; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card .brief-also,
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card .brief-evidence,
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card .brief-coach-note,
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-card .utility-route { font-size: 8.5pt; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-rate { font-size: 32pt; }
+  .brief-items:has(> .brief-card:nth-of-type(3):last-child) .brief-count { font-size: 8.5pt; }
   .brief-notice { margin-top: auto; font-size: 8.5pt; }
   .brief-print { display: none; }
   .brief-page *, body.printing-player * { border: 0; }
