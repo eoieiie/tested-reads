@@ -85,6 +85,17 @@ export function formatMatchPeriod(period?: DataPeriod | null): string {
   return period.start === period.end ? `Matches ${start}` : `Matches ${start} – ${end}`;
 }
 
+/** Describe the page's contributing matches, falling back for older exports. */
+export function formatScopePeriod(scope?: MatchScope | null, fallback?: DataPeriod | null): string {
+  if (!scope) return formatMatchPeriod(fallback);
+  const period = scope.start && scope.end
+    ? formatMatchPeriod({ start: scope.start, end: scope.end }).replace(/^Matches /, "")
+    : "";
+  const months = period.split(" – ");
+  const range = months[0] === months[1] ? months[0] : period;
+  return `${scope.matches} match${scope.matches === 1 ? "" : "es"}${range ? ` · ${range}` : ""}`;
+}
+
 /** Describe the contributing matches and their month range. */
 export function formatScope(scope: MatchScope | null | undefined, map: string): string {
   if (!scope) return "";

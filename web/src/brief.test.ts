@@ -8,6 +8,7 @@ import {
   formatPublicCardTest,
   formatPublicCardScope,
   formatMatchPeriod,
+  formatScopePeriod,
   formatScope,
   formatTeamSpecificHeadline,
   groupTodayItems,
@@ -57,6 +58,14 @@ const teamData = (today: RecommendationItem[], attackPlan: RecommendationItem[] 
 });
 
 describe("brief helpers", () => {
+  it("formats page scopes and preserves the legacy period when scope is missing", () => {
+    const period = { start: "2025-01-01", end: "2025-08-31" };
+    expect(formatScopePeriod({ matches: 7, start: "2025-02-01", end: "2025-06-30" }, period)).toBe("7 matches · Feb 2025 – Jun 2025");
+    expect(formatScopePeriod({ matches: 1, start: "2025-02-01", end: "2025-02-28" }, period)).toBe("1 match · Feb 2025");
+    expect(formatScopePeriod({ matches: 0, start: null, end: null }, period)).toBe("0 matches");
+    expect(formatScopePeriod(undefined, period)).toBe("Matches Jan 2025 – Aug 2025");
+    expect(formatScopePeriod(null, null)).toBe("");
+  });
   it("splits conditional plans without changing their words", () => {
     expect(splitPlan("If a fake setup appears, clear it.")?.slice(1)).toEqual(["If a fake setup appears, ", "clear it."]);
     expect(splitPlan("Clear the fake setup.")).toBeNull();

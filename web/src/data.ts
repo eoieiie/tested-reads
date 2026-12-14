@@ -138,6 +138,7 @@ export interface PlayerRoster {
   group: GroupName;
   team: string;
   roster: RosterPlayer[];
+  scope?: MatchScope;
 }
 
 export interface WatchRound {
@@ -262,11 +263,13 @@ export interface TeamMapData {
   players: PlayerCard[];
   operator?: OperatorSummary;
   operator_scope?: MatchScope & { rounds: number };
+  operator_all_maps_scope?: MatchScope & { rounds: number };
   situations?: SituationCube;
   comps?: { agents: string[]; played: number; won: number }[];
 }
 
 export interface TeamProfile {
+  scope?: MatchScope;
   map_pool: Record<string, { played: number; won: number }>;
   after_timeout: { n: number; won: number };
   league_after_timeout: { n: number; won: number };

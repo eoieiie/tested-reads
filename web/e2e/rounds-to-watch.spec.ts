@@ -752,7 +752,7 @@ test("Attack plan page displays its items without a separate summary card", asyn
   await expect(cards.nth(0).locator(".today-metric strong")).toHaveText("67% vs league 33%");
   await expect(cards.nth(1)).toContainText("Synthetic second passing item");
   await expect(page.locator(".conclusion, .conclusion-primary")).toHaveCount(0);
-  await expect(page.locator(".side-nav small")).toHaveCount(0);
+  await expect(page.locator(".side-nav small")).toHaveText("main holder");
   await expect(page.locator('.side-nav-item[data-view="attack"] strong')).toHaveText("2");
   await expect(page.getByRole("heading", { name: "Attack plan" })).toBeVisible();
 });
@@ -838,7 +838,7 @@ test("Operator view shows holders, timed layers, and its descriptive note", asyn
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto("/?data=fake&team=fake-bravo&tab=habits");
   await expect(page.locator('.side-nav-item[data-view="habits"]')).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Operator", exact: true }).click();
+  await page.getByRole("button", { name: /^Operator, \d+% main holder$/ }).click();
   expect(pageErrors).toEqual([]);
   await expect(page.locator('.side-nav-item[data-view="operator"]')).toHaveAttribute("aria-current", "page");
 
@@ -875,7 +875,7 @@ test("Operator all-map fallback is labeled", async ({ page }) => {
     await route.fulfill({ response, json: data });
   });
   await page.goto("/?data=fake&team=fake-bravo&tab=habits");
-  await page.getByRole("button", { name: "Operator", exact: true }).click();
+  await page.getByRole("button", { name: /^Operator, \d+% main holder$/ }).click();
   await expect(page.locator('.side-nav-item[data-view="operator"]')).toHaveAttribute("aria-current", "page");
 
   await expect(page.locator(".operator-summary h3")).toContainText("All maps");
@@ -884,7 +884,7 @@ test("Operator all-map fallback is labeled", async ({ page }) => {
 test("the 1280px scouting layout has no horizontal scroll", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/?data=fake&team=fake-bravo&tab=habits");
-  await page.getByRole("button", { name: "Operator", exact: true }).click();
+  await page.getByRole("button", { name: /^Operator, \d+% main holder$/ }).click();
   const widths = await page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
     document: document.documentElement.scrollWidth,

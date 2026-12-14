@@ -2008,6 +2008,8 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   .side-nav-item { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; background: transparent; color: var(--ink-2); white-space: nowrap; text-align: left; font-weight: 600; }
   .side-nav-item .ability-icon { color: currentColor !important; }
   .side-nav-item strong { margin-left: auto; font-size: 13px; }
+  .side-nav-holder { display: flex; align-items: baseline; gap: 4px; margin-left: auto; }
+  .side-nav-holder small { color: var(--ink-2); font-size: 10px; font-weight: 400; }
   .side-nav-item.active { background: #27300f; color: var(--hot); }
   .side-nav-summary { color: var(--ink-2); font-size: 12px; }
   .side-nav-summary span { display: block; }
@@ -2022,6 +2024,7 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
     .side-nav { position: absolute; top: 0; bottom: 0; left: 0; display: flex; flex-direction: column; width: 220px; padding: 82px 12px 20px; background: #08080a; }
     .side-nav-items { flex-direction: column; }
     .side-nav-item { width: 100%; }
+    .side-nav-holder { flex-direction: column; align-items: flex-end; gap: 0; line-height: 1.1; }
     .side-nav-summary { margin-top: auto; padding: 16px 8px 0; }
   }
   @container (min-width: 540px) { .tab-content .roster-cards:not(:has(.roster-card:nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

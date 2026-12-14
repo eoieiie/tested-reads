@@ -23,7 +23,7 @@ import {
   formatFirstScreenTest,
   formatPublicCardTest,
   formatPublicCardScope,
-  formatMatchPeriod,
+  formatScopePeriod,
   formatScope,
   formatTeamSpecificHeadline,
   displayPlan,
@@ -192,6 +192,7 @@ if (mount) {
     const usesAllMaps = operator.fallback === "all_maps";
     const displayed = usesAllMaps && operator.all_maps ? operator.all_maps : operator;
     const defence = displayed.defence_rounds;
+    const scope = usesAllMaps ? teamData?.operator_all_maps_scope : teamData?.operator_scope;
     const holders = displayed.holders.map((holder) => `<li>${escapeHtml(holder.player)} · ${agentBadge(holder.agent)}${escapeHtml(featureLabel(holder.agent))} · ${formatKn(holder.rounds, defence.operator_k)} Operator rounds</li>`).join("");
     const positionWindows = [["0–20 s", "t10", "0_20"], ["20–40 s", "t30", "20_40"]] as const;
     const spots = positionWindows.map(([label, window, forwardWindow]) => {
@@ -215,7 +216,8 @@ if (mount) {
       </div>`;
     return `<section class="operator-summary" aria-label="Operator spots summary">
       <h3>${pictureIcon("scope", 18)}Operator spots${usesAllMaps ? " · All maps" : ""}</h3>
-      <p class="scope-meta">Operator in ${defence.operator_k} of ${defence.operator_n} defence rounds${!usesAllMaps && teamData?.operator_scope?.rounds === defence.operator_n ? ` · ${escapeHtml(formatScope(teamData.operator_scope, featureLabel(teamData.map)))}` : "."}</p>
+      <p class="scope-meta">Operator in ${defence.operator_k} of ${defence.operator_n} defence rounds${scope?.rounds === defence.operator_n ? ` · ${escapeHtml(formatScope(scope, usesAllMaps ? "all maps" : featureLabel(teamData!.map)))}` : "."}</p>
+      ${usesAllMaps && teamData?.operator_scope?.rounds === operator.defence_rounds.operator_n ? `<p class="scope-meta">On ${escapeHtml(featureLabel(teamData.map))}: Operator in ${operator.defence_rounds.operator_k} of ${operator.defence_rounds.operator_n} defence rounds · ${escapeHtml(formatScope(teamData.operator_scope, featureLabel(teamData.map)))}</p>` : ""}
       ${mainHolder}
       <h4>Holders</h4><ul class="operator-holders">${holders}</ul>
       <div class="operator-window-grid">${spots}</div>
@@ -606,9 +608,8 @@ if (mount) {
     const ringLabel = activeMapHighlight?.layer?.spot?.name
       ?? (activeMapHighlight?.site ? `Site ${activeMapHighlight.site}` : activeMapHighlight?.zone ?? "");
     const mapLayerName = activeMapHighlight?.layer?.name ?? activeMapHighlight?.feature ?? "";
-    const matchPeriod = formatMatchPeriod(teamData.data_period);
-
     if (state.view === "brief") {
+      const matchPeriod = formatScopePeriod(teamData.situations?.scope, teamData.data_period);
       const briefGroups = groupTodayItems(selectBriefItems(teamData, state.team, coachProfile));
       const briefItems = briefGroups.map(({ item }) => item);
       const topItem = briefItems[0];
@@ -720,6 +721,12 @@ if (mount) {
       state.view = pages.find((page) => page.show && page.view !== "brief")?.view ?? "today";
       updateUrl(false);
     }
+    const scope = state.view === "operator"
+      ? teamData.operator?.fallback === "all_maps" ? teamData.operator_all_maps_scope : teamData.operator_scope
+      : state.view === "pool" ? teamProfile?.scope
+      : state.view === "players" ? rosterData?.scope
+      : teamData.situations?.scope;
+    const matchPeriod = formatScopePeriod(scope, teamData.data_period);
 
     mount.innerHTML = `<header class="topbar">
       <div class="brand">${appLogo()}<div><span class="brand-name">Tested Reads</span><strong>Opponent scouting</strong></div></div>
@@ -732,7 +739,7 @@ if (mount) {
         <label><span class="visually-hidden">Team</span>${teamSelect()}<svg class="picker-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></label>
         <label><span class="visually-hidden">Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select><svg class="picker-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></label>
       </div><p class="selection-period">${escapeHtml(matchPeriod)}</p></div>
-      <nav class="side-nav" aria-label="Pages"><div class="side-nav-items">${pages.filter((page) => page.show).map((page) => `<button class="side-nav-item${state!.view === page.view ? " active" : ""}" aria-label="${page.title}" data-action="${page.view === "brief" ? "brief" : "view"}" data-view="${page.view}" ${page.view !== "brief" ? `aria-current="${state!.view === page.view ? "page" : "false"}"` : ""}>${pictureIcon(page.icon, 20)}<span>${page.title}</span><strong>${escapeHtml(page.number)}</strong></button>`).join("")}</div><div class="side-nav-summary"><span>${seriesCount} series · ${roundCount} rounds</span><span>${headline} match test · ${teamCount} teams</span></div></nav>
+      <nav class="side-nav" aria-label="Pages"><div class="side-nav-items">${pages.filter((page) => page.show).map((page) => `<button class="side-nav-item${state!.view === page.view ? " active" : ""}" aria-label="${page.title}${page.view === "operator" && page.number ? `, ${escapeHtml(page.number)} main holder` : ""}" data-action="${page.view === "brief" ? "brief" : "view"}" data-view="${page.view}" ${page.view !== "brief" ? `aria-current="${state!.view === page.view ? "page" : "false"}"` : ""}>${pictureIcon(page.icon, 20)}<span class="side-nav-title">${page.title}</span>${page.view === "operator" && page.number ? `<span class="side-nav-holder"><strong>${escapeHtml(page.number)}</strong><small>main holder</small></span>` : `<strong>${escapeHtml(page.number)}</strong>`}</button>`).join("")}</div><div class="side-nav-summary"><span>${seriesCount} series · ${roundCount} rounds</span><span>${headline} match test · ${teamCount} teams</span></div></nav>
       ${state.view === "today" ? `<div class="kpi-strip" aria-label="Scouting results"><div><strong>${seriesCount}</strong><span>series analysed</span></div><div><strong>${roundCount}</strong><span>rounds</span></div><div><strong class="kpi-highlight">${headline}</strong><span>all utility reads vs league in each team's latest match · ${group === "gc" ? "Game Changers" : "VCT"}</span></div><div><strong>${teamCount}</strong><span>teams</span></div></div>` : ""}
       <div class="section-heading">
         <p class="visually-hidden">${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p>${teamData.self_scout ? `<span class="self-scout-tag">Self-scout</span>` : ""}
