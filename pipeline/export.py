@@ -745,6 +745,27 @@ def _event_coverage(
     }
 
 
+def _distinguish_utility_plans(items: list[dict[str, Any]]) -> None:
+    """Identify players when otherwise identical utility reads share a team-map."""
+    counts = Counter(str(item["plan"]) for item in items)
+    reserved = {plan for plan, count in counts.items() if count == 1}
+    for item in items:
+        plan = str(item["plan"])
+        if counts[plan] == 1:
+            continue
+        opening, separator, action = plan.rpartition(". ")
+        player = str(item.get("player") or "Unknown player")
+        label = player
+        number = 2
+        candidate = f"{opening} ({label}){separator}{action}"
+        while candidate in reserved:
+            label = f"{player}, read {number}"
+            candidate = f"{opening} ({label}){separator}{action}"
+            number += 1
+        item["plan"] = candidate
+        reserved.add(candidate)
+
+
 def _public_recommendation(item: dict[str, Any]) -> dict[str, Any] | None:
     """Return a sanitized public item only when it is a measured standout."""
     if not stands_out(item):
@@ -1145,6 +1166,7 @@ def export_data(
             utility.extend(signal_items["utility"])
             attacks = [item for item in attacks if item.get("passes") is True and stands_out(item)]
             utility = [item for item in utility if item.get("passes") is True and stands_out(item)]
+            _distinguish_utility_plans(utility)
             weak = [item for item in weak if item.get("passes") is True and stands_out(item)]
             for item in attacks + utility + weak:
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)

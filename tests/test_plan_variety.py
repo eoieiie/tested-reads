@@ -136,6 +136,24 @@ def test_selected_approach_prefers_opponent_and_falls_back() -> None:
     assert _selected_approach("C Garage", Counter(), Counter()) is None
 
 
+def test_utility_plan_leads_with_approach_and_specific_action() -> None:
+    """Describe the caster and approach before the ability-specific response."""
+    assert _utility_plan("turret", "Turret", "C Garage", "Killjoy", ("Mid Doors", 6, 11, "opponent"), "Example") == (
+        "Teams attacking Example reach C Garage through Mid Doors (6 of 11): expect Killjoy there with Turret set up early. "
+        "Clear the angle from Mid Doors with utility or a drone first."
+    )
+    assert _utility_plan("alarmbot", "Alarmbot", "B Site", "Killjoy", ("Mid Courtyard", 51, 78, "league")) == (
+        "Across the league, attackers reach B Site through Mid Courtyard (51 of 78): expect Killjoy there with Alarmbot set up early. "
+        "Shoot the Alarmbot on sight, or trip it with one fast entry and trade."
+    )
+    assert _utility_plan("nanoswarm", "Nanoswarm", "B Site", "Killjoy").endswith(
+        "Keep moving on entry and plant off the default spot."
+    )
+    assert _utility_plan("recon-bolt", "Recon Bolt", "B Site", "Sova").endswith("Hold the first peek until the reveal ends.")
+    assert _utility_plan("dark-cover", "Dark Cover", "B Site", "Omen").endswith("Time the push for when the smoke fades, or take another lane.")
+    assert _utility_plan("flashpoint", "Flashpoint", "B Site", "Breach").endswith("Do not stack at the entry; trade from a second angle.")
+
+
 def test_utility_card_prefers_defender_rounds_over_league(movement: tuple[list[dict[str, Any]], dict[str, Any]]) -> None:
     """Export the preferred approach and its scope on the utility card."""
     rows, info = movement
@@ -150,7 +168,7 @@ def test_utility_card_prefers_defender_rounds_over_league(movement: tuple[list[d
     league = Counter({("C Garage", "Mid Doors"): 20})
     card = utility_to_clear(rows, {}, {"testmap": info}, team, "testmap", movement_counts=league, team_display_name="Example")[0]
     assert (card["approach_scope"], card["approach_k"], card["approach_n"]) == ("opponent", 12, 12)
-    assert "Teams attacking Example usually reach C Garage through C Long (12 of 12)" in card["plan"]
+    assert "Teams attacking Example reach C Garage through C Long (12 of 12)" in card["plan"]
     fallback = utility_to_clear(rows[:9], {}, {"testmap": info}, team, "testmap", movement_counts=league)[0]
     assert (fallback["approach_scope"], fallback["approach_k"], fallback["approach_n"]) == ("league", 20, 20)
     assert "Across the league, attackers reach C Garage through Mid Doors (20 of 20)" in fallback["plan"]
@@ -158,18 +176,18 @@ def test_utility_card_prefers_defender_rounds_over_league(movement: tuple[list[d
 
 def test_utility_plan_adds_approach_and_preserves_family_actions() -> None:
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy", ("C Long", 10, 12, "opponent"), "Example") == (
-        "Expect Killjoy at C Garage. Killjoy sets up Turret early from there. Check C Garage before you commit, or enter from another lane. Teams attacking Example usually reach C Garage through C Long (10 of 12)."
+        "Teams attacking Example reach C Garage through C Long (10 of 12): expect Killjoy there with Turret set up early. Clear the angle from C Long with utility or a drone first."
     )
     assert _utility_plan("alarmbot", "Alarmbot", "B Site", "Killjoy", ("Mid", 10, 11, "league")) == (
-        "Expect Killjoy at B Site. Killjoy sets up Alarmbot early from there. Check B Site before you commit, or enter from another lane. Across the league, attackers reach B Site through Mid (10 of 11)."
+        "Across the league, attackers reach B Site through Mid (10 of 11): expect Killjoy there with Alarmbot set up early. Shoot the Alarmbot on sight, or trip it with one fast entry and trade."
     )
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy") == (
-        "Expect Killjoy at C Garage. Killjoy sets up Turret early from there. Check C Garage before you commit, or enter from another lane."
+        "Expect Killjoy at C Garage with Turret set up early. Clear the angle with utility or a drone first."
     )
     assert "Sova fires Recon Bolt" in _utility_plan("recon-bolt", "Recon Bolt", "Mid Window", "Sova")
-    assert "Check B Site before you commit" in _utility_plan("dark-cover", "Dark Cover", "B Site", "Omen")
-    assert "enter from another lane" in _utility_plan("flashpoint", "Flashpoint", "B Site", "Breach")
-    assert "Killjoy sets up Nanoswarm" in _utility_plan("nanoswarm", "Nanoswarm", "B Site", "Killjoy")
+    assert "Time the push for when the smoke fades" in _utility_plan("dark-cover", "Dark Cover", "B Site", "Omen")
+    assert "trade from a second angle" in _utility_plan("flashpoint", "Flashpoint", "B Site", "Breach")
+    assert "Killjoy at B Site with Nanoswarm set up early" in _utility_plan("nanoswarm", "Nanoswarm", "B Site", "Killjoy")
 
 
 @pytest.mark.parametrize(
@@ -188,7 +206,11 @@ def test_utility_plan_adds_approach_and_preserves_family_actions() -> None:
 @pytest.mark.parametrize("approach", [None, ("B Main", 10, 12, "league")])
 def test_utility_plan_uses_ability_specific_verb(ability: str, display: str, verb: str, approach: tuple[str, int, int, str] | None) -> None:
     """Use natural ability verbs with and without a measured approach."""
-    assert _utility_plan(ability, display, "B Site", "Agent", approach).startswith(f"Expect Agent at B Site. Agent {verb} {display} early from there.")
+    plan = _utility_plan(ability, display, "B Site", "Agent", approach)
+    expected = f"with {display} set up early" if verb == "sets up" else f"Agent {verb} {display} early"
+    assert expected in plan.split(". ")[0]
+    assert ("reach B Site through B Main" if approach else "Expect Agent at B Site") in plan
+    assert plan.count(". ") == 1
 
 
 def test_weak_spot_actions_cover_all_situations_with_numbers() -> None:

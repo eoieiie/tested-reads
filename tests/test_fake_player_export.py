@@ -5,7 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tools.make_fake_export import build_fake_export
+from pipeline.callouts import load_callouts
+from pipeline.export import _distinguish_utility_plans, export_data
+from pipeline.extract import extract_series
+from pipeline.zones import build_zones
+from tools.make_fake_export import _write_callouts, build_fake_export
+from tools.make_fake_series import make_fake_series
 
 
 def test_fake_export_includes_both_cloud9_rosters(tmp_path: Path) -> None:
@@ -26,3 +31,59 @@ def test_fake_export_includes_both_cloud9_rosters(tmp_path: Path) -> None:
         assert len(payload["roster"]) == 5
         assert all(player["agents"] for player in payload["roster"])
         assert all(player["lanes"] for player in payload["roster"])
+
+
+def test_distinguish_utility_plans_handles_repeated_names() -> None:
+    """Keep even identical display names and pre-existing plans distinct."""
+    plan = "Expect Agent at A Main. Clear the angle."
+    items = [
+        {"player": "Player01", "plan": plan},
+        {"player": "Player01", "plan": plan},
+        {"player": "Player02", "plan": plan},
+        {"player": "Player03", "plan": "Expect Agent at A Main (Player01). Clear the angle."},
+    ]
+    _distinguish_utility_plans(items)
+    assert len({item["plan"] for item in items}) == len(items)
+    assert all(item["plan"].count(". ") == 1 for item in items)
+    assert items[-1]["plan"] == "Expect Agent at A Main (Player01). Clear the angle."
+
+
+def test_fake_export_utility_plans_are_unique_per_team_map(tmp_path: Path) -> None:
+    """Inspect a full export with supported synthetic reads, including duplicate agents."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=2, rounds_per_game=90, maps=("fakemapa",))
+    rounds = extract_series(source)
+    callout_path = tmp_path / "callouts.json"
+    _write_callouts(callout_path)
+    callouts = load_callouts(callout_path)
+    zones = build_zones(rounds, callouts)
+    zones.pop("_failed", None)
+    for row in rounds:
+        row["series_id"] = f"fake-series-0{row['game_index'] + 1}"
+        defenders = [(key, player) for key, player in row["players"].items() if player["side"] == "defender"]
+        alpha_spot = defenders[0][1]["team_id"] == "fake-t1"
+        if row["round_number"] % 10 == 0:
+            alpha_spot = not alpha_spot
+        x, y = (2_000, 2_800) if alpha_spot else (7_800, 7_200)
+        for _, player in defenders[:2]:
+            player["agent"] = "killjoy"
+        row["casts"] = [
+            {"player": defenders[0][0], "ability": "turret", "t": 10, "x": x, "y": y},
+            {"player": defenders[1][0], "ability": "turret", "t": 10, "x": x, "y": y},
+            {"player": defenders[0][0], "ability": "alarmbot", "t": 10, "x": x, "y": y},
+        ]
+    output = tmp_path / "export"
+    export_data(
+        rounds, zones, callouts, {}, {}, {"fake-series-01": "vct", "fake-series-02": "vct"},
+        {series: {"event": "VCT Fake", "date": "2026-01-01"} for series in ("fake-series-01", "fake-series-02")}, output,
+        validation_data={"vct": {"passed": ["c"], "features": {}}, "gc": {}},
+    )
+    paths = sorted((output / "teams").glob("*/*.json"))
+    assert paths
+    card_count = 0
+    for path in paths:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        plans = [card["plan"] for card in payload["utility"]]
+        card_count += len(plans)
+        assert len(plans) == len(set(plans)), f"duplicate utility plans: {path}"
+    assert card_count >= 3

@@ -333,7 +333,7 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
         "where they used it before or within 20 s after barriers drop "
         "(league Killjoy on Testmap: 17%)."
     )
-    assert item["plan"] == "Expect Killjoy at A Main. Killjoy sets up Turret early from there. Check A Main before you commit, or enter from another lane."
+    assert item["plan"] == "Expect Killjoy at A Main with Turret set up early. Clear the angle with utility or a drone first."
     assert item["stat"] == "6 of 6 uses · league 17%"
     assert item["validated"] is True
     assert item["watch"] and all("id" not in row for row in item["watch"])
@@ -425,16 +425,16 @@ def test_watch_rows_omit_unmeasured_moments() -> None:
 
 def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
     assert _utility_plan("trapwire", "Trapwire", "A Main") == (
-        "Expect The player at A Main. The player sets up Trapwire early from there. Check A Main before you commit, or enter from another lane."
+        "Expect The player at A Main with Trapwire set up early. Check for Trapwire before you commit, or enter from another lane."
     )
     assert _utility_plan("recon-bolt", "Recon Bolt", "Mid Window") == (
-        "Expect The player at Mid Window. The player fires Recon Bolt early from there. Check Mid Window before you commit, or enter from another lane."
+        "Expect The player at Mid Window as The player fires Recon Bolt early. Hold the first peek until the reveal ends."
     )
 
 
 def test_unknown_utility_uses_the_thrown_plan() -> None:
     assert _utility_plan("unknown-ability", "Unknown Ability", "Mid Window") == (
-        "Expect The player at Mid Window. The player uses Unknown Ability early from there. Check Mid Window before you commit, or enter from another lane."
+        "Expect The player at Mid Window as The player uses Unknown Ability early. Check Mid Window before you commit, or enter from another lane."
     )
     assert "cast spot" not in _utility_plan("unknown-ability", "Unknown Ability", "Mid Window")
 

@@ -293,12 +293,35 @@ def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "T
     """Suggest an action using only the player's observed cast position."""
     family = _ABILITY_FAMILIES.get(ability.lower(), "other")
     verb = "sets up" if family == "placed" else _ABILITY_VERBS.get(ability.lower(), "uses")
-    plan = f"Expect {agent} at {spot}. {agent} {verb} {display_ability} early from there. Check {spot} before you commit, or enter from another lane."
     if approach:
         origin, k, n, scope = approach
-        subject = f"Teams attacking {team} usually" if scope == "opponent" else "Across the league, attackers"
-        plan += f" {subject} reach {spot} through {origin} ({k} of {n})."
-    return plan
+        subject = f"Teams attacking {team}" if scope == "opponent" else "Across the league, attackers"
+        opening = f"{subject} reach {spot} through {origin} ({k} of {n}): expect {agent} there"
+    else:
+        opening = f"Expect {agent} at {spot}"
+    if family == "placed":
+        opening += f" with {display_ability} set up early"
+    else:
+        opening += f" as {agent} {verb} {display_ability} early"
+
+    if ability.lower() == "turret":
+        angle = f" from {approach[0]}" if approach else ""
+        action = f"Clear the angle{angle} with utility or a drone first."
+    elif ability.lower() == "alarmbot":
+        action = "Shoot the Alarmbot on sight, or trip it with one fast entry and trade."
+    elif ability.lower() == "nanoswarm":
+        action = "Keep moving on entry and plant off the default spot."
+    elif family == "recon":
+        action = "Hold the first peek until the reveal ends."
+    elif family == "smoke":
+        action = "Time the push for when the smoke fades, or take another lane."
+    elif family == "contact":
+        action = "Do not stack at the entry; trade from a second angle."
+    elif family == "placed":
+        action = f"Check for {display_ability} before you commit, or enter from another lane."
+    else:
+        action = f"Check {spot} before you commit, or enter from another lane."
+    return f"{opening}. {action}"
 
 
 def attack_plan(
@@ -1017,7 +1040,7 @@ def candidate_signal_items(
                 kind = "pistol_utility"
                 side = "their_defence"
                 approach = _selected_approach(label, opponent_movement, movement_counts or Counter())
-                plan = f"On pistol, {_utility_plan(ability, display_ability, label, agent_name(agent), approach, (team_names or {}).get(T, T))}"
+                plan = f"On pistol: {_utility_plan(ability, display_ability, label, agent_name(agent), approach, (team_names or {}).get(T, T))}"
                 extra.update({"player": player_name, "agent": agent, "ability": ability, "spot": label})
                 if approach:
                     extra["approach"] = {"zone": approach[0], "k": approach[1], "n": approach[2]}
