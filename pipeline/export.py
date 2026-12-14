@@ -19,17 +19,12 @@ from pipeline.history import DEFAULT_HISTORY, history_for_group, team_map_histor
 from pipeline.metrics import _position_at, player_cards
 from pipeline.recommend import (
     _ABILITY_FAMILIES,
-    _is_passing_item,
     _movement_counts,
     _watch_context,
-    attack_plan,
-    candidate_signal_items,
     habit_item,
     stands_out,
-    today_top3,
-    utility_to_clear,
-    weak_spots,
 )
+from pipeline.selection import _distinguish_utility_plans, build_reads, select_today
 from pipeline.roster import attack_lanes, deduplicate_habits, habit_timelines, roster_context, roster_history
 from pipeline.chronology import parse_scheduled_start
 from pipeline.names import ability_name, agent_name, map_name as display_map
@@ -745,27 +740,6 @@ def _event_coverage(
     }
 
 
-def _distinguish_utility_plans(items: list[dict[str, Any]]) -> None:
-    """Identify players when otherwise identical utility reads share a team-map."""
-    counts = Counter(str(item["plan"]) for item in items)
-    reserved = {plan for plan, count in counts.items() if count == 1}
-    for item in items:
-        plan = str(item["plan"])
-        if counts[plan] == 1:
-            continue
-        opening, separator, action = plan.partition(" casts ")
-        player = str(item.get("player") or "Unknown player")
-        label = player
-        number = 2
-        candidate = f"{opening} ({label}){separator}{action}"
-        while candidate in reserved:
-            label = f"{player}, read {number}"
-            candidate = f"{opening} ({label}){separator}{action}"
-            number += 1
-        item["plan"] = candidate
-        reserved.add(candidate)
-
-
 def _public_recommendation(item: dict[str, Any]) -> dict[str, Any] | None:
     """Return a sanitized public item only when it is a measured standout."""
     if not stands_out(item):
@@ -1036,7 +1010,6 @@ def export_data(
         ]
         group_validation["use_today_features"] = use_today_features
         validation_for_index[group] = group_validation
-        passed_features = set(group_validation.get("passed", ()))
         habits_strong_passed = bool(
             group_validation.get("habits_strong", {}).get(
                 "passed", group_metrics.get("holdout", {}).get("strong", {}).get("diff_lo") is not None
@@ -1116,41 +1089,10 @@ def export_data(
                     movement_buckets[map_name], parse_scheduled_start(reference_time), group == "gc"
                 )
             movement_counts = movement_cache[movement_key]
-            attacks = attack_plan(
-                recommendation_rounds,
-                zones,
-                team,
-                map_name,
-                series_info=series_info,
-                validated="a40" in passed_features,
-            )
-            utility = utility_to_clear(
-                recommendation_rounds,
-                zones,
-                callouts,
-                team,
-                map_name,
-                series_info=series_info,
-                validated="c" in passed_features,
-                movement_counts=movement_counts,
-                team_display_name=display_names[group].get(team, team),
-            )
-            weak = weak_spots(
-                recommendation_rounds,
-                team,
-                map_name,
-                series_info=series_info,
-                validated="f" in passed_features,
-                team_display_name=display_names[group].get(team, team),
-            )
-            signal_items = candidate_signal_items(
-                group_rounds if group == "gc" else recommendation_rounds,
-                zones,
-                callouts,
-                team,
-                map_name,
-                usable_features=set(use_today_features) & {"p_att", "p_def", "p_util", "s", "q", "x"},
-                usable_classes=set(
+            reads = build_reads(
+                recommendation_rounds, zones, callouts, team, map_name, group_validation,
+                signal_rounds=group_rounds if group == "gc" else recommendation_rounds,
+                signal_classes=set(
                     (validation_data or {}).get(group, {})
                     .get("features", {})
                     .get("s", {})
@@ -1162,23 +1104,14 @@ def export_data(
                 team_names=display_names[group],
                 movement_counts=movement_counts,
             )
-            attacks.extend(signal_items["attacks"])
-            utility.extend(signal_items["utility"])
-            attacks = [item for item in attacks if item.get("passes") is True and stands_out(item)]
-            utility = [item for item in utility if item.get("passes") is True and stands_out(item)]
-            _distinguish_utility_plans(utility)
-            weak = [item for item in weak if item.get("passes") is True and stands_out(item)]
+            attacks, utility, weak = reads["attacks"], reads["utility"], reads["weak"]
             for item in attacks + utility + weak:
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
                 if display_names[group].get(team, team) in {"Cloud9", "Cloud9 GC"}:
                     item["self_headline"], item["self_plan"] = _self_scout_copy(
                         {**item, "map": display_map(map_name)}
                     )
-            recommendation_cache[(team, map_name)] = {
-                "attacks": attacks,
-                "utility": utility,
-                "weak": weak,
-            }
+            recommendation_cache[(team, map_name)] = reads
         for team, map_name in sorted(
             group_team_maps,
             key=lambda pair: (pair[0].casefold(), pair[1]),
@@ -1196,7 +1129,6 @@ def export_data(
             attacks = cached["attacks"]
             utility = cached["utility"]
             weak = cached["weak"]
-            recommendations = attacks + utility + weak
             metric_record = group_metrics
             cards = _player_cards(recommendation_rounds, zones, holdouts["t15"], "t15", team)
             cards.extend(_player_cards(recommendation_rounds, zones, holdouts["t30"], "t30", team))
@@ -1229,7 +1161,6 @@ def export_data(
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
                 if team_display in {"Cloud9", "Cloud9 GC"}:
                     item["self_headline"], item["self_plan"] = _self_scout_copy(item)
-            recommendations.extend(habit_items)
             operator = deepcopy(next(
                 (
                     item
@@ -1243,24 +1174,8 @@ def export_data(
                 operator["layers"] = _operator_layers(recommendation_rounds, team, map_name, callout_data)
             slug_name = slug
             map_slug = map_slugs[("map", map_name)]
-            other_map_items = [
-                {
-                    **deepcopy(item),
-                    "scope": "other_map",
-                    "map": display_map(other_map),
-                    "layer": None,
-                }
-                for other_map in sorted({candidate_map for current_team, candidate_map in group_team_maps if current_team == team and candidate_map != map_name})
-                for item in recommendation_cache[(team, other_map)]["attacks"]
-                + recommendation_cache[(team, other_map)]["utility"]
-                + recommendation_cache[(team, other_map)]["weak"]
-                if _is_passing_item(item)
-            ]
-            other_map_items.sort(key=lambda item: (-float(item.get("score", 0.0)), -int(item.get("n", 0)), str(item.get("title", ""))))
-            today_items = today_top3(
-                recommendations,
-                other_map_items=other_map_items,
-                use_today_features=set(use_today_features),
+            today_items = select_today(
+                recommendation_cache, team, map_name, set(use_today_features), extra_items=habit_items,
             )
             public_today = [
                 public_item

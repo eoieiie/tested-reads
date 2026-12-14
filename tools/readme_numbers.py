@@ -67,6 +67,26 @@ def render_numbers(index: dict[str, Any]) -> str:
             "First-screen test: Use today cards picked from earlier matches held in the team's latest match: "
             + "; ".join(first_screen_results) + "."
         )
+    scopes = []
+    for group, label in (("vct", "VCT"), ("gc", "Game Changers")):
+        all_cards = index.get("public_card_test", {}).get(group, {})
+        result = all_cards.get("use_today", {})
+        kinds = result.get("use_today_by_kind")
+        keys = ("utility_on_map", "utility_other_map", "attack_plan", "weak_spot", "other")
+        if not (isinstance(kinds, dict) and all(isinstance(kinds.get(key), int) for key in keys)
+                and all(isinstance(result.get(key), int) for key in
+                        ("cards", "team_maps", "use_today_reads", "card_rounds", "unique_rounds", "matches"))):
+            continue
+        scopes.append(
+            f"{label}: {result['cards']:,} of {kinds['utility_on_map']:,} Use today utility reads had a cast in the held-out match "
+            f"(Use today held {result['use_today_reads']:,} reads on {result['team_maps']:,} team-maps: "
+            f"{kinds['utility_on_map']:,} utility on the map, {kinds['utility_other_map']:,} utility on another map, "
+            f"{kinds['attack_plan']:,} attack plans, {kinds['weak_spot']:,} weak spots, {kinds['other']:,} other); "
+            f"{result['card_rounds']:,} card-rounds over {result['unique_rounds']:,} distinct rounds in {result['matches']:,} matches"
+        )
+    if scopes:
+        lines.append("Public-card test scope: Only on-map utility cast reads with a cast in the held-out match are scored; "
+                     "other Use today kinds are counted, not scored. " + "; ".join(scopes) + ".")
     team_specific = index.get("team_specific_headline", {})
     if team_specific.get("vct") is True and team_specific.get("gc") is True:
         lines.append(

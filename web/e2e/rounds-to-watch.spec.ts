@@ -598,6 +598,12 @@ test("About the numbers omits validation tables and removed status labels", asyn
     data.team_specific_headline = { vct: true, gc: false };
     data.team_specific_other_history_mean_rate = { vct: 0.3, gc: 0.4 };
     data.method = "Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.";
+    data.public_card_test = { vct: { cards: 9, rounds: 41, hit_rate: null, baseline_rate: null,
+      difference: null, difference_interval: [null, null], use_today: {
+      cards: 7, rounds: 31, hit_rate: null, baseline_rate: null, difference: null, difference_interval: [null, null],
+      team_maps: 11, use_today_reads: 15, card_rounds: 31, unique_rounds: 22, matches: 4,
+      use_today_by_kind: { utility_on_map: 10, utility_other_map: 2, attack_plan: 1, weak_spot: 1, other: 1 },
+    } } };
     await route.fulfill({ response, json: data });
   });
   await page.goto("/?data=fake&team=fake-alpha");
@@ -611,6 +617,9 @@ test("About the numbers omits validation tables and removed status labels", asyn
   await expect(dialog).toContainText("+20.0 pp in Game Changers (95% CI +10.0 pp to +30.0 pp)");
   await expect(dialog).not.toContainText("They are specific to the team");
   await expect(dialog).toContainText("How to read a card");
+  await expect(dialog).toContainText("7 of 10 Use today utility reads had a cast in the held-out match");
+  await expect(dialog).toContainText("other Use today kinds are counted, not scored");
+  await expect(dialog).toContainText("31 card-rounds over 22 distinct rounds in 4 matches");
   await expect(dialog.locator("table")).toHaveCount(0);
   await expect(dialog.locator(".validation-table, .team-specific-table, .not-built")).toHaveCount(0);
   const dialogText = (await dialog.innerText()).toLowerCase();

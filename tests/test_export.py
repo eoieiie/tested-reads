@@ -792,7 +792,11 @@ def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> 
     })
     validation["vct"]["public_card_test"] = {
         "cards": 3, "selected_cards": 4, "excluded_no_casts": 1,
+        "team_maps": 5, "use_today_reads": 4, "card_rounds": 8, "unique_rounds": 6, "matches": 3,
+        "use_today_by_kind": {"utility_on_map": 2, "utility_other_map": 1, "attack_plan": 0, "weak_spot": 1, "other": 0},
         "use_today": {"cards": 1, "selected_cards": 2, "excluded_no_casts": 1,
+                      "team_maps": 5, "use_today_reads": 4, "card_rounds": 5, "unique_rounds": 4, "matches": 1,
+                      "use_today_by_kind": {"utility_on_map": 2, "utility_other_map": 1, "attack_plan": 0, "weak_spot": 1, "other": 0},
                       "rounds": 5, "hit_rate": 0.6, "baseline_rate": 0.2,
                       "difference": 0.4, "difference_interval": [0.1, 0.7]},
     }
@@ -818,6 +822,8 @@ def test_placebo_flag_is_limited_to_validated_model_features(tmp_path: Path) -> 
     ]
     assert "validation" not in index
     assert index["public_card_test"]["vct"] == validation["vct"]["public_card_test"]
+    assert index["public_card_test"]["vct"]["use_today"]["use_today_by_kind"]["utility_other_map"] == 1
+    assert index["public_card_test"]["vct"]["use_today"]["unique_rounds"] == 4
     assert index["team_specific_headline"] == {"vct": False, "gc": False}
     assert index["team_specific_other_history_mean_rate"]["vct"] == 0.3
     assert index["headline"]["vct"] == {

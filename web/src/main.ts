@@ -21,6 +21,7 @@ import {
   formatHeadlineResult,
   formatFirstScreenTest,
   formatPublicCardTest,
+  formatPublicCardScope,
   formatMatchPeriod,
   formatTeamSpecificHeadline,
   displayPlan,
@@ -163,10 +164,12 @@ if (mount) {
     const publicCards = publicCardText ? `<p>${escapeHtml(publicCardText)}</p>` : "";
     const firstScreenText = formatFirstScreenTest(index.public_card_test);
     const firstScreen = firstScreenText ? `<p>${escapeHtml(firstScreenText)}</p>` : "";
+    const scopeText = formatPublicCardScope(index.public_card_test);
+    const scope = scopeText ? `<p>${escapeHtml(scopeText)}</p>` : "";
     return `<dialog id="about-dialog" aria-labelledby="about-title">
       <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
       <section><h3>Data</h3>${groups}</section>
-      <section><h3>Headline result · Prediction test of the utility-read method</h3><p>${escapeHtml(formatHeadlineResult(index.headline))}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>Public-card test</h3><p>Cards selected from earlier matches are tested on eligible casts in the latest match against a pre-match league baseline. Differences use a series-cluster bootstrap 95% interval; cards are counted when they have an eligible test cast.</p>${publicCards}${firstScreen}<h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card, not necessarily every round on the map. For utility, it counts the player's defence rounds on that map in which they used the ability before or within 20 s after barriers drop. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
+      <section><h3>Headline result · Prediction test of the utility-read method</h3><p>${escapeHtml(formatHeadlineResult(index.headline))}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>Public-card test</h3><p>Cards selected from earlier matches are tested on eligible casts in the latest match against a pre-match league baseline. Differences use a series-cluster bootstrap 95% interval; cards are counted when they have an eligible test cast.</p>${publicCards}${firstScreen}${scope}<h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card, not necessarily every round on the map. For utility, it counts the player's defence rounds on that map in which they used the ability before or within 20 s after barriers drop. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
       <p>Cast from means where the player stood when casting, not where the ability landed. An attacker move is one attacker changing callout between the 20, 30 and 40 s samples after barriers drop; a route is shown with at least 10 moves and a 40% share, from this opponent's defence rounds first, league-wide otherwise.</p>
       <p>Your coach profile stays in your browser.</p>
       <p>Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. Raw data is not included in this repository or the app; it can be loaded from the GRID starter repository through STL_DATA_DIR.</p>

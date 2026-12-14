@@ -50,6 +50,25 @@ def test_render_numbers_uses_index_values_and_group_labels() -> None:
     assert "They are specific to the team" not in render_numbers(without_team_specific)
 
 
+def test_render_numbers_reports_public_card_scope_without_significance() -> None:
+    """Show selection denominators independently of headline significance."""
+    index = _index()
+    result = {"cards": 7, "team_maps": 11, "use_today_reads": 15, "card_rounds": 31,
+              "unique_rounds": 22, "matches": 4, "hit_rate": None, "baseline_rate": None,
+              "difference_interval": [None, None], "use_today_by_kind": {
+                  "utility_on_map": 10, "utility_other_map": 2, "attack_plan": 1, "weak_spot": 1, "other": 1,
+              }}
+    index["public_card_test"] = {"vct": {"use_today": result}}
+    text = render_numbers(index)
+    assert "other Use today kinds are counted, not scored" in text
+    assert "7 of 10 Use today utility reads had a cast" in text
+    assert "15 reads on 11 team-maps" in text
+    assert "2 utility on another map, 1 attack plans, 1 weak spots, 1 other" in text
+    assert "31 card-rounds over 22 distinct rounds in 4 matches" in text
+    del result["unique_rounds"]
+    assert "Public-card test scope:" not in render_numbers(index)
+
+
 def test_main_prints_markdown_from_supplied_fake_index(tmp_path: Path, capsys) -> None:
     index_path = tmp_path / "index.json"
     index_path.write_text(json.dumps(_index()), encoding="utf-8")

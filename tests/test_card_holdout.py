@@ -12,6 +12,7 @@ import pipeline.card_holdout as card_holdout
 from pipeline.card_holdout import evaluate, evaluate_game, evaluate_nested, split_blocks
 from pipeline.extract import extract_series
 from pipeline.placebo import _eligible_source_teams
+from pipeline.selection import build_reads, select_today
 from tools.make_fake_series import make_fake_series
 
 
@@ -80,14 +81,28 @@ def test_public_card_holdout_uses_only_prior_selection_and_test_casts(tmp_path: 
     assert scores["use_today"]["excluded_no_casts"] == 1
     assert scores["use_today"]["rounds"] <= scores["rounds"]
     assert scores["use_today"]["rounds"] == sum(item["rounds"] for item in game_results if item["use_today"])
+    assert scores["team_maps"] == scores["use_today"]["team_maps"] == 2
+    assert scores["card_rounds"] == scores["rounds"] == 9
+    assert scores["unique_rounds"] == 3
+    assert scores["matches"] == 1
+    assert scores["use_today"]["card_rounds"] == 6
+    assert scores["use_today"]["unique_rounds"] == 3
+    assert scores["use_today"]["matches"] == 1
+    assert scores["use_today_reads"] == scores["use_today"]["use_today_reads"] == 3
+    assert scores["use_today_by_kind"] == {
+        "utility_on_map": 3, "utility_other_map": 0, "attack_plan": 0, "weak_spot": 0, "other": 0,
+    }
     validation = {"passed": ["c"], "use_today_features": ["c", "q"]}
     competitor = {"feature": "q", "kind": "execution", "title": "Fake signal", "headline": "Fake signal",
                   "passes": True, "validated": True, "k": 10, "n": 10, "league_k": 1,
                   "league_n": 20, "league_rate": 0.05, "score": 100}
-    with patch("pipeline.card_holdout.candidate_signal_items", return_value={"attacks": [competitor], "utility": []}):
+    with patch("pipeline.selection.candidate_signal_items", return_value={"attacks": [competitor], "utility": []}):
         competed = evaluate_game(expanded, callouts, "own", "testmap", ("test", "test"), "all", validation=validation)
+        competed_scores = evaluate(expanded, callouts, "all", boot=20, validation=validation)
     assert len(competed) == 4
     assert sum(item["use_today"] for item in competed) == 2
+    assert competed_scores["use_today_by_kind"]["other"] == 2
+    assert competed_scores["use_today_by_kind"]["utility_on_map"] == 2
     gated = evaluate_game(expanded, callouts, "own", "testmap", ("test", "test"), "all",
                           validation={"passed": [], "use_today_features": ["c"]})
     assert len(gated) == 4
@@ -105,6 +120,105 @@ def test_public_card_holdout_empty_and_invalid_boot() -> None:
     assert result["use_today"]["difference_interval"] == [None, None]
     with pytest.raises(ValueError):
         evaluate([], {}, "all", boot=0)
+
+
+def test_export_and_holdout_select_the_same_reads(tmp_path: Path) -> None:
+    """Share swaps, filling and ordering for synthetic team-map histories."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=1, rounds_per_game=1, maps=("alpha",))
+    template = extract_series(source)[0]
+    rows = {name: [{**deepcopy(template), "map": name}] for name in ("alpha", "beta", "gamma")}
+    validation = {"passed": ["c", "a40", "f"], "use_today_features": ["c", "a40", "f"]}
+    common = {"passes": True, "validated": True, "k": 10, "n": 10, "league_k": 1,
+              "league_n": 20, "league_rate": 0.05, "plan": "Synthetic plan"}
+    cards = {
+        "alpha": [{**common, "feature": "c", "kind": "utility", "title": title, "headline": title,
+                   "score": score, "player": "One", "plan": f"Plan {title}"}
+                  for title, score in (("Alpha 1", 10), ("Alpha 2", 9), ("Alpha 3", 8))],
+        "beta": [{**common, "feature": "c", "kind": "utility", "title": "Beta", "score": 2,
+                  "player": "Two"}],
+        "gamma": [],
+    }
+    attacks = {"beta": [{**common, "feature": "a40", "kind": "attack_plan", "title": "Attack", "score": 3}]}
+    weak = {"alpha": [{**common, "feature": "f", "kind": "weak_spot", "title": "Weak", "score": 8,
+                        "k": 0, "league_rate": 0.9}]}
+    with patch("pipeline.selection.utility_to_clear", side_effect=lambda *args, **kwargs: deepcopy(cards[args[4]])), \
+         patch("pipeline.selection.attack_plan", side_effect=lambda *args, **kwargs: deepcopy(attacks.get(args[3], []))), \
+         patch("pipeline.selection.weak_spots", side_effect=lambda *args, **kwargs: deepcopy(weak.get(args[2], []))), \
+         patch("pipeline.selection.candidate_signal_items", return_value={"attacks": [], "utility": []}):
+        cache = {("own", name): build_reads(data, {}, {}, "own", name, validation) for name, data in rows.items()}
+        for map_name, expected in (("alpha", ["Alpha 1", "Alpha 2", "Weak"]),
+                                   ("beta", ["Beta", "Alpha 1", "Attack"])):
+            exported = select_today(cache, "own", map_name, set(validation["use_today_features"]))
+            _, held = card_holdout._select_cards(
+                rows[map_name], {}, "own", map_name, {}, validation,
+                other_training={name: data for name, data in rows.items() if name != map_name},
+            )
+            assert [item["title"] for item in exported] == [item["title"] for item in held] == expected
+
+
+def test_other_map_history_is_strictly_before_the_held_out_game(tmp_path: Path) -> None:
+    """Apply the same team history rule across maps without future rows."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=1, rounds_per_game=1, maps=("alpha",))
+    template = extract_series(source)[0]
+    rows = []
+    for series, map_name, day, team in (("own", "alpha", 1, "own"), ("other", "beta", 2, "own"),
+                                        ("league", "beta", 2, "league"), ("test", "alpha", 3, "own"),
+                                        ("other", "beta", 4, "own"), ("future", "gamma", 4, "own")):
+        row = deepcopy(template)
+        row.update(series_id=series, game_id=f"{series}-{day}", map=map_name, scheduled_start=f"2026-01-{day:02d}T00:00:00Z")
+        row["players"] = {"p": {"team_id": team, "side": "defender", "name": team, "agent": "killjoy"}}
+        rows.append(row)
+    with patch.object(card_holdout, "_select_cards", wraps=card_holdout._select_cards) as selector:
+        evaluate_game(rows, {}, "own", "alpha", ("test", "test-3"), "all")
+    training = selector.call_args.args[0]
+    other = selector.call_args.kwargs["other_training"]
+    assert {row["series_id"] for row in training} == {"own"}
+    assert set(other) == {"beta"}
+    assert {row["series_id"] for row in other["beta"]} == {"other", "league"}
+    assert all(row["scheduled_start"] < "2026-01-03T00:00:00Z" for row in other["beta"])
+
+    recent_rows = []
+    for day in range(1, 8):
+        row = deepcopy(rows[0])
+        row.update(series_id=f"recent-{day}", game_id=f"recent-{day}",
+                   map="alpha" if day == 1 else "beta", scheduled_start=f"2026-01-{day:02d}T00:00:00Z")
+        recent_rows.append(row)
+    test = deepcopy(rows[3])
+    test["scheduled_start"] = "2026-01-20T00:00:00Z"
+    with patch.object(card_holdout, "_select_cards", wraps=card_holdout._select_cards) as selector:
+        evaluate_game(recent_rows + [test], {}, "own", "alpha", ("test", "test-3"), "recent:6")
+    assert selector.call_args.args[0] == []
+    assert {row["series_id"] for row in selector.call_args.kwargs["other_training"]["beta"]} == {
+        f"recent-{day}" for day in range(2, 8)
+    }
+
+
+def test_read_denominators_include_unscored_kinds(tmp_path: Path) -> None:
+    """Count every selected kind even when no selected read can be scored."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=1, rounds_per_game=1, maps=("alpha",))
+    template = extract_series(source)[0]
+    rows = []
+    for team in ("one", "two"):
+        row = deepcopy(template)
+        row.update(series_id=team, game_id=team, scheduled_start="2026-01-03T00:00:00Z")
+        row["players"] = {"p": {"team_id": team, "side": "defender", "name": team, "agent": "killjoy"}}
+        rows.append(row)
+    selected = {
+        "one": [{"kind": "utility", "scope": "on_map"}, {"kind": "utility", "scope": "other_map"},
+                {"kind": "weak_spot"}],
+        "two": [{"kind": "attack_plan"}, {"kind": "pistol_utility"}],
+    }
+    with patch.object(card_holdout, "_select_cards", side_effect=lambda *args, **kwargs: ([], selected[args[2]])):
+        scores = evaluate(rows, {}, "all", boot=1)
+    expected = {"utility_on_map": 1, "utility_other_map": 1, "attack_plan": 1, "weak_spot": 1, "other": 1}
+    for result in (scores, scores["use_today"]):
+        assert result["team_maps"] == 2
+        assert result["use_today_reads"] == 5
+        assert result["use_today_by_kind"] == expected
+        assert result["cards"] == result["card_rounds"] == result["unique_rounds"] == result["matches"] == 0
 
 
 def test_nested_split_keeps_dates_and_series_together(tmp_path: Path) -> None:

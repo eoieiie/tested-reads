@@ -5,6 +5,7 @@ import {
   formatHeadlineResult,
   formatFirstScreenTest,
   formatPublicCardTest,
+  formatPublicCardScope,
   formatMatchPeriod,
   formatTeamSpecificHeadline,
   groupTodayItems,
@@ -170,6 +171,21 @@ describe("brief helpers", () => {
     expect(text).not.toContain("4 cards");
     expect(formatPublicCardTest({ vct: { ...positive, difference_interval: [0, 0.3] }, gc: negative })).toBe("");
     expect(formatPublicCardTest(undefined)).toBe("");
+  });
+
+  it("reports the public-card scope even without a significant result", () => {
+    const result = { cards: 7, rounds: 31, hit_rate: null, baseline_rate: null, difference: null,
+      difference_interval: [null, null] as [null, null], team_maps: 11, use_today_reads: 15,
+      card_rounds: 31, unique_rounds: 22, matches: 4,
+      use_today_by_kind: { utility_on_map: 10, utility_other_map: 2, attack_plan: 1, weak_spot: 1, other: 1 } };
+    const text = formatPublicCardScope({ vct: { ...result, use_today: result } });
+    expect(text).toContain("other Use today kinds are counted, not scored");
+    expect(text).toContain("7 of 10 Use today utility reads had a cast");
+    expect(text).toContain("15 reads on 11 team-maps");
+    expect(text).toContain("2 utility on another map, 1 attack plans, 1 weak spots, 1 other");
+    expect(text).toContain("31 card-rounds over 22 distinct rounds in 4 matches");
+    expect(formatPublicCardScope({ vct: { ...result, use_today: { ...result, unique_rounds: undefined } } })).toBe("");
+    expect(formatPublicCardScope(undefined)).toBe("");
   });
 
   it("formats eligible selected and first-screen card counts and gates each interval", () => {

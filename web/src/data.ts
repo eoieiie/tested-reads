@@ -37,6 +37,12 @@ export interface PublicCardTest {
   cards: number;
   selected_cards?: number;
   excluded_no_casts?: number;
+  team_maps?: number;
+  use_today_reads?: number;
+  use_today_by_kind?: { utility_on_map: number; utility_other_map: number; attack_plan: number; weak_spot: number; other: number };
+  card_rounds?: number;
+  unique_rounds?: number;
+  matches?: number;
   rounds: number;
   hit_rate: number | null;
   baseline_rate: number | null;

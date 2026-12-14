@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import replace
 from typing import Any
 
@@ -14,7 +14,8 @@ from pipeline.holdout import _cluster_bootstrap_intervals
 from pipeline.jobs.candidates_job import _validation_group
 from pipeline.jobs.placebo_job import _apply_team_specific
 from pipeline.placebo import evaluate_group
-from pipeline.recommend import _utility_casts, candidate_signal_items, today_top3, utility_to_clear, wilson
+from pipeline.recommend import _utility_casts, wilson
+from pipeline.selection import build_reads, select_today
 from pipeline.team_names import team_id
 
 
@@ -25,22 +26,17 @@ def _select_cards(
     map_name: str,
     zones: dict[str, dict[str, Any]],
     validation: dict[str, Any] | None,
-) -> tuple[list[dict[str, Any]], set[int]]:
+    *, other_training: dict[str, list[dict[str, Any]]] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Apply exactly the public card and top-three selection rules to training."""
-    features = set(validation.get("use_today_features", [])) if validation is not None else {"c"}
-    cards = utility_to_clear(
-        training, zones or {}, callouts, team, map_name,
-        validated=validation is None or "c" in validation.get("passed", []),
-        include_player_id=True,
+    validation = validation if validation is not None else {"passed": ["c"], "use_today_features": ["c"]}
+    cache = {
+        (team, name): build_reads(rows, zones, callouts, team, name, validation, include_player_id=True)
+        for name, rows in {**(other_training or {}), map_name: training}.items()
+    }
+    return cache[(team, map_name)]["utility_cards"], select_today(
+        cache, team, map_name, set(validation.get("use_today_features", [])),
     )
-    signals = candidate_signal_items(
-        training, zones or {}, callouts, team, map_name,
-        usable_features=features & {"p_att", "p_def", "p_util", "s", "q", "x"},
-        usable_classes=set((validation or {}).get("features", {}).get("s", {}).get("use_today_classes", [])),
-    )
-    candidates = [item for item in signals["attacks"] + cards + signals["utility"] if item.get("passes") is True]
-    selected = today_top3(candidates, use_today_features=features)
-    return cards, {id(card) for card in selected}
 
 
 def evaluate_game(
@@ -53,6 +49,7 @@ def evaluate_game(
     *,
     zones: dict[str, dict[str, Any]] | None = None,
     validation: dict[str, Any] | None = None,
+    _details: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Select public cards before a specified game and score its eligible casts."""
     validate_history(history)
@@ -63,19 +60,33 @@ def evaluate_game(
     starts = [start for start in starts if start is not None]
     if not starts:
         return []
-    training = team_map_history_rounds(rounds, team, map_name, min(starts).isoformat(), history)
-    cards, selected_ids = _select_cards(training, callouts, team, map_name, zones or {}, validation)
+    cutoff = min(starts).isoformat()
+    prior = [row for row in rounds if (start := parse_scheduled_start(row.get("scheduled_start"))) is not None
+             and start < min(starts)]
+    training = team_map_history_rounds(prior, team, map_name, cutoff, history)
+    other_maps = {
+        str(row.get("map", "")).lower() for row in prior
+        if row.get("map") and team in _team_sides(row)
+    } - {map_name}
+    other_training = {name: team_map_history_rounds(prior, team, name, cutoff, history) for name in other_maps}
+    cards, selected = _select_cards(training, callouts, team, map_name, zones or {}, validation, other_training=other_training)
+    selected_ids = {id(item) for item in selected}
+    if _details is not None:
+        _details["selected"] = selected
     casts = _utility_casts(test_rows, callouts, map_name)
     results = []
     for card in cards:
         if card["passes"] is not True:
             continue
-        spots = [spot for _, cast_team, player_id, _, agent, ability, spot, _ in casts
-                 if cast_team == team and player_id == card["player_id"]
-                 and agent == card["agent"] and ability == card["ability"]]
+        matching = [(row, spot) for row, cast_team, player_id, _, agent, ability, spot, _ in casts
+                    if cast_team == team and player_id == card["player_id"]
+                    and agent == card["agent"] and ability == card["ability"]]
+        spots = [spot for _, spot in matching]
         results.append({"hits": spots.count(card["spot"]), "rounds": len(spots),
                         "league_rate": card["league_k"] / card["league_n"],
-                        "use_today": id(card) in selected_ids})
+                        "use_today": id(card) in selected_ids,
+                        "round_keys": [(str(row.get("series_id", "")), str(row.get("game_id", row.get("game_index", ""))),
+                                        row.get("round_number")) for row, _ in matching]})
     return results
 
 
@@ -94,10 +105,8 @@ def evaluate(
     if boot < 1:
         raise ValueError("boot must be positive")
     games: dict[tuple[str, str], tuple[Any, tuple[int, int, str], tuple[str, str]]] = {}
-    map_rounds: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rounds:
         map_name = str(row.get("map", "")).lower()
-        map_rounds[map_name].append(row)
         start = parse_scheduled_start(row.get("scheduled_start"))
         players = row.get("players", {})
         if start is None or not isinstance(players, dict):
@@ -115,8 +124,20 @@ def evaluate(
         for name in ("all", "use_today")
     }
     counts = {name: {"cards": 0, "selected_cards": 0} for name in scores}
+    unique_rounds: dict[str, set[tuple[Any, ...]]] = {name: set() for name in scores}
+    matches: dict[str, set[tuple[str, str]]] = {name: set() for name in scores}
+    kinds: Counter[str] = Counter(dict.fromkeys(("utility_on_map", "utility_other_map", "attack_plan", "weak_spot", "other"), 0))
     for (team, map_name), (_, _, game) in sorted(games.items()):
-        for result in evaluate_game(map_rounds[map_name], callouts, team, map_name, game, history, zones=zones, validation=validation):
+        details: dict[str, Any] = {}
+        results = evaluate_game(rounds, callouts, team, map_name, game, history, zones=zones, validation=validation, _details=details)
+        for item in details.get("selected", []):
+            kind = item.get("kind")
+            if kind == "utility":
+                kind = "utility_other_map" if item.get("scope") == "other_map" else "utility_on_map"
+            elif kind not in {"attack_plan", "weak_spot"}:
+                kind = "other"
+            kinds[kind] += 1
+        for result in results:
             for name in ("all", "use_today"):
                 if name == "use_today" and not result["use_today"]:
                     continue
@@ -124,6 +145,8 @@ def evaluate(
                 if not result["rounds"]:
                     continue
                 counts[name]["cards"] += 1
+                unique_rounds[name].update(result["round_keys"])
+                matches[name].add(game)
                 score = scores[name][game[0]]
                 score["card_hits"] += result["hits"]
                 score["card_n"] += result["rounds"]
@@ -136,7 +159,10 @@ def evaluate(
         baseline_rate = sum(score["agent_hits"] for score in scores[name].values()) / n if n else None
         intervals = _cluster_bootstrap_intervals(dict(scores[name]), boot, seed)
         summaries[name] = {**counts[name], "excluded_no_casts": counts[name]["selected_cards"] - counts[name]["cards"],
-                           "rounds": n, "hit_rate": hit_rate, "baseline_rate": baseline_rate,
+                           "rounds": n, "card_rounds": n, "unique_rounds": len(unique_rounds[name]),
+                           "matches": len(matches[name]), "team_maps": len(games),
+                           "use_today_reads": sum(kinds.values()), "use_today_by_kind": dict(kinds),
+                           "hit_rate": hit_rate, "baseline_rate": baseline_rate,
                            "difference": hit_rate - baseline_rate if n else None,
                            "difference_interval": [intervals["diff_lo"], intervals["diff_hi"]]}
     return {**summaries["all"], "use_today": summaries["use_today"]}
@@ -242,7 +268,7 @@ def evaluate_nested(
     for team, map_name in sorted(targets):
         training = team_map_history_rounds(prior, team, map_name, cutoff.isoformat(), history)
         cards, selected = _select_cards(training, callouts, team, map_name, zones or {}, validation)
-        frozen.extend((team, map_name, card) for card in cards if id(card) in selected)
+        frozen.extend((team, map_name, card) for card in cards if any(card is item for item in selected))
     output["selected_cards"] = len(frozen)
     casts_by_map = {
         map_name: _utility_casts(

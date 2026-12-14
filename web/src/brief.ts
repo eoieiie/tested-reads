@@ -127,6 +127,20 @@ export function formatFirstScreenTest(results?: Partial<Record<GroupName, Public
   return groups.length ? `First-screen test: Use today cards picked from earlier matches held in the team's latest match: ${groups.join("; ")}.` : "";
 }
 
+/** Describe the denominator and scoring scope even when no rate passes the headline threshold. */
+export function formatPublicCardScope(results?: Partial<Record<GroupName, PublicCardTest>>): string {
+  const groups = ([ ["vct", "VCT"], ["gc", "Game Changers"] ] as const).flatMap(([group, label]) => {
+    const result = results?.[group]?.use_today;
+    const kinds = result?.use_today_by_kind;
+    if (!result || !kinds || result.team_maps === undefined || result.use_today_reads === undefined
+      || result.card_rounds === undefined || result.unique_rounds === undefined || result.matches === undefined
+      || Object.values(kinds).some((value) => typeof value !== "number")
+      || [kinds.utility_on_map, kinds.utility_other_map, kinds.attack_plan, kinds.weak_spot, kinds.other].some((value) => typeof value !== "number")) return [];
+    return [`${label}: ${formatCount(result.cards)} of ${formatCount(kinds.utility_on_map)} Use today utility reads had a cast in the held-out match (Use today held ${formatCount(result.use_today_reads)} reads on ${formatCount(result.team_maps)} team-maps: ${formatCount(kinds.utility_on_map)} utility on the map, ${formatCount(kinds.utility_other_map)} utility on another map, ${formatCount(kinds.attack_plan)} attack plans, ${formatCount(kinds.weak_spot)} weak spots, ${formatCount(kinds.other)} other); ${formatCount(result.card_rounds)} card-rounds over ${formatCount(result.unique_rounds)} distinct rounds in ${formatCount(result.matches)} matches`];
+  });
+  return groups.length ? `Public-card test scope: Only on-map utility cast reads with a cast in the held-out match are scored; other Use today kinds are counted, not scored. ${groups.join("; ")}.` : "";
+}
+
 export function formatTeamSpecificHeadline(headline: Record<GroupName, boolean>): string {
   return headline.vct && headline.gc
     ? "They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline."
