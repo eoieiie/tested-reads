@@ -3,13 +3,13 @@
 This project was built with Junie CLI run headless from task files, following the rules in `.junie/AGENTS.md`.
 Each run must pass build, pytest, Vitest, Playwright and the public-text check before it is committed.
 
-- Junie commits: 59 of 67 repository commits through the last Junie commit
+- Junie commits: 60 of 68 repository commits through the last Junie commit
 - First and last Junie commit dates: 2026-12-06 / 2026-12-14
-- Junie commits with a verify line: 36
-- pytest passed, first / latest: 176 / 252
+- Junie commits with a verify line: 37
+- pytest passed, first / latest: 176 / 256
 - Vitest passed, first / latest: 37 / 88
 - Playwright passed, first / latest: 17 / 48
-- Latest tests diff: functions 232->232, asserts 1222->1226, deleted files 0
+- Latest tests diff: functions 232->236, asserts 1226->1276, deleted files 0
 - Regenerate: `python tools/junie_log.py`
 
 | Date | Hash | Title | pytest passed | tests diff | Vitest passed | Playwright passed | public text |
@@ -73,3 +73,4 @@ Each run must pass build, pytest, Vitest, Playwright and the public-text check b
 | 2026-12-14 | c243119 | Screen polish: moved-out line in card headline format, brief map markers clear of callout names, Rate · Pin toggle label | 252 | functions 232->232, asserts 1222->1222, deleted files 0 | 87 | 47 | rc 0 |
 | 2026-12-14 | 82427fc | Brief map markers also clear of site badges and spot labels | 252 | functions 232->232, asserts 1222->1222, deleted files 0 | 88 | 47 | rc 0 |
 | 2026-12-14 | cf859f0 | Header without brand mark, scope and data notices stated as what the app covers | 252 | functions 232->232, asserts 1222->1226, deleted files 0 | 88 | 48 | rc 0 |
+| 2026-12-14 | caef117 | Junie log generated from git history (tools/junie_log.py, docs/JUNIE_LOG.md) and README pointer | 256 | functions 232->236, asserts 1226->1276, deleted files 0 | 88 | 48 | rc 0 |
