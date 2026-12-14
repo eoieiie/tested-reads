@@ -89,6 +89,23 @@ export function formatWatchRound(round: WatchRound, feature: string): { main: st
   };
 }
 
+/** Format compact evidence references, grouping rounds from the same match map. */
+export function formatEvidenceRounds(rounds: readonly WatchRound[]): string[] {
+  const groups = new Map<string, WatchRound[]>();
+  for (const round of rounds) {
+    const key = JSON.stringify([round.opponent ?? "", round.event, round.map_number]);
+    const group = groups.get(key) ?? [];
+    group.push(round);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => {
+    const first = group[0];
+    const numbers = group.map((round) => String(round.round_number));
+    const label = numbers.length === 1 ? `Round ${numbers[0]}` : `Rounds ${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
+    return `${first.opponent ? `vs ${first.opponent}` : "Opponent unavailable"} · ${first.event || "Event unavailable"} · Map ${first.map_number} · ${label}`;
+  });
+}
+
 /** Format the first supporting round; the export orders these newest first. */
 export function formatRepresentativeWatchRound(rounds: readonly WatchRound[]): string | null {
   const round = rounds[0];

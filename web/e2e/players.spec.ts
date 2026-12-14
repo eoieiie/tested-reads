@@ -54,14 +54,15 @@ test("player cards use the group roster, fall back by map and print one card", a
   await expect(cards.first()).toContainText("Your lane · A · 6/10 attack rounds");
   await expect(cards.first()).toContainText("Their risk · Clear A Site · 6/10");
   await expect(cards.first()).toContainText("Sova casts Recon Bolt from A Site: hold your first peek.");
-  await expect(page.locator(".shared-operator")).toContainText("Operator at A Site · 5 of 10 Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop");
+  await expect(page.locator(".shared-operator")).toContainText("A side in 8 of 10 Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often A Site · Fake One");
   await expect(cards.first()).not.toContainText("B Main");
   await cards.first().getByRole("button", { name: "Habits", exact: true }).click();
   await expect(cards.first().locator(".player-habit h4")).toHaveText("on Sova · Holds A Main on defence · 7/10 defence rounds with a position sample");
   await expect(cards.nth(1)).toContainText("Other · other map");
   await expect(cards.nth(1)).toContainText("Their risk · Clear B Window · 6/10 · Other");
   await expect(cards.nth(1)).toContainText("Sova casts Recon Bolt from B Window: hold your first peek.");
-  await expect(page.locator(".shared-operator")).toContainText("Operator at B Main · 4 of 10 Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · Other");
+  await expect(page.locator(".shared-operator")).not.toContainText("B side");
+  await expect(cards.nth(1)).toContainText("No attack-lane sample on Fakemapa.");
   await expect(cards.nth(1)).not.toContainText("Your habit · Holds B Main");
   await expect(cards.nth(1)).not.toContainText("league");
   await cards.nth(1).getByRole("button", { name: "Habits", exact: true }).click();
@@ -90,28 +91,36 @@ test("shared Operator lines appear once while each player's lane has utility", a
     await route.fulfill({ response, json: data });
   });
   await page.route("**/data-fake/players/shared-test.json", (route) => route.fulfill({ json: {
-    group: "vct", team: "Cloud9", roster: ["Fake One", "Fake Two"].map((player) => ({
-      player, agents: [], lanes: { fakemapa: { site: "A", share: 0.6, n: 10 } }, habits: [],
-    })),
+    group: "vct", team: "Cloud9", roster: [
+      { player: "Fake Varies", agents: [], lanes: { fakemapa: { site: "A", share: 0.29, n: 10 } }, habits: [] },
+      { player: "Fake B", agents: [], lanes: { fakemapa: { site: "B", share: 0.6, n: 10 } }, habits: [] },
+      ...["Fake One", "Fake Two"].map((player) => ({
+        player, agents: [], lanes: { fakemapa: { site: "A", share: 0.6, n: 10 } }, habits: [],
+      }))],
   } }));
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
     data.utility = [{ feature: "c", kind: "utility", title: "Fake utility", spot: "A Main", agent: "sova", ability: "recon-bolt", side: "their_defence", score: 2, k: 6, n: 10 }];
     data.today = [];
-    data.operator.position_windows.t10 = { n: 10, spots: { "A Main": 5 } };
+    data.operator.position_windows.t10 = { n: 20, spots: { "A Main": 8, "A Site": 3, "B Main": 7 } };
     await route.fulfill({ response, json: data });
   });
   await page.goto("/?data=fake&team=fake-bravo&tab=players");
   const cards = page.locator(".roster-card");
-  await expect(page.locator(".shared-operator")).toContainText("Operator at A Main");
-  await expect(cards).toHaveCount(2);
+  await expect(page.locator(".shared-operator")).toHaveText("Their Operator · A side in 11 of 20 Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often A Main · Fake One, Fake Two");
+  await expect(page.locator(".shared-operator")).not.toContainText("Fake Varies");
+  await expect(page.locator(".shared-operator")).not.toContainText("B side");
+  await expect(cards).toHaveCount(4);
+  await expect(cards.locator("h3")).toHaveText(["Fake One", "Fake Two", "Fake B", "Fake Varies"]);
+  await expect(cards.nth(2)).toContainText("No repeated opponent setup on lane B.");
+  await expect(cards.nth(3)).toContainText("Lane varies on Fakemapa: no lane in 30% of attack rounds.");
   for (const card of await cards.all()) {
     await expect(card).not.toContainText("Their Operator");
     await expect(card).not.toContainText("Operator at A Main");
-    await expect(card).toContainText("Their risk");
-    await expect(card).toContainText("A Main");
   }
+  await expect(cards.nth(0)).toContainText("Their risk");
+  await expect(cards.nth(1)).toContainText("Their risk");
 });
 
 test("the default team and map show readable measured player lines", async ({ page }) => {
@@ -135,7 +144,7 @@ test("the default team and map show readable measured player lines", async ({ pa
         await expect(line).toContainText(/^on /);
       }
     } else {
-      await expect(card.locator(".player-status")).toContainText("No repeated defence habit");
+      await expect(card.locator(".player-status").filter({ hasText: "No repeated defence habit" })).toHaveCount(1);
     }
   }
 });
@@ -155,12 +164,13 @@ test("lane labels reflect the entry share boundaries", async ({ page }) => {
   await page.goto("/?data=fake&team=fake-bravo&tab=players");
   const cards = page.locator(".roster-card");
   await expect(cards).toHaveCount(4);
-  await expect(cards.nth(0).locator(".player-brief-line")).toHaveCount(0);
-  for (const [index, percent] of [[1, 30], [2, 49]]) {
+  await expect(cards.locator("h3")).toHaveText(["Fake 0.3", "Fake 0.49", "Fake 0.5", "Fake 0.29"]);
+  await expect(cards.nth(3).locator(".player-brief-line")).toHaveCount(0);
+  for (const [index, percent] of [[0, 30], [1, 49]]) {
     await expect(cards.nth(index).locator(".changes-often")).toContainText(`Your lane · Most used lane · ${percent}% · A · ${percent}/100 attack rounds`);
   }
-  await expect(cards.nth(3)).toContainText("Your lane · A · 50/100 attack rounds");
-  await expect(cards.nth(3).locator(".changes-often")).toHaveCount(0);
+  await expect(cards.nth(2)).toContainText("Your lane · A · 50/100 attack rounds");
+  await expect(cards.nth(2).locator(".changes-often")).toHaveCount(0);
 });
 
 test("Players is hidden for each Cloud9 roster team", async ({ page }) => {

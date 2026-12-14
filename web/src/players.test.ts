@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RecommendationItem, RosterPlayer, TeamMapData } from "./data";
-import { formatHabitLine, habitDataThrough, playerBrief, nextGoalDate, playerLines, playerMap, spotSite, visibleHabits } from "./players";
+import { formatHabitLine, habitDataThrough, playerBrief, playerStatus, nextGoalDate, playerLines, playerMap, spotSite, visibleHabits } from "./players";
 
 const player: RosterPlayer = {
   player: "Fake Player", agents: ["Sova"],
@@ -28,12 +28,13 @@ describe("player cards", () => {
     const risk = item("A Main", 5, { title: "Fake A setup", plan: "Clear A Main.", watch: [
       { opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number: 4 },
       { opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number: 8 },
+      { opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number: 6 },
     ] });
     expect(playerBrief(player, "haven", opponent("haven", [item("B Main", 100)], [risk]))).toEqual([
       { label: "Your lane", text: "A · 6/10 attack rounds" },
       { label: "Their risk", text: "Fake A setup · A Main · 7/10" },
       { label: "Today", text: "Clear A Main." },
-      { label: "Rounds", text: "vs Fake Rival · Fake Event · Map 2 Round 4; vs Fake Rival · Fake Event · Map 2 Round 8" },
+      { label: "Rounds", text: "vs Fake Rival · Fake Event · Map 2 · Rounds 4, 8 and 6" },
     ]);
     expect(playerBrief(player, "missing", opponent("haven", [risk]))).toEqual([]);
     expect(playerBrief(player, "haven", opponent("haven", [item("A Main", 1)]))[1].text).toBe("A Main · 7/10");
@@ -41,6 +42,13 @@ describe("player cards", () => {
     expect(playerBrief({ ...player, lanes: { haven: { site: "A", n: 100, share: 0.29 } } }, "haven")).toEqual([]);
     expect(playerBrief({ ...player, lanes: { haven: { site: "A", n: 100, share: 0.3 } } }, "haven")[0].text).toBe("Most used lane · 30% · A · 30/100 attack rounds");
     expect(playerBrief({ ...player, lanes: { haven: { site: "A", n: 100, share: 0.5 } } }, "haven")[0].text).toBe("A · 50/100 attack rounds");
+  });
+
+  it("explains missing selected-map lane and risk independently of habits", () => {
+    expect(playerStatus(player, "lotus", [])).toBe("No attack-lane sample on Lotus.");
+    expect(playerStatus({ ...player, lanes: { haven: { site: "A", n: 10, share: 0.29 } } }, "haven", [])).toBe("Lane varies on Haven: no lane in 30% of attack rounds.");
+    expect(playerStatus(player, "haven", playerBrief(player, "haven"))).toBe("No repeated opponent setup on lane A.");
+    expect(playerStatus(player, "haven", playerBrief(player, "haven", opponent("haven", [item("A Main", 1)])))).toBe("");
   });
 
   it("defaults goals to the next UTC calendar day, including year boundaries", () => {
@@ -93,7 +101,9 @@ describe("player cards", () => {
     const lines = playerLines(player, "haven", { haven: data });
     expect(lines.map((line) => line.kind)).toEqual(["utility", "operator", "habit"]);
     expect(lines[0]).toMatchObject({ item: { spot: "A Site" }, map: "haven" });
-    expect(lines[1]).toMatchObject({ spot: "A Site", k: 5, n: 12, map: "haven" });
+    expect(lines[1]).toMatchObject({ site: "A", spot: "A Site", k: 8, n: 12, map: "haven" });
+    expect(playerLines({ ...player, lanes: { haven: { site: "A", n: 10, share: 0.29 } } }, "haven", { haven: data }).some((line) => line.kind === "operator")).toBe(false);
+    expect(playerLines(player, "haven", { haven: { ...data, operator: { ...data.operator!, position_windows: { t10: { n: 12, spots: { "A Site": 7 } } } } } }).some((line) => line.kind === "operator")).toBe(false);
     expect(lines[2]).toMatchObject({ habit: { key: "a" } });
     expect(playerLines({ ...player, habits: [...player.habits, { ...player.habits[1], key: "high", k: 18 }] }, "haven", { haven: data })[2])
       .toMatchObject({ habit: { key: "a" } });

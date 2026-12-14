@@ -23,12 +23,16 @@ import {
   formatPublicCardTest,
   formatMatchPeriod,
   formatTeamSpecificHeadline,
+  displayPlan,
+  formatAlsoItem,
+  groupTodayItems,
   selectBriefItems,
 } from "./brief";
 import {
   escapeHtml,
   featureLabel,
   formatCardHeadline,
+  formatEvidenceRounds,
   formatMatchCoverage,
   formatHeldMatch,
   formatKn,
@@ -62,7 +66,7 @@ import {
   type PrepFirst,
 } from "./coach";
 import { COACH_PRESETS } from "./coachPresets";
-import { formatHabitLine, habitDataThrough, nextGoalDate, playerBrief, playerLines, playerMap, visibleHabits } from "./players";
+import { formatHabitLine, habitDataThrough, nextGoalDate, playerBrief, playerLines, playerMap, playerStatus, visibleHabits } from "./players";
 import { recomputeUntil, sortEventsByDate, splitAtGoal } from "./habits";
 import "./style.css";
 
@@ -231,6 +235,7 @@ if (mount) {
     location: "today" | "list" = "today",
     positionChanged = false,
     reasonContext?: Parameters<typeof positionReason>[5],
+    also: RecommendationItem[] = [],
   ): string => {
     const itemKey = keyForItem(item);
     const key = coachKeyFor(item);
@@ -249,9 +254,10 @@ if (mount) {
       : "";
     return `<article class="today-card${selected}" data-card-location="${location}" data-feature="${escapeHtml(item.feature)}" data-layer-name="${escapeHtml(item.layer?.name ?? "")}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
       ${selected ? `<span class="on-map-tag">On map</span>` : ""}
-      ${shownItem.plan ? `<p class="recommendation-plan">${escapeHtml(shownItem.plan)}</p>` : ""}
+      ${shownItem.plan ? `<p class="recommendation-plan">${escapeHtml(displayPlan(shownItem.plan))}</p>` : ""}
       <div class="today-title-row"><button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>
       <div class="today-metric"><strong>${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</strong></div></div>
+      ${also.map((entry) => `<p class="today-also">${escapeHtml(formatAlsoItem(entry, teamData?.self_scout))}</p>`).join("")}
       ${seen ? `<p class="today-seen">${escapeHtml(seen)}</p>` : ""}
       ${item.watch?.length ? `<button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>` : ""}
       ${detail ? `<details class="recommendation-details"><summary>Details</summary><p class="recommendation-detail">${escapeHtml(detail)}${item.feature === "c" ? " Early = buy phase through 20 s after barriers drop." : ""}</p></details>` : ""}
@@ -264,8 +270,9 @@ if (mount) {
   const recommendationList = (items: RecommendationItem[], today: RecommendationItem[]): string => {
     const ranked = teamData && state ? rankCards(items, teamData.team, state.map, coachProfile) : items;
     const todayKeys = new Set(today.map(keyForItem));
+    const primaryByKey = new Map(groupTodayItems(today).flatMap(({ item, also }) => also.map((entry) => [keyForItem(entry), keyForItem(item)])));
     return `${ranked.map((item, index) => state?.tab === "utility" && todayKeys.has(keyForItem(item))
-      ? `<button class="today-pointer${state.item === keyForItem(item) ? " selected" : ""}" data-action="select-item" data-item="${escapeHtml(keyForItem(item))}">${escapeHtml(formatRecommendationHeadline(item))} · In Use today above</button>`
+      ? `<button class="today-pointer${state.item === (primaryByKey.get(keyForItem(item)) ?? keyForItem(item)) ? " selected" : ""}" data-action="select-item" data-item="${escapeHtml(primaryByKey.get(keyForItem(item)) ?? keyForItem(item))}">${escapeHtml(formatRecommendationHeadline(item))} · In Use today above</button>`
       : todayCard(item, "list", items.indexOf(item) !== index)).join("")}${selectedRecommendation ? watchPanel(selectedRecommendation, "list") : ""}`;
   };
 
@@ -371,17 +378,21 @@ if (mount) {
     const operatorGroups = new Map<string, { line: Extract<ReturnType<typeof playerLines>[number], { kind: "operator" }>; players: string[] }>();
     rosterLines.forEach((lines, index) => {
       const line = lines.find((entry) => entry.kind === "operator");
-      if (!line || line.kind !== "operator") return;
+      if (!line || line.kind !== "operator" || line.map.toLowerCase() !== map.toLowerCase()) return;
       const key = JSON.stringify(line);
       const group = operatorGroups.get(key) ?? { line, players: [] };
       group.players.push(roster.roster[index].player);
       operatorGroups.set(key, group);
     });
     const shared = [...operatorGroups.values()];
-    return `${shared.length ? `<p class="shared-operator"><strong>Their Operator</strong> · ${shared.map(({ line, players }) => `Operator at ${escapeHtml(line.spot)} · ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop${line.map !== map ? ` · ${escapeHtml(featureLabel(line.map))}` : ""} · ${escapeHtml(players.join(", "))}`).join("; ")}</p>` : ""}<div class="roster-cards">${roster.roster.map((player, index) => {
-    const chosenMap = playerMap(player, map);
-    const lines = chosenMap ? playerBrief(player, chosenMap, opponentMaps[chosenMap]) : [];
+    const cards = roster.roster.map((player, index) => {
+      const chosenMap = playerMap(player, map);
+      const lines = chosenMap ? playerBrief(player, chosenMap, opponentMaps[chosenMap]) : [];
+      return { player, index, chosenMap, lines, priority: lines.some((line) => line.label === "Their risk") ? 0 : lines.some((line) => line.label === "Your lane") ? 1 : 2 };
+    }).sort((a, b) => a.priority - b.priority || a.index - b.index);
+    return `${shared.length ? `<p class="shared-operator"><strong>Their Operator</strong> · ${shared.map(({ line, players }) => `${escapeHtml(line.site)} side in ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often ${escapeHtml(line.spot)} · ${escapeHtml(players.join(", "))}`).join("; ")}</p>` : ""}<div class="roster-cards">${cards.map(({ player, index, chosenMap, lines }) => {
     const lane = chosenMap ? player.lanes[chosenMap] : null;
+    const status = playerStatus(player, map, playerBrief(player, map, opponentMaps[map]));
     const currentHabits = visibleHabits(player, map);
     const allHabits = visibleHabits(player, map, true);
     const otherHabits = allHabits.some((habit) => habit.map.toLowerCase() !== map.toLowerCase());
@@ -391,7 +402,7 @@ if (mount) {
       <p class="roster-meta">${escapeHtml([roster.team, player.agents.map((agent) => agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent)).join(", "), chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : featureLabel(map)].filter(Boolean).join(" · "))}</p>
       ${lines.map((line) => `<p class="player-brief-line${line.label === "Your lane" && lane && lane.share < 0.5 ? " changes-often" : ""}" title="${escapeHtml(line.text)}"><strong>${escapeHtml(line.label)}</strong> · ${escapeHtml(line.text)}${chosenMap !== map ? ` · ${escapeHtml(featureLabel(chosenMap!))}` : ""}</p>`).join("")}
       ${!currentHabits.length ? `<p class="player-status">No repeated defence habit on ${escapeHtml(featureLabel(map))}${sampled === undefined ? "; sampled-round count unavailable" : ` in ${sampled} sampled rounds`}</p>` : ""}
-      ${currentHabits.length && lines.length < 4 ? `<p class="player-status">Some selected-map plan details are unavailable.</p>` : ""}
+      ${status ? `<p class="player-status">${escapeHtml(status)}</p>` : ""}
       ${allHabits.length ? `<button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>` : ""}
       ${allHabits.length && openPlayerHabits.has(player.player) ? `<div class="player-habits">${otherHabits ? `<button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>` : ""}${!currentHabits.length && !allMapPlayerHabits.has(player.player) ? `<p>No repeated defence habit on ${escapeHtml(featureLabel(map))}; select All maps to see other habits.</p>` : ""}${visibleHabits(player, map, allMapPlayerHabits.has(player.player)).map((habit) => playerHabit(player, habit, player.habits.indexOf(habit))).join("")}</div>` : ""}
     </article>`;
@@ -581,7 +592,8 @@ if (mount) {
     const matchPeriod = formatMatchPeriod(teamData.data_period);
 
     if (search.get("view") === "brief") {
-      const briefItems = selectBriefItems(teamData, coachProfile);
+      const briefGroups = groupTodayItems(selectBriefItems(teamData, coachProfile));
+      const briefItems = briefGroups.map(({ item }) => item);
       const topItem = briefItems[0];
       const isSelfScout = teamData.self_scout;
       const briefRenderMode = mapRenderMode(topItem?.layer?.cells.length ?? mapData.cells.length);
@@ -589,17 +601,18 @@ if (mount) {
       const briefMapTitle = topItem?.layer?.name ?? "All player positions";
       const markers = briefItems.flatMap((item, index) => item.scope !== "other_map" && ["c", "p_util"].includes(item.feature) && item.layer?.spot
         ? [{ number: index + 1, u: item.layer.spot.u, v: item.layer.spot.v }] : []);
-      const cards = briefItems.map((item, index) => {
+      const cards = briefGroups.map(({ item, also }, index) => {
         const baseHeadline = isSelfScout && item.kind !== "utility" ? item.self_headline ?? item.headline : item.headline;
         const headline = `${item.scope === "other_map" && item.map ? `${item.map} · ` : ""}${baseHeadline ?? item.title}`;
-        const plan = isSelfScout ? item.self_plan ?? item.plan : item.plan;
+        const plan = displayPlan(isSelfScout ? item.self_plan ?? item.plan : item.plan);
         const detail = recommendationDetail(isSelfScout ? { ...item, detail: item.self_headline ?? item.detail } : item);
         const coverage = formatMatchCoverage(item.matches_seen);
         const note = coachProfile.notes[coachKeyFor(item)];
-        const evidence = (item.watch ?? []).slice(0, 2).map((round) => `${round.opponent ? `vs ${round.opponent}` : "Opponent unavailable"} · ${round.event || "Event unavailable"} · Map ${round.map_number} · Round ${round.round_number}`);
+        const evidence = formatEvidenceRounds(item.watch ?? []);
         return `<article class="brief-card">
           <div class="brief-card-heading"><span class="brief-card-number">${index + 1}.</span> <h3>${escapeHtml(headline)}</h3></div>
           <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</p>
+          ${also.map((entry) => `<p class="brief-also">${escapeHtml(formatAlsoItem(entry, isSelfScout))}</p>`).join("")}
           ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
           ${plan ? `<p>${escapeHtml(plan)}</p>` : ""}
           <p class="brief-evidence">Evidence: ${escapeHtml(evidence.length ? evidence.join("; ") : "No round references available")}</p>
@@ -626,8 +639,9 @@ if (mount) {
     }
 
     const todayTitle = teamData.self_scout ? "What opponents can read about you" : "Use today";
-    const onMapToday = today.filter((item) => item.scope !== "other_map");
-    const otherMapToday = today.filter((item) => item.scope === "other_map");
+    const todayGroups = groupTodayItems(today);
+    const onMapToday = todayGroups.filter(({ item }) => item.scope !== "other_map");
+    const otherMapToday = todayGroups.filter(({ item }) => item.scope === "other_map");
     const profileActive = Boolean(coachProfile.prep_first || coachProfile.events.length || coachProfile.pins.length);
     const comparison = [...new Map([...beforeProfileItems, ...today, ...movedOutItems].map((item) => [keyForItem(item), item])).values()];
     const neutralProfile = { ...coachProfile, prep_first: null, events: [], pins: [] };
@@ -641,7 +655,7 @@ if (mount) {
       const position = before < 0 ? "new" : after < before ? "up" : after > before ? "down" : after === 0 ? "top" : "steady";
       return { position, profileMoved: scoreOrder.indexOf(key) !== weightedOrder.indexOf(key) };
     };
-    const renderTodayCard = (item: RecommendationItem): string => todayCard(item, "today", originalToday.indexOf(item) !== today.indexOf(item), reasonForToday(item));
+    const renderTodayCard = ({ item, also }: typeof todayGroups[number]): string => todayCard(item, "today", originalToday.indexOf(item) !== today.indexOf(item), reasonForToday(item), also);
     const todayContent = `${onMapToday.length ? `<div class="today-grid on-map-grid">${onMapToday.map(renderTodayCard).join("")}</div>` : ""}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2><div class="today-grid other-map-grid">${otherMapToday.map(renderTodayCard).join("")}</div>` : ""}`;
     const movedOut = movedOutItems.map((item) => `<p class="moved-out">Moved out of Use today: ${escapeHtml(formatRecommendationHeadline(item))} · ${escapeHtml(profileActive ? positionReason(item, teamData!.team, state!.map, coachProfile, true, { position: "out", profileMoved: scoreOrder.indexOf(keyForItem(item)) !== weightedOrder.indexOf(keyForItem(item)) }) : "the original selection was restored")}</p>`).join("");
 

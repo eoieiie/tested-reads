@@ -1,9 +1,10 @@
 import type { RecommendationItem, RosterHabit, RosterPlayer, TeamMapData } from "./data";
-import { featureLabel, formatKn } from "./format";
+import { featureLabel, formatEvidenceRounds, formatKn } from "./format";
+import { displayPlan } from "./brief";
 
 export type PlayerLine =
   | { kind: "utility"; map: string; item: RecommendationItem }
-  | { kind: "operator"; map: string; spot: string; k: number; n: number }
+  | { kind: "operator"; map: string; site: string; spot: string; k: number; n: number }
   | { kind: "habit"; habit: RosterHabit };
 
 /** Describe a measured defensive habit consistently across player views. */
@@ -62,12 +63,19 @@ export function playerBrief(player: RosterPlayer, map: string, data?: TeamMapDat
     const spot = risk.spot ?? risk.layer?.spot?.name;
     const location = spot && !risk.title.toLowerCase().includes(spot.toLowerCase()) ? ` · ${spot}` : "";
     result.push({ label: "Their risk", text: `${risk.title}${location} · ${risk.k}/${risk.n}` });
-    if (risk.plan) result.push({ label: "Today", text: risk.plan });
-    const rounds = (risk.watch ?? []).slice(0, 2).map((round) =>
-      `${round.opponent ? `vs ${round.opponent}` : "Opponent unavailable"} · ${round.event || "Event unavailable"} · Map ${round.map_number} Round ${round.round_number}`);
+    if (risk.plan) result.push({ label: "Today", text: displayPlan(risk.plan) });
+    const rounds = formatEvidenceRounds(risk.watch ?? []);
     if (rounds.length) result.push({ label: "Rounds", text: rounds.join("; ") });
   }
   return result;
+}
+
+/** Explain missing selected-map lane or opponent setup independently of habits. */
+export function playerStatus(player: RosterPlayer, map: string, lines: { label: string; text: string }[]): string {
+  const lane = player.lanes[map];
+  if (!lane || lane.n <= 0) return `No attack-lane sample on ${featureLabel(map)}.`;
+  if (lane.share < 0.3) return `Lane varies on ${featureLabel(map)}: no lane in 30% of attack rounds.`;
+  return lines.some((line) => line.label === "Their risk") ? "" : `No repeated opponent setup on lane ${lane.site}.`;
 }
 
 /** Select up to three numeric lines using the lane map and selected-map habits. */
@@ -83,9 +91,10 @@ export function playerLines(player: RosterPlayer, selectedMap: string, opponents
       .sort((a, b) => b.score - a.score || b.n - a.n || a.title.localeCompare(b.title))[0];
     if (best) lines.push({ kind: "utility", map, item: best });
     const window = data.operator?.position_windows.t10;
-    const spot = Object.entries(window?.spots ?? {}).filter(([name, count]) => spotSite(name) === laneSite && count > 0)
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-    if (spot && window && window.n > 0) lines.push({ kind: "operator", map, spot: spot[0], k: spot[1], n: window.n });
+    const spots = Object.entries(window?.spots ?? {}).filter(([name, count]) => spotSite(name) === laneSite && count > 0)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const k = spots.reduce((sum, [, count]) => sum + count, 0);
+    if (spots.length && window && window.n > 0 && k >= 8 && player.lanes[map].n > 0 && player.lanes[map].share >= 0.3) lines.push({ kind: "operator", map, site: laneSite, spot: spots[0][0], k, n: window.n });
   }
   const habit = visibleHabits(player, selectedMap)
     .sort((a, b) => b.k / b.n - a.k / a.n || b.n - a.n || a.key.localeCompare(b.key))[0];

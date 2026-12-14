@@ -139,11 +139,11 @@ def test_selected_approach_prefers_opponent_and_falls_back() -> None:
 def test_utility_plan_leads_with_approach_and_specific_action() -> None:
     """Describe the caster and approach before the ability-specific response."""
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy", ("Mid Doors", 6, 11, "opponent"), "Example") == (
-        "Teams attacking Example reach C Garage through Mid Doors (6 of 11): expect Killjoy there with Turret set up early. "
+        "Teams attacking Example reach C Garage through Mid Doors: expect Killjoy there with Turret set up early. "
         "Clear the angle from Mid Doors with utility or a drone first."
     )
     assert _utility_plan("alarmbot", "Alarmbot", "B Site", "Killjoy", ("Mid Courtyard", 51, 78, "league")) == (
-        "Across the league, attackers reach B Site through Mid Courtyard (51 of 78): expect Killjoy there with Alarmbot set up early. "
+        "Across the league, attackers reach B Site through Mid Courtyard: expect Killjoy there with Alarmbot set up early. "
         "Shoot the Alarmbot on sight, or trip it with one fast entry and trade."
     )
     assert _utility_plan("nanoswarm", "Nanoswarm", "B Site", "Killjoy").endswith(
@@ -168,18 +168,20 @@ def test_utility_card_prefers_defender_rounds_over_league(movement: tuple[list[d
     league = Counter({("C Garage", "Mid Doors"): 20})
     card = utility_to_clear(rows, {}, {"testmap": info}, team, "testmap", movement_counts=league, team_display_name="Example")[0]
     assert (card["approach_scope"], card["approach_k"], card["approach_n"]) == ("opponent", 12, 12)
-    assert "Teams attacking Example reach C Garage through C Long (12 of 12)" in card["plan"]
+    assert "Teams attacking Example reach C Garage through C Long: expect" in card["plan"]
+    assert "(12 of 12)" not in card["plan"]
     fallback = utility_to_clear(rows[:9], {}, {"testmap": info}, team, "testmap", movement_counts=league)[0]
     assert (fallback["approach_scope"], fallback["approach_k"], fallback["approach_n"]) == ("league", 20, 20)
-    assert "Across the league, attackers reach C Garage through Mid Doors (20 of 20)" in fallback["plan"]
+    assert "Across the league, attackers reach C Garage through Mid Doors: expect" in fallback["plan"]
+    assert "(20 of 20)" not in fallback["plan"]
 
 
 def test_utility_plan_adds_approach_and_preserves_family_actions() -> None:
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy", ("C Long", 10, 12, "opponent"), "Example") == (
-        "Teams attacking Example reach C Garage through C Long (10 of 12): expect Killjoy there with Turret set up early. Clear the angle from C Long with utility or a drone first."
+        "Teams attacking Example reach C Garage through C Long: expect Killjoy there with Turret set up early. Clear the angle from C Long with utility or a drone first."
     )
     assert _utility_plan("alarmbot", "Alarmbot", "B Site", "Killjoy", ("Mid", 10, 11, "league")) == (
-        "Across the league, attackers reach B Site through Mid (10 of 11): expect Killjoy there with Alarmbot set up early. Shoot the Alarmbot on sight, or trip it with one fast entry and trade."
+        "Across the league, attackers reach B Site through Mid: expect Killjoy there with Alarmbot set up early. Shoot the Alarmbot on sight, or trip it with one fast entry and trade."
     )
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy") == (
         "Expect Killjoy at C Garage with Turret set up early. Clear the angle with utility or a drone first."

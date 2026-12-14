@@ -413,7 +413,8 @@ def test_utility_and_pistol_cards_use_measured_approach(tmp_path: Path) -> None:
     assert len(ordinary) == len(pistol) == 1
     for item in ordinary + pistol:
         assert item["approach"] == {"zone": "B Main", "k": 8, "n": 10}
-        assert "Across the league, attackers reach A Main through B Main (8 of 10)" in item["plan"]
+        assert "Across the league, attackers reach A Main through B Main: expect" in item["plan"]
+        assert "(8 of 10)" not in item["plan"]
         assert (item["approach_k"], item["approach_n"], item["approach_scope"]) == (8, 10, "league")
 
 

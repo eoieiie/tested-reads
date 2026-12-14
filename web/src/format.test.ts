@@ -6,6 +6,7 @@ import {
   formatMatchCoverage,
   formatHeldMatch,
   formatCount,
+  formatEvidenceRounds,
   formatKn,
   formatPercent,
   formatPp,
@@ -23,6 +24,16 @@ import { formatTeamSpecificHeadline } from "./brief";
 import type { RecommendationItem } from "./data";
 
 describe("display formatting", () => {
+  it("groups evidence by opponent, event and map while preserving entry and round order", () => {
+    const round = { opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 5, round_number: 12 };
+    expect(formatEvidenceRounds([round, { ...round, round_number: 11 }, { ...round, opponent: "Other", round_number: 2 }, { ...round, round_number: 10 }, { ...round, map_number: 4, round_number: 1 }])).toEqual([
+      "vs Fake Rival · Fake Event · Map 5 · Rounds 12, 11 and 10",
+      "vs Other · Fake Event · Map 5 · Round 2",
+      "vs Fake Rival · Fake Event · Map 4 · Round 1",
+    ]);
+    expect(formatEvidenceRounds([{ ...round, opponent: undefined, event: "" }])).toEqual(["Opponent unavailable · Event unavailable · Map 5 · Round 12"]);
+    expect(formatEvidenceRounds([])).toEqual([]);
+  });
   const recommendation = {
     feature: "a40",
     title: "Fallback headline",

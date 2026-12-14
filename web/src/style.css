@@ -326,6 +326,13 @@ main {
   cursor: pointer;
 }
 
+.today-also {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .coach-card-actions {
   display: flex;
   flex-wrap: nowrap;

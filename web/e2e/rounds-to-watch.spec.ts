@@ -43,12 +43,13 @@ test("watch rounds have one newest-first header per match", async ({ page }) => 
 test("default plans are distinct, details expand, and tabs contain actual reads", async ({ page }) => {
   await page.goto("/");
   const cards = page.locator(".today-section .today-card");
-  await expect(cards).toHaveCount(3);
+  await expect(cards).toHaveCount(2);
   const plans = await cards.locator(".recommendation-plan").allTextContents();
-  expect(new Set(plans).size).toBe(3);
+  expect(new Set(plans).size).toBe(2);
   const index = await (await page.request.get("/data/index.json")).json();
   const exported = await (await page.request.get(`/data/teams/${index.default.team}/${index.default.map}.json`)).json();
-  expect(plans).toEqual(exported.today.map((card: { plan: string }) => card.plan));
+  expect(plans).toEqual(exported.today.slice(0, 2).map((card: { plan: string }) => card.plan.replace(/ \(\d+ of \d+\): expect /, ": expect ")));
+  await expect(cards.nth(1).locator(".today-also")).toContainText("Also from B Site");
   const detail = cards.first().locator(".recommendation-detail");
   await expect(detail).toBeHidden();
   await cards.first().locator("summary").click();
@@ -67,7 +68,14 @@ test("default plans are distinct, details expand, and tabs contain actual reads"
   }
   await page.goto("/?team=flyquest-red&map=haven");
   const havenPlans = await cards.locator(".recommendation-plan").allTextContents();
-  expect(havenPlans.join(" ")).toMatch(/Turret.*Alarmbot.*Nanoswarm/i);
+  expect(havenPlans.join(" ")).toMatch(/Turret.*Alarmbot/i);
+  await expect(cards.nth(1).locator(".today-also")).toContainText("Nanoswarm");
+  await page.goto("/?view=brief");
+  await expect(page.locator(".brief-card")).toHaveCount(2);
+  await expect(page.locator(".brief-also")).toContainText("Also from B Site");
+  await expect(page.locator("#brief-map")).toHaveAttribute("data-markers", "1,2");
+  const pdf = await page.pdf({ printBackground: true });
+  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
 });
 
 for (const width of [1280, 390]) {
@@ -112,15 +120,19 @@ for (const width of [1280, 390]) {
 
 test("utility pointers avoid duplicate cards and select their map layer", async ({ page }) => {
   await page.goto("/?team=nrg&map=ascent&tab=utility");
-  await expect(page.locator(".today-section .today-card")).toHaveCount(3);
+  await expect(page.locator(".today-section .today-card")).toHaveCount(2);
   await expect(page.locator(".tab-content .today-pointer")).toHaveCount(3);
   await expect(page.locator(".tab-content .today-card")).toHaveCount(1);
+  const groupedPointer = page.locator(".today-pointer").nth(1);
+  await expect(groupedPointer).toHaveAttribute("data-item", await page.locator(".today-section .today-card").first().getAttribute("data-item") ?? "");
+  await groupedPointer.click();
+  await expect(page.locator(".today-section .today-card").first()).toHaveClass(/selected/);
   const pointer = page.locator(".today-pointer").nth(2);
   await expect(pointer).toContainText("In Use today above");
   await pointer.click();
   await expect(pointer).toHaveClass(/selected/);
-  await expect(page.locator(".today-section .today-card").nth(2)).toHaveClass(/selected/);
-  await expect(page.locator("#map-canvas")).toHaveAttribute("data-layer", await page.locator(".today-section .today-card").nth(2).getAttribute("data-layer-name") ?? "");
+  await expect(page.locator(".today-section .today-card").nth(1)).toHaveClass(/selected/);
+  await expect(page.locator("#map-canvas")).toHaveAttribute("data-layer", await page.locator(".today-section .today-card").nth(1).getAttribute("data-layer-name") ?? "");
   await expect(page.getByLabel("Map legend")).toContainText("early defence utility casts");
 });
 
@@ -762,8 +774,9 @@ test("default page separates recommendation grids and formats About coverage", a
   const defaultMap = index.default.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter: string) => letter.toUpperCase());
   await page.goto("/");
   await expect(page.locator(".section-heading .eyebrow")).toContainText(`${defaultTeam.team} · ${defaultMap}`);
-  await expect(page.locator(".today-section .today-card")).toHaveCount(3);
-  await expect(page.locator(".on-map-grid .today-card")).toHaveCount(3);
+  await expect(page.locator(".today-section .today-card")).toHaveCount(2);
+  await expect(page.locator(".on-map-grid .today-card")).toHaveCount(2);
+  await expect(page.locator(".today-section .today-also")).toContainText("Also from B Site");
   await expect(page.locator(".other-map-grid .today-card")).toHaveCount(0);
 
   const mixedTeam = index.groups.vct.find((team) => team.slug === "nrg");

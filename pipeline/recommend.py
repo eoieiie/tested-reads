@@ -294,9 +294,9 @@ def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "T
     family = _ABILITY_FAMILIES.get(ability.lower(), "other")
     verb = "sets up" if family == "placed" else _ABILITY_VERBS.get(ability.lower(), "uses")
     if approach:
-        origin, k, n, scope = approach
+        origin, _, _, scope = approach
         subject = f"Teams attacking {team}" if scope == "opponent" else "Across the league, attackers"
-        opening = f"{subject} reach {spot} through {origin} ({k} of {n}): expect {agent} there"
+        opening = f"{subject} reach {spot} through {origin}: expect {agent} there"
     else:
         opening = f"Expect {agent} at {spot}"
     if family == "placed":

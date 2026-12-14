@@ -1,6 +1,36 @@
 import type { DataPeriod, EventCoverage, GroupName, HeadlineResult, PublicCardTest, RecommendationItem, TeamMapData } from "./data";
-import { formatCount, formatPp } from "./format";
+import { featureLabel, formatCount, formatPp } from "./format";
 import { selectExportedUseToday, type CoachProfile } from "./coach";
+
+/** Group selected cast reads for display without changing their order or identities. */
+export function groupTodayItems(items: readonly RecommendationItem[]): { item: RecommendationItem; also: RecommendationItem[] }[] {
+  const groups: { item: RecommendationItem; also: RecommendationItem[] }[] = [];
+  const bySpot = new Map<string, { item: RecommendationItem; also: RecommendationItem[] }>();
+  for (const item of items) {
+    const key = item.player && item.spot ? JSON.stringify([item.player.toLowerCase(), item.spot.toLowerCase(), item.scope === "other_map" ? (item.map ?? "").toLowerCase() : "selected"]) : "";
+    const existing = key ? bySpot.get(key) : undefined;
+    if (existing) existing.also.push(item);
+    else {
+      const group = { item, also: [] };
+      groups.push(group);
+      if (key) bySpot.set(key, group);
+    }
+  }
+  return groups;
+}
+
+/** Remove historical approach counts from exported plans until data is regenerated. */
+export function displayPlan(plan: string | undefined): string {
+  return (plan ?? "").replace(/^(Teams attacking .+? reach .+? through .+?|Across the league, attackers reach .+? through .+?) \(\d+ of \d+\): expect /, "$1: expect ");
+}
+
+/** Summarize an additional cast with its action rather than its approach. */
+export function formatAlsoItem(item: RecommendationItem, selfScout = false): string {
+  const ability = item.headline?.includes(" · ") ? item.headline.split(" · ").at(-1)! : featureLabel(item.ability ?? "Utility");
+  const sentences = displayPlan(selfScout ? item.self_plan ?? item.plan : item.plan).split(/(?<=[.!?])\s+/);
+  const action = sentences.length > 1 ? sentences[1] : /^(?:Teams attacking .+? reach |Across the league, attackers reach |Expect )/i.test(sentences[0]) ? "" : sentences[0];
+  return `Also from ${item.spot}: ${ability} · ${item.k} of ${item.n} uses.${action ? ` ${action}` : ""}`;
+}
 
 export function selectBriefItems(team: TeamMapData, profile?: CoachProfile): RecommendationItem[] {
   const source = profile
