@@ -99,6 +99,12 @@ describe("display formatting", () => {
     expect(formatMatchCoverage(1, -1)).toBe("1 matches");
     expect(formatMatchCoverage(1, 1.5)).toBe("1 matches");
     expect(formatMatchCoverage(1, NaN)).toBe("1 matches");
+    expect(formatMatchCoverage(1, undefined, "Haven")).toBe("1 match on Haven");
+    expect(formatMatchCoverage(2, undefined, "Haven")).toBe("2 matches on Haven");
+    expect(formatMatchCoverage(0, -1, "Haven")).toBe("0 matches on Haven");
+    expect(formatMatchCoverage(8, 7, "Haven")).toBe("8 matches on Haven");
+    expect(formatMatchCoverage(1, 1, "Haven")).toBe("1 of 1 match");
+    expect(formatMatchCoverage(undefined, undefined, "Haven")).toBeNull();
     expect(formatMatchCoverage(-1, 7)).toBeNull();
     expect(formatMatchCoverage(1.5, 7)).toBeNull();
     expect(formatMatchCoverage(NaN, 7)).toBeNull();

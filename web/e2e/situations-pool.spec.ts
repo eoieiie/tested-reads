@@ -4,10 +4,20 @@ import { defaultSituation, siteRanking, sumCells, type SituationCube } from "../
 for (const [team, map, group] of [["flyquest-red", "haven", "Game Changers"], ["g2-esports", "abyss", "VCT"]]) {
   test(`headline explains the match test for ${group}`, async ({ page }) => {
     await page.goto(`/?team=${team}&map=${map}`);
-    await expect(page.locator(".kpi-strip")).toContainText(`all utility reads vs league in each team's latest match · ${group}`);
+    await expect(page.locator(".kpi-strip")).toContainText(`match test · all utility reads vs league in each team's latest match · ${group}`);
     const headline = await page.locator(".kpi-highlight").innerText();
     await expect(page.locator(".side-nav-summary")).toContainText(`${headline} match test · 46 teams`);
   });
+  if (group === "Game Changers") {
+    test("first read identifies the habit rate and cast-spot area", async ({ page }) => {
+      await page.goto(`/?team=${team}&map=${map}`);
+      const card = page.locator(".today-card").first();
+      await expect(card.locator(".habit-rate-label")).toHaveText("Habit rate");
+      await expect(card.locator(".comparison-suffix")).toContainText("vs league");
+      await expect(card.locator(".recommendation-plan")).toContainText("area around C Garage");
+      await expect(page.locator(".kpi-strip")).toContainText("match test ·");
+    });
+  }
 }
 
 for (const [team, map] of [["flyquest-red", "haven"], ["g2-esports", "abyss"]]) {
@@ -18,6 +28,10 @@ for (const [team, map] of [["flyquest-red", "haven"], ["g2-esports", "abyss"]]) 
     await page.goto(`/?team=${team}&map=${map}&view=situations`);
     const initial = sumCells(cube, defaultSituation);
     await expect(page.locator(".situation-result")).toContainText(`${initial.won} of ${initial.n} rounds`);
+    await expect(page.locator(".situation-column").getByRole("heading", { name: "Attack win rate after planting" })).toBeVisible();
+    await page.locator('[data-action="situation-filter"][data-dimension="side"][data-value="attack"]').click();
+    await expect(page.locator(".situation-column").getByRole("heading", { name: "Plant share by site" })).toBeVisible();
+    await page.locator('[data-action="situation-filter"][data-dimension="side"][data-value="defence"]').click();
     if (team === "flyquest-red") {
       await expect(page.locator(".situations-page .scope-meta")).toContainText("7 matches on Haven");
       await expect(page.locator(".situations-page .scope-meta")).toContainText("88 defence");

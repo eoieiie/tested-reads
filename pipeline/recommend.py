@@ -286,16 +286,16 @@ def _selected_approach(spot: str, opponent: Counter[tuple[str, str]], league: Co
 
 
 def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "The player", approach: tuple[str, int, int, str] | None = None, team: str = "the opponent") -> str:
-    """Suggest an action using only the player's observed cast position."""
+    """Suggest an action around the player's observed cast spot."""
     del team
     family = _ABILITY_FAMILIES.get(ability.lower(), "other")
     if ability.lower() == "turret":
         route = f" through {approach[0]}" if approach else ""
-        action = f"check {spot} with a drone or utility before you push{route}"
+        action = f"check the area around {spot} with a drone or utility before you push{route}"
     elif ability.lower() == "alarmbot":
-        action = "shoot the Alarmbot before you enter, or trip it with one entry and trade"
+        action = f"clear the area around {spot} for the Alarmbot before you enter, or trip it with one entry and trade"
     elif ability.lower() == "nanoswarm":
-        action = "keep moving on entry and plant off the default spot"
+        action = f"keep moving on entry and clear the area around {spot} with utility before you plant"
     elif family == "recon":
         action = "hold the first peek until the reveal ends"
     elif family == "smoke":
@@ -303,9 +303,9 @@ def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "T
     elif family == "contact":
         action = "do not stack at the entry; trade from a second angle"
     elif family == "placed":
-        action = f"check for {display_ability} before you commit, or enter from another lane"
+        action = f"check the area around {spot} for {display_ability} before you commit, or enter from another lane"
     else:
-        action = f"check {spot} before you commit, or enter from another lane"
+        action = f"check the area around {spot} before you commit, or enter from another lane"
     return f"If {agent} casts {display_ability} from {spot} early, {action}."
 
 

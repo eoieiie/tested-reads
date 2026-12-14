@@ -87,16 +87,16 @@ describe("brief helpers", () => {
   });
   it("groups only matching player, cast spot and map after ranking", () => {
     const first = recommendation("Alarmbot", 10, { feature: "c", player: "Fake", spot: "B Site", ability: "alarmbot", map: "haven" });
-    const second = recommendation("Nanoswarm", 9, { feature: "c", player: "Fake", spot: "B Site", ability: "nanoswarm", k: 39, n: 69, map: "haven", plan: "Across the league, attackers reach B Site through Mid (8 of 10): expect Killjoy. Keep moving on entry and plant off the default spot." });
+    const second = recommendation("Nanoswarm", 9, { feature: "c", player: "Fake", spot: "B Site", ability: "nanoswarm", k: 39, n: 69, map: "haven", plan: "Across the league, attackers reach B Site through Mid (8 of 10): expect Killjoy. Keep moving on entry and clear the area around B Site with utility before you plant." });
     const others = [recommendation("Other player", 8, { player: "Other", spot: "B Site" }), recommendation("Other spot", 7, { player: "Fake", spot: "C Site" }), recommendation("Other map", 6, { player: "Fake", spot: "B Site", scope: "other_map", map: "lotus" }), recommendation("Unknown", 5)];
     const groups = groupTodayItems([first, ...others, second]);
     expect(groups.map((group) => group.item)).toEqual([first, ...others]);
     expect(groups[0].also).toEqual([second]);
-    expect(formatAlsoItem(second)).toBe("Also from B Site: Nanoswarm · 60% vs league 40% (39 of 69 rounds). Keep moving on entry and plant off the default spot.");
+    expect(formatAlsoItem(second)).toBe("Also from B Site: Nanoswarm · 60% vs league 40% (39 of 69 rounds). Keep moving on entry and clear the area around B Site with utility before you plant.");
     expect(formatAlsoItem({ ...second, self_plan: "Vary the cast." }, true)).toBe("Also from B Site: Nanoswarm · 60% vs league 40% (39 of 69 rounds). Vary the cast.");
     expect(formatAlsoItem({ ...second, plan: "Across the league, attackers reach B Site through Mid: expect Killjoy." })).toBe("Also from B Site: Nanoswarm · 60% vs league 40% (39 of 69 rounds).");
-    expect(formatAlsoItem({ ...second, rate: 0.57, league_rate: 0.26, plan: "If Killjoy casts Nanoswarm from B Site early, keep moving.", action: "Keep moving on entry and plant off the default spot." })).toBe("Also from B Site: Nanoswarm · 57% vs league 26% (39 of 69 rounds). Keep moving on entry and plant off the default spot.");
-    expect(displayPlan(second.plan)).toBe("Across the league, attackers reach B Site through Mid: expect Killjoy. Keep moving on entry and plant off the default spot.");
+    expect(formatAlsoItem({ ...second, rate: 0.57, league_rate: 0.26, plan: "If Killjoy casts Nanoswarm from B Site early, keep moving.", action: "Keep moving on entry and clear the area around B Site with utility before you plant." })).toBe("Also from B Site: Nanoswarm · 57% vs league 26% (39 of 69 rounds). Keep moving on entry and clear the area around B Site with utility before you plant.");
+    expect(displayPlan(second.plan)).toBe("Across the league, attackers reach B Site through Mid: expect Killjoy. Keep moving on entry and clear the area around B Site with utility before you plant.");
     expect(displayPlan("A count (8 of 10): unrelated.")).toBe("A count (8 of 10): unrelated.");
   });
   it("uses exported Use today cards in their existing priority order", () => {

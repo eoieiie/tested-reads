@@ -128,7 +128,7 @@ test("three cards show their evidence in the new desktop grid", async ({ page })
   await expect(cards).toHaveCount(3);
   await expect(cards.first().locator(".recommendation-plan")).toHaveText("Clear Garage utility before committing to the site.");
   await expect(cards.first().locator(".today-line")).toHaveText("Turret cast from Garage");
-  await expect(cards.first().locator(".today-metric strong")).toHaveText("80% vs league 20%");
+  await expect(cards.first().locator(".today-metric strong")).toHaveText("80% Habit rate vs league 20%");
   await expect(cards.first().locator(".today-seen")).toHaveText("Seen: vs Fake opponent · Fake event · Map 1 · Round 4");
   await expect(cards.first().locator(".on-map-tag")).toBeVisible();
   expect(await cards.first().evaluate((card) => {
@@ -237,7 +237,7 @@ test("FlyQuest Red Haven shows the comparison and measured route on the map and 
   await page.goto("/?team=flyquest-red&map=haven");
   const first = page.locator(".today-section .today-card").first();
   await expect(first.locator(".today-line")).toContainText("cast from");
-  await expect(first.locator(".today-metric strong")).toHaveText(/^\d+% vs league \d+%$/);
+  await expect(first.locator(".today-metric strong")).toHaveText(/^\d+% Habit rate vs league \d+%$/);
   await expect(first.locator(".today-metric")).toContainText(/\d+ of \d+ rounds · \d+ of \d+ matches/);
   await expect(first.locator(".utility-route")).toContainText(/Route in: .+ · \d+ of \d+ attacker moves into/);
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-route", "true");

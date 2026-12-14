@@ -548,7 +548,7 @@ test("Use today separates other-map standouts and prefixes their map", async ({ 
   await expect(cards.nth(0)).toContainText("On-map utility by 0:20");
   await expect(cards.nth(1)).toContainText("Breeze · Recon Bolt by 0:20");
   await expect(cards.nth(0).locator(".metric-group").last()).toHaveText("2 of 3 matches");
-  await expect(cards.nth(1).locator(".metric-group").last()).toHaveText("2 matches");
+  await expect(cards.nth(1).locator(".metric-group").last()).toHaveText("2 matches on Breeze");
   await expect(page.locator(".other-maps-heading")).toHaveText("From their other maps");
   const startsOtherMapSection = await page.locator(".other-map-grid").evaluate((grid) => grid.previousElementSibling?.classList.contains("other-maps-heading"));
   expect(startsOtherMapSection).toBe(true);
@@ -558,8 +558,8 @@ test("Use today separates other-map standouts and prefixes their map", async ({ 
   }
   await page.goto("/?data=fake&team=fake-bravo&view=brief");
   await expect(page.locator(".brief-card").nth(0).locator(".brief-count")).toContainText("2 of 3 matches");
-  await expect(page.locator(".brief-card").nth(1).locator(".brief-count")).toContainText("2 matches");
-  await expect(page.locator(".brief-card").nth(1).locator(".brief-count-group").last()).toHaveText("2 matches");
+  await expect(page.locator(".brief-card").nth(1).locator(".brief-count")).toContainText("2 matches on Breeze");
+  await expect(page.locator(".brief-card").nth(1).locator(".brief-count-group").last()).toHaveText("2 matches on Breeze");
 });
 
 test("self-scout uses private-team copy and labels the block", async ({ page }) => {
@@ -757,7 +757,7 @@ test("Attack plan page displays its items without a separate summary card", asyn
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText("Synthetic top passing item");
   await expect(cards.nth(0)).toContainText("8 of 12 rounds · 4 matches");
-  await expect(cards.nth(0).locator(".today-metric strong")).toHaveText("67% vs league 33%");
+  await expect(cards.nth(0).locator(".today-metric strong")).toHaveText("67% Habit rate vs league 33%");
   await expect(cards.nth(1)).toContainText("Synthetic second passing item");
   await expect(page.locator(".conclusion, .conclusion-primary")).toHaveCount(0);
   await expect(page.locator(".side-nav small")).toHaveText("main holder");
@@ -978,7 +978,7 @@ test("default page separates recommendation grids and formats About coverage", a
   const otherMapCards = otherMapGrid.locator(":scope > .today-card");
   expect(await onMapCards.count()).toBeGreaterThan(0);
   expect(await otherMapCards.count()).toBeGreaterThan(0);
-  await expect(otherMapCards.first().locator(".metric-group").last()).toHaveText(/^\d+ matches$/);
+  await expect(otherMapCards.first().locator(".metric-group").last()).toHaveText(/^\d+ matches? on [A-Z][a-z]+$/);
   expect(await onMapGrid.locator(":scope > *").count()).toBe(await onMapCards.count());
   expect(await otherMapGrid.locator(":scope > *").count()).toBe(await otherMapCards.count());
   expect(await onMapGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(2);
@@ -991,4 +991,5 @@ test("default page separates recommendation grids and formats About coverage", a
   const vctRoundCount = Number(index.coverage.vct.rounds).toLocaleString("en-US");
   await page.getByRole("button", { name: "About the numbers" }).click();
   await expect(page.locator("#about-dialog .event-coverage").first()).toContainText(`${vctRoundCount} rounds`);
+  await expect(page.locator("#about-dialog")).toContainText("Cast from means where the player stood when casting. Each counter covers the area around that cast spot.");
 });

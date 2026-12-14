@@ -48,7 +48,7 @@ export function recommendationDetail(item: RecommendationItem): string | null {
   return item.feature === "f" ? null : item.detail ?? item.line;
 }
 
-export function formatMatchCoverage(seen?: number, total?: number): string | null {
+export function formatMatchCoverage(seen?: number, total?: number, map?: string): string | null {
   if (
     seen === undefined
     || !Number.isInteger(seen)
@@ -59,6 +59,7 @@ export function formatMatchCoverage(seen?: number, total?: number): string | nul
   if (total !== undefined && Number.isInteger(total) && total >= 0 && seen <= total) {
     return `${seen} of ${total} ${total === 1 ? "match" : "matches"}`;
   }
+  if (map) return `${seen} ${seen === 1 ? "match" : "matches"} on ${map}`;
   return `${seen} matches`;
 }
 

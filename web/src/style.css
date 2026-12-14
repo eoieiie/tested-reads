@@ -806,6 +806,19 @@ main {
   background: #eef2f2;
 }
 
+.comparison-stack {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: baseline;
+  transform: translateY(-2px);
+}
+
+.habit-rate-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
 .utility-route {
   margin: 0;
   color: var(--muted);
@@ -2099,6 +2112,7 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   }
 }
 @media print {
+  .brief-page:has(.brief-situations) { padding: 6mm; gap: 3mm; }
   .brief-layout:has(.brief-situations):has(.brief-items > .brief-card:nth-of-type(2):last-of-type) { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
   .brief-situations { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1mm 3mm; font-size: 8pt; line-height: 1.15; }
   .brief-situations > strong { grid-column: 1 / -1; }

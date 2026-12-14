@@ -336,9 +336,9 @@ def test_utility_to_clear_uses_casts_by_twenty_and_league_share() -> None:
         "where they used it before or within 20 s after barriers drop "
         "(league Killjoy on Testmap: 17%)."
     )
-    assert item["plan"] == "If Killjoy casts Turret from A Main early, check A Main with a drone or utility before you push."
+    assert item["plan"] == "If Killjoy casts Turret from A Main early, check the area around A Main with a drone or utility before you push."
     assert item["stat"] == "100% vs league 17% · 6 of 6 rounds"
-    assert item["action"] == "Check A Main with a drone or utility before you push."
+    assert item["action"] == "Check the area around A Main with a drone or utility before you push."
     assert item["validated"] is True
     assert item["watch"] and all("id" not in row for row in item["watch"])
 
@@ -356,7 +356,7 @@ def test_utility_families_cover_exported_abilities_and_produce_distinct_plans() 
     plans = [_utility_plan(ability, ability.title(), "C Garage", "Killjoy") for ability in ("turret", "alarmbot", "nanoswarm")]
     assert len(set(plans)) == 3
     assert all(plan.startswith("If Killjoy casts ") and "from C Garage early" in plan for plan in plans)
-    assert "check Mid before you commit" in _utility_plan("unknown", "Unknown", "Mid", "Agent")
+    assert "check the area around Mid before you commit" in _utility_plan("unknown", "Unknown", "Mid", "Agent")
     assert all(not any(word in plan.lower() for word in ("set up", "setup", "expect")) for plan in plans)
 
 
@@ -434,7 +434,7 @@ def test_watch_rows_omit_unmeasured_moments() -> None:
 
 def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
     assert _utility_plan("trapwire", "Trapwire", "A Main") == (
-        "If The player casts Trapwire from A Main early, check for Trapwire before you commit, or enter from another lane."
+        "If The player casts Trapwire from A Main early, check the area around A Main for Trapwire before you commit, or enter from another lane."
     )
     assert _utility_plan("recon-bolt", "Recon Bolt", "Mid Window") == (
         "If The player casts Recon Bolt from Mid Window early, hold the first peek until the reveal ends."
@@ -443,7 +443,7 @@ def test_utility_plans_distinguish_placed_and_thrown_abilities() -> None:
 
 def test_unknown_utility_uses_the_thrown_plan() -> None:
     assert _utility_plan("unknown-ability", "Unknown Ability", "Mid Window") == (
-        "If The player casts Unknown Ability from Mid Window early, check Mid Window before you commit, or enter from another lane."
+        "If The player casts Unknown Ability from Mid Window early, check the area around Mid Window before you commit, or enter from another lane."
     )
     assert "cast spot" not in _utility_plan("unknown-ability", "Unknown Ability", "Mid Window")
 

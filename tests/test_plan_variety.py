@@ -141,13 +141,13 @@ def test_selected_approach_prefers_opponent_and_falls_back() -> None:
 def test_utility_plan_leads_with_approach_and_specific_action() -> None:
     """Describe the caster and approach before the ability-specific response."""
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy", ("Mid Doors", 6, 11, "opponent"), "Example") == (
-        "If Killjoy casts Turret from C Garage early, check C Garage with a drone or utility before you push through Mid Doors."
+        "If Killjoy casts Turret from C Garage early, check the area around C Garage with a drone or utility before you push through Mid Doors."
     )
     assert _utility_plan("alarmbot", "Alarmbot", "B Site", "Killjoy", ("Mid Courtyard", 51, 78, "league")) == (
-        "If Killjoy casts Alarmbot from B Site early, shoot the Alarmbot before you enter, or trip it with one entry and trade."
+        "If Killjoy casts Alarmbot from B Site early, clear the area around B Site for the Alarmbot before you enter, or trip it with one entry and trade."
     )
     assert _utility_plan("nanoswarm", "Nanoswarm", "B Site", "Killjoy").endswith(
-        "keep moving on entry and plant off the default spot."
+        "keep moving on entry and clear the area around B Site with utility before you plant."
     )
     assert _utility_plan("recon-bolt", "Recon Bolt", "B Site", "Sova").endswith("hold the first peek until the reveal ends.")
     assert _utility_plan("dark-cover", "Dark Cover", "B Site", "Omen").endswith("time the push for when the smoke fades, or take another lane.")
@@ -169,7 +169,7 @@ def test_utility_card_prefers_defender_rounds_over_league(movement: tuple[list[d
     card = utility_to_clear(rows, {}, {"testmap": info}, team, "testmap", movement_counts=league, team_display_name="Example")[0]
     assert (card["approach_scope"], card["approach_k"], card["approach_n"]) == ("opponent", 12, 12)
     assert card["plan"].startswith("If Killjoy casts Turret from C Garage early,")
-    assert card["action"] == "Check C Garage with a drone or utility before you push through C Long."
+    assert card["action"] == "Check the area around C Garage with a drone or utility before you push through C Long."
     assert card["stat"] == "100% vs league 0% · 6 of 6 rounds"
     assert "(12 of 12)" not in card["plan"]
     fallback = utility_to_clear(rows[:9], {}, {"testmap": info}, team, "testmap", movement_counts=league)[0]
@@ -180,13 +180,13 @@ def test_utility_card_prefers_defender_rounds_over_league(movement: tuple[list[d
 
 def test_utility_plan_adds_approach_and_preserves_family_actions() -> None:
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy", ("C Long", 10, 12, "opponent"), "Example") == (
-        "If Killjoy casts Turret from C Garage early, check C Garage with a drone or utility before you push through C Long."
+        "If Killjoy casts Turret from C Garage early, check the area around C Garage with a drone or utility before you push through C Long."
     )
     assert _utility_plan("alarmbot", "Alarmbot", "B Site", "Killjoy", ("Mid", 10, 11, "league")) == (
-        "If Killjoy casts Alarmbot from B Site early, shoot the Alarmbot before you enter, or trip it with one entry and trade."
+        "If Killjoy casts Alarmbot from B Site early, clear the area around B Site for the Alarmbot before you enter, or trip it with one entry and trade."
     )
     assert _utility_plan("turret", "Turret", "C Garage", "Killjoy") == (
-        "If Killjoy casts Turret from C Garage early, check C Garage with a drone or utility before you push."
+        "If Killjoy casts Turret from C Garage early, check the area around C Garage with a drone or utility before you push."
     )
     assert "Sova casts Recon Bolt" in _utility_plan("recon-bolt", "Recon Bolt", "Mid Window", "Sova")
     assert "time the push for when the smoke fades" in _utility_plan("dark-cover", "Dark Cover", "B Site", "Omen")
