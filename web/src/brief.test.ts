@@ -179,13 +179,16 @@ describe("brief helpers", () => {
       card_rounds: 31, unique_rounds: 22, matches: 4,
       use_today_by_kind: { utility_on_map: 10, utility_other_map: 2, attack_plan: 1, weak_spot: 1, other: 1 } };
     const text = formatPublicCardScope({ vct: { ...result, use_today: result } });
-    expect(text).toContain("other Use today kinds are counted, not scored");
-    expect(text).toContain("7 of 10 Use today utility reads had a cast");
-    expect(text).toContain("Use today held 15 reads:");
+    expect(text).toBe("Public-card test scope: The card test scores Use today reads on the selected map. VCT: 7 of 10 Use today utility reads on the map had a cast in the held-out match; 31 card-rounds over 22 distinct rounds in 4 matches.");
+    expect(text).toContain("The card test scores Use today reads on the selected map");
+    expect(text).toContain("7 of 10 Use today utility reads on the map had a cast");
+    expect(text).not.toContain("Use today held 15 reads:");
     expect(text).not.toContain("team-maps");
-    expect(text).toContain("2 utility on another map, 1 attack plan, 1 weak spot, 1 other");
+    for (const phrase of ["counted, not scored", "on another map", "attack plan", "weak spot"]) expect(text).not.toContain(phrase);
     expect(text).toContain("31 card-rounds over 22 distinct rounds in 4 matches");
     expect(formatPublicCardScope({ vct: { ...result, use_today: { ...result, team_maps: undefined } } })).toContain("Public-card test scope:");
+    expect(formatPublicCardScope({ vct: { ...result, use_today: { ...result, use_today_reads: undefined } } })).toBe("");
+    expect(formatPublicCardScope({ vct: { ...result, use_today: { ...result, use_today_by_kind: { ...result.use_today_by_kind, attack_plan: undefined } as unknown as typeof result.use_today_by_kind } } })).toBe("");
     expect(formatPublicCardScope({ vct: { ...result, use_today: { ...result, unique_rounds: undefined } } })).toBe("");
     expect(formatPublicCardScope(undefined)).toBe("");
   });
@@ -196,9 +199,9 @@ describe("brief helpers", () => {
       card_rounds: 1, unique_rounds: 1, matches: 1,
       use_today_by_kind: { utility_on_map: 1, utility_other_map: 0, attack_plan: 0, weak_spot: 2, other: 0 } };
     const text = formatPublicCardScope({ gc: { ...result, use_today: result } });
-    expect(text).toContain("1 of 1 Use today utility read had a cast");
-    expect(text).toContain("Use today held 1 read:");
-    expect(text).toContain("0 utility on another map, 0 attack plans, 2 weak spots, 0 other");
+    expect(text).toContain("1 of 1 Use today utility read on the map had a cast");
+    expect(text).not.toContain("Use today held 1 read:");
+    expect(text).not.toContain("on another map");
     expect(text).toContain("1 card-round over 1 distinct round in 1 match");
   });
 

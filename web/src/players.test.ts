@@ -46,9 +46,10 @@ describe("player cards", () => {
   });
 
   it("explains missing selected-map lane and risk independently of habits", () => {
-    expect(playerStatus(player, "lotus", [])).toBe("No attack-lane sample on Lotus.");
-    expect(playerStatus({ ...player, lanes: { haven: { site: "A", n: 10, share: 0.29 } } }, "haven", [])).toBe("Lane varies on Haven: no lane in 30% of attack rounds.");
-    expect(playerStatus(player, "haven", playerBrief(player, "haven"))).toBe("No repeated opponent utility cast on lane A.");
+    expect(playerStatus(player, "lotus", [])).toBe("Attack-lane samples on Lotus: —.");
+    expect(playerStatus({ ...player, lanes: { haven: { site: "A", n: 0, share: 0 } } }, "haven", [])).toBe("Attack-lane samples on Haven: 0.");
+    expect(playerStatus({ ...player, lanes: { haven: { site: "A", n: 10, share: 0.29 } } }, "haven", [])).toBe("Lane varies on Haven: each lane appears in less than 30% of attack rounds.");
+    expect(playerStatus(player, "haven", playerBrief(player, "haven"))).toBe("Repeated opponent utility casts on lane A: 0 identified.");
     expect(playerStatus(player, "haven", playerBrief(player, "haven", opponent("haven", [item("A Main", 1)])))).toBe("");
   });
 

@@ -60,14 +60,24 @@ def test_render_numbers_reports_public_card_scope_without_significance() -> None
               }}
     index["public_card_test"] = {"vct": {"use_today": result}}
     text = render_numbers(index)
-    assert "other Use today kinds are counted, not scored" in text
-    assert "7 of 10 Use today utility reads had a cast" in text
-    assert "Use today held 15 reads:" in text
+    scope = next(line for line in text.split("\n\n") if line.startswith("Public-card test scope:"))
+    assert scope == ("Public-card test scope: The card test scores Use today reads on the selected map. "
+                     "VCT: 7 of 10 Use today utility reads on the map had a cast in the held-out match; "
+                     "31 card-rounds over 22 distinct rounds in 4 matches.")
+    assert "The card test scores Use today reads on the selected map" in text
+    assert "7 of 10 Use today utility reads on the map had a cast" in text
+    assert "Use today held 15 reads:" not in text
     assert "team-maps" not in text
-    assert "2 utility on another map, 1 attack plan, 1 weak spot, 1 other" in text
+    assert all(phrase not in text for phrase in ("counted, not scored", "on another map", "attack plan", "weak spot"))
     assert "31 card-rounds over 22 distinct rounds in 4 matches" in text
     del result["team_maps"]
     assert "Public-card test scope:" in render_numbers(index)
+    del result["use_today_by_kind"]["attack_plan"]
+    assert "Public-card test scope:" not in render_numbers(index)
+    result["use_today_by_kind"]["attack_plan"] = 1
+    del result["use_today_reads"]
+    assert "Public-card test scope:" not in render_numbers(index)
+    result["use_today_reads"] = 15
     del result["unique_rounds"]
     assert "Public-card test scope:" not in render_numbers(index)
 
@@ -81,9 +91,9 @@ def test_render_numbers_scope_singular_and_zero_counts() -> None:
                               "attack_plan": 0, "weak_spot": 2, "other": 0},
     }}}
     text = render_numbers(index)
-    assert "1 of 1 Use today utility read had a cast" in text
-    assert "Use today held 1 read:" in text
-    assert "0 utility on another map, 0 attack plans, 2 weak spots, 0 other" in text
+    assert "1 of 1 Use today utility read on the map had a cast" in text
+    assert "Use today held 1 read:" not in text
+    assert "on another map" not in text
     assert "1 card-round over 1 distinct round in 1 match" in text
 
 

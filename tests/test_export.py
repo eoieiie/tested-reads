@@ -1142,7 +1142,8 @@ def test_readme_data_and_riot_notices_and_code_license_are_present() -> None:
     )
     assert "## Data and notices" in readme
     assert "official GRID esports data" in readme and "shown only as aggregates" in readme
-    assert "Raw data is not included in this repository or the app" in readme
+    assert "The repository and the app contain aggregates of this data only." in readme
+    assert "Raw data is not included" not in readme
     assert "STL_DATA_DIR" in readme and "valorant-api.com" in readme
     assert "The MIT License in `LICENSE` covers this code only, not GRID data." in readme
     assert riot_notice in readme

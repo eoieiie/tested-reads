@@ -168,10 +168,10 @@ if (mount) {
     return `<dialog id="about-dialog" aria-labelledby="about-title">
       <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
       <section><h3>Data</h3>${groups}</section>
-      <section><h3>Headline result · Prediction test of the utility-read method</h3><p>${escapeHtml(formatHeadlineResult(index.headline))}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>Public-card test</h3><p>Cards selected from earlier matches are tested on eligible casts in the latest match against a pre-match league baseline. Differences use a series-cluster bootstrap 95% interval; cards are counted when they have an eligible test cast.</p>${publicCards}${firstScreen}${scope}<h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card, not necessarily every round on the map. For utility, it counts the player's defence rounds on that map in which they used the ability before or within 20 s after barriers drop. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
-      <p>Cast from means where the player stood when casting, not where the ability landed. An attacker move is one attacker changing callout between the 20, 30 and 40 s samples after barriers drop; a route is shown with at least 10 moves and a 40% share, from this opponent's defence rounds first, league-wide otherwise.</p>
+      <section><h3>Headline result · Prediction test of the utility-read method</h3><p>${escapeHtml(formatHeadlineResult(index.headline))}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>Public-card test</h3><p>Cards selected from earlier matches are tested on eligible casts in the latest match against a pre-match league baseline. Differences use a series-cluster bootstrap 95% interval; cards are counted when they have an eligible test cast.</p>${publicCards}${firstScreen}${scope}<h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card. For utility, it counts the player's defence rounds on that map in which they used the ability before or within 20 s after barriers drop. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
+      <p>Cast from means where the player stood when casting. An attacker move is one attacker changing callout between the 20, 30 and 40 s samples after barriers drop; a route is shown with at least 10 moves and a 40% share, from this opponent's defence rounds first, league-wide otherwise.</p>
       <p>Your coach profile stays in your browser.</p>
-      <p>Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. Raw data is not included in this repository or the app; it can be loaded from the GRID starter repository through STL_DATA_DIR.</p>
+      <p>Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. The repository and the app contain aggregates of this data only. Match data loads from the GRID starter repository through STL_DATA_DIR.</p>
       <p>Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games.</p>
       <p>This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
     </dialog>`;
@@ -375,7 +375,7 @@ if (mount) {
     return `<section class="player-habit" data-habit-index="${habitIndex}">
       <h4>on ${escapeHtml(featureLabel(habit.agent))} · ${escapeHtml(formatHabitLine(habit, state?.map ?? ""))}</h4>
       <div class="habit-events">${events.map((entry) => `<div class="habit-event"><span class="habit-event-name">${escapeHtml(entry.event)}</span><div class="habit-event-row"><span class="habit-bar"><span style="width:${entry.n ? Math.max(0, Math.min(100, 100 * entry.k / entry.n)) : 0}%"></span></span><span>${formatKn(entry.k, entry.n)}</span></div></div>`).join("")}</div>
-      ${dates.length ? `<label class="habit-date-label">Through <output class="habit-date">${escapeHtml(date)}</output><input type="range" data-action="habit-date" min="0" max="${dates.length - 1}" value="${dates.indexOf(date)}" aria-label="History date for ${escapeHtml(habit.label)} ${escapeHtml(habit.zone)}"></label>` : "<p>No dated history</p>"}
+      ${dates.length ? `<label class="habit-date-label">Through <output class="habit-date">${escapeHtml(date)}</output><input type="range" data-action="habit-date" min="0" max="${dates.length - 1}" value="${dates.indexOf(date)}" aria-label="History date for ${escapeHtml(habit.label)} ${escapeHtml(habit.zone)}"></label>` : "<p>Dated history entries: 0</p>"}
       <p class="habit-total">${habitMetric(recomputeUntil(habit.series, date))}</p>
       ${goal ? `<div class="habit-comparison">${goalComparison(habit, goal.target_date, date)}</div><button class="outline-button" data-action="remove-goal">Remove goal</button>` : `<div class="habit-goal"><label>Goal start <input type="date" data-action="goal-date" value="${escapeHtml(goalDate)}" required></label>${dataThrough ? `<span>Data through ${escapeHtml(dataThrough)}</span>` : ""}<button class="outline-button" data-action="set-goal">Change this habit</button></div>`}
     </section>`;
@@ -409,10 +409,10 @@ if (mount) {
       <div class="roster-card-head"><h3>${escapeHtml(player.player)}</h3><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button></div>
       <p class="roster-meta">${escapeHtml([roster.team, player.agents.map((agent) => agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent)).join(", "), chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : featureLabel(map)].filter(Boolean).join(" · "))}</p>
       ${lines.map((line) => `<p class="player-brief-line${line.label === "Your lane" && lane && lane.share < 0.5 ? " changes-often" : ""}" title="${escapeHtml(line.text)}"><strong>${escapeHtml(line.label)}</strong> · ${escapeHtml(line.text)}${chosenMap !== map ? ` · ${escapeHtml(featureLabel(chosenMap!))}` : ""}</p>`).join("")}
-      ${!currentHabits.length ? `<p class="player-status">No repeated defence habit on ${escapeHtml(featureLabel(map))}${sampled === undefined ? "; sampled-round count unavailable" : ` in ${sampled} sampled rounds`}</p>` : ""}
+      ${!currentHabits.length ? `<p class="player-status">Repeated defence habits on ${escapeHtml(featureLabel(map))}: 0 · ${sampled === undefined ? "sampled-round count: —" : `${sampled} sampled rounds`}</p>` : ""}
       ${status ? `<p class="player-status">${escapeHtml(status)}</p>` : ""}
       ${allHabits.length ? `<div class="player-habit-actions"><button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>${openPlayerHabits.has(player.player) && otherHabits ? `<button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>` : ""}</div>` : ""}
-      ${allHabits.length && openPlayerHabits.has(player.player) ? `<div class="player-habits">${!currentHabits.length && !allMapPlayerHabits.has(player.player) ? `<p>No repeated defence habit on ${escapeHtml(featureLabel(map))}; select All maps to see other habits.</p>` : ""}${visibleHabits(player, map, allMapPlayerHabits.has(player.player)).map((habit) => playerHabit(player, habit, player.habits.indexOf(habit))).join("")}</div>` : ""}
+      ${allHabits.length && openPlayerHabits.has(player.player) ? `<div class="player-habits">${!currentHabits.length && !allMapPlayerHabits.has(player.player) ? `<p>Repeated defence habits on ${escapeHtml(featureLabel(map))}: 0; select All maps to see other habits.</p>` : ""}${visibleHabits(player, map, allMapPlayerHabits.has(player.player)).map((habit) => playerHabit(player, habit, player.habits.indexOf(habit))).join("")}</div>` : ""}
     </article>`;
     }).join("")}</div>`;
   };
@@ -627,7 +627,7 @@ if (mount) {
           ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
           ${plan ? `<p>${escapeHtml(plan)}</p>` : ""}
           ${also.map((entry) => `<p class="brief-also">${escapeHtml(formatAlsoItem(entry, isSelfScout))}</p>`).join("")}
-          <p class="brief-evidence">Evidence: ${escapeHtml(evidence.length ? evidence.join("; ") : "No round references available")}</p>
+          <p class="brief-evidence">Evidence: ${escapeHtml(evidence.length ? evidence.join("; ") : "0 round references")}</p>
           ${note ? `<p class="brief-coach-note">Note · ${escapeHtml(note)}</p>` : ""}
         </article>`;
       }).join("");
@@ -636,7 +636,7 @@ if (mount) {
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}</section>
           <section class="brief-map"><h2>Use today on the map</h2><canvas id="brief-map" data-render="${briefRenderMode}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
         </div>
-        <footer class="brief-notice">Official GRID esports data is provided for this hackathon and shown only as aggregates. Raw data is not included. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</footer>
+        <footer class="brief-notice">Official GRID esports data is provided for this hackathon and shown only as aggregates. The repository and the app contain aggregates of this data only. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</footer>
       </main>`;
       const briefCanvas = mount.querySelector<HTMLCanvasElement>("#brief-map");
       if (briefCanvas) {
@@ -672,7 +672,7 @@ if (mount) {
     const movedOut = movedOutItems.map((item) => `<p class="moved-out">Moved out of Use today: ${escapeHtml(formatCardHeadline(item))} · ${escapeHtml(profileActive ? positionReason(item, teamData!.team, state!.map, coachProfile, true, { position: "out", profileMoved: scoreOrder.indexOf(keyForItem(item)) !== weightedOrder.indexOf(keyForItem(item)) }) : "the original selection was restored")}</p>`).join("");
 
     mount.innerHTML = `<header class="topbar">
-      <div class="brand"><span class="brand-mark">C9</span><strong>Opponent scouting</strong></div>
+      <div class="brand"><strong>Opponent scouting</strong></div>
       <div class="controls">
         <label><span>Team</span>${teamSelect()}</label>
         <label><span>Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select></label>
@@ -767,7 +767,7 @@ if (mount) {
       render();
     } catch {
       if (currentRequest !== requestNumber || !mount) return;
-      mount.innerHTML = `<main class="error-state"><h1>Couldn't load data</h1><p>Check that the aggregate export is available, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
+      mount.innerHTML = `<main class="error-state"><h1>Data loading failed</h1><p>Check that the aggregate export is available, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
     }
   };
 
@@ -783,7 +783,7 @@ if (mount) {
       await loadView();
     } catch {
       if (mount) {
-        mount.innerHTML = `<main class="error-state"><h1>Couldn't load data</h1><p>The index could not be loaded.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
+        mount.innerHTML = `<main class="error-state"><h1>Data loading failed</h1><p>Check the aggregate index, then try again.</p><button class="outline-button" data-action="retry">Retry</button></main>`;
       }
     }
   };
@@ -873,13 +873,18 @@ if (mount) {
   });
 
   mount.addEventListener("click", (event) => {
-    if (!state) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest(".recommendation-details")) return;
     const button = target.closest<HTMLElement>("[data-action]");
     if (!button) return;
     const action = button.dataset.action;
+    if (action === "retry") {
+      if (index && state) void loadView();
+      else void initialize();
+      return;
+    }
+    if (!state) return;
     if (action === "toggle-player-habits") {
       const player = selectedPlayer(button);
       if (!player) return;
@@ -951,9 +956,6 @@ if (mount) {
       mount.querySelector<HTMLDialogElement>("#about-dialog")?.showModal();
     } else if (action === "close-about") {
       mount.querySelector<HTMLDialogElement>("#about-dialog")?.close();
-    } else if (action === "retry") {
-      if (index && state) void loadView();
-      else void initialize();
     } else if (action === "tab") {
       const tab = button.dataset.tab as TabId | undefined;
       if (tab) {

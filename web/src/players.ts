@@ -73,9 +73,9 @@ export function playerBrief(player: RosterPlayer, map: string, data?: TeamMapDat
 /** Explain missing selected-map lane or opponent setup independently of habits. */
 export function playerStatus(player: RosterPlayer, map: string, lines: { label: string; text: string }[]): string {
   const lane = player.lanes[map];
-  if (!lane || lane.n <= 0) return `No attack-lane sample on ${featureLabel(map)}.`;
-  if (lane.share < 0.3) return `Lane varies on ${featureLabel(map)}: no lane in 30% of attack rounds.`;
-  return lines.some((line) => line.label === "Their risk") ? "" : `No repeated opponent utility cast on lane ${lane.site}.`;
+  if (!lane || lane.n <= 0) return `Attack-lane samples on ${featureLabel(map)}: ${lane?.n ?? "—"}.`;
+  if (lane.share < 0.3) return `Lane varies on ${featureLabel(map)}: each lane appears in less than 30% of attack rounds.`;
+  return lines.some((line) => line.label === "Their risk") ? "" : `Repeated opponent utility casts on lane ${lane.site}: 0 identified.`;
 }
 
 /** Select up to three numeric lines using the lane map and selected-map habits. */

@@ -62,7 +62,7 @@ test("player cards use the group roster, fall back by map and print one card", a
   await expect(cards.nth(1)).toContainText("Their risk · Clear B Window · 6/10 · Other");
   await expect(cards.nth(1)).toContainText("Sova casts Recon Bolt from B Window: hold your first peek.");
   await expect(page.locator(".shared-operator")).not.toContainText("B side");
-  await expect(cards.nth(1)).toContainText("No attack-lane sample on Fakemapa.");
+  await expect(cards.nth(1)).toContainText("Attack-lane samples on Fakemapa: —.");
   await expect(cards.nth(1)).not.toContainText("Your habit · Holds B Main");
   await expect(cards.nth(1)).not.toContainText("league");
   await cards.nth(1).getByRole("button", { name: "Habits", exact: true }).click();
@@ -123,8 +123,8 @@ test("shared Operator lines appear once while each player's lane has utility", a
   await expect(page.locator(".shared-operator")).not.toContainText("B side");
   await expect(cards).toHaveCount(4);
   await expect(cards.locator("h3")).toHaveText(["Fake One", "Fake Two", "Fake B", "Fake Varies"]);
-  await expect(cards.nth(2)).toContainText("No repeated opponent utility cast on lane B.");
-  await expect(cards.nth(3)).toContainText("Lane varies on Fakemapa: no lane in 30% of attack rounds.");
+  await expect(cards.nth(2)).toContainText("Repeated opponent utility casts on lane B: 0 identified.");
+  await expect(cards.nth(3)).toContainText("Lane varies on Fakemapa: each lane appears in less than 30% of attack rounds.");
   for (const card of await cards.all()) {
     await expect(card).not.toContainText("Their Operator");
     await expect(card).not.toContainText("Operator at A Main");
@@ -154,7 +154,7 @@ test("the default team and map show readable measured player lines", async ({ pa
         await expect(line).toContainText(/^on /);
       }
     } else {
-      await expect(card.locator(".player-status").filter({ hasText: "No repeated defence habit" })).toHaveCount(1);
+      await expect(card.locator(".player-status").filter({ hasText: "Repeated defence habits" })).toHaveCount(1);
     }
   }
 });

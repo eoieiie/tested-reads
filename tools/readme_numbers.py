@@ -78,18 +78,14 @@ def render_numbers(index: dict[str, Any]) -> str:
                         ("cards", "use_today_reads", "card_rounds", "unique_rounds", "matches"))):
             continue
         scopes.append(
-            f"{label}: {result['cards']:,} of {kinds['utility_on_map']:,} Use today utility read{'s' if kinds['utility_on_map'] != 1 else ''} had a cast in the held-out match "
-            f"(Use today held {result['use_today_reads']:,} read{'s' if result['use_today_reads'] != 1 else ''}: "
-            f"{kinds['utility_on_map']:,} utility on the map, {kinds['utility_other_map']:,} utility on another map, "
-            f"{kinds['attack_plan']:,} attack plan{'s' if kinds['attack_plan'] != 1 else ''}, "
-            f"{kinds['weak_spot']:,} weak spot{'s' if kinds['weak_spot'] != 1 else ''}, {kinds['other']:,} other); "
+            f"{label}: {result['cards']:,} of {kinds['utility_on_map']:,} Use today utility read{'s' if kinds['utility_on_map'] != 1 else ''} on the map had a cast in the held-out match; "
             f"{result['card_rounds']:,} card-round{'s' if result['card_rounds'] != 1 else ''} over "
             f"{result['unique_rounds']:,} distinct round{'s' if result['unique_rounds'] != 1 else ''} in "
             f"{result['matches']:,} match{'es' if result['matches'] != 1 else ''}"
         )
     if scopes:
-        lines.append("Public-card test scope: Only on-map utility cast reads with a cast in the held-out match are scored; "
-                     "other Use today kinds are counted, not scored. " + "; ".join(scopes) + ".")
+        lines.append("Public-card test scope: The card test scores Use today reads on the selected map. "
+                     + "; ".join(scopes) + ".")
     team_specific = index.get("team_specific_headline", {})
     if team_specific.get("vct") is True and team_specific.get("gc") is True:
         lines.append(

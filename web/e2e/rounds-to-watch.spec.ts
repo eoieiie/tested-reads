@@ -8,10 +8,37 @@ test.afterEach(async ({ page }) => {
 
 test("default watch rows show each actual moment, not the utility window", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator(".topbar .brand")).toHaveText("Opponent scouting");
+  await expect(page.locator(".topbar .brand-mark")).toHaveCount(0);
+  const alignment = await page.locator(".topbar").evaluate((bar) => {
+    const heading = bar.querySelector(".brand")!.getBoundingClientRect();
+    const controls = bar.querySelector(".controls")!.getBoundingClientRect();
+    return { gap: controls.left - heading.right, verticalOffset: Math.abs(heading.top + heading.height / 2 - controls.top - controls.height / 2) };
+  });
+  expect(alignment.gap).toBeGreaterThanOrEqual(0);
+  expect(alignment.verticalOffset).toBeLessThan(2);
   await page.locator(".today-section .today-card").first().getByRole("button", { name: "Rounds to watch" }).click();
   const rows = page.locator(".today-section > .watch-panel .watch-row");
   await expect(rows.first()).toContainText(/(?:after|before) barriers drop/);
   for (const row of await rows.all()) await expect(row).not.toContainText("0:20 (");
+});
+
+test("error states keep a clear retry action without branding", async ({ page }) => {
+  await page.route("**/data-fake/index.json", (route) => route.abort());
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa");
+  await expect(page.locator(".error-state h1")).toHaveText("Data loading failed");
+  await expect(page.locator(".error-state")).toContainText("Check the aggregate index, then try again.");
+  await expect(page.locator(".brand-mark")).toHaveCount(0);
+  await page.unroute("**/data-fake/index.json");
+  await page.locator(".error-state").getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator(".topbar .brand")).toHaveText("Opponent scouting");
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", (route) => route.abort());
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa");
+  await expect(page.locator(".error-state h1")).toHaveText("Data loading failed");
+  await expect(page.locator(".error-state")).toContainText("Check that the aggregate export is available, then try again.");
+  await page.unroute("**/data-fake/teams/fake-bravo/fakemapa.json");
+  await page.locator(".error-state").getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator(".topbar .brand")).toHaveText("Opponent scouting");
 });
 
 test("watch rounds have one newest-first header per match", async ({ page }) => {
@@ -572,6 +599,9 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
   await expect(brief.locator(".brief-card").nth(1).locator("h3")).toHaveText("Sunset · Synthetic brief other map");
   await expect(brief.locator(".brief-map .legend-title")).toHaveText("Synthetic brief layer");
   await expect(brief.locator(".brief-notice")).toContainText("Official GRID esports data");
+  await expect(brief.locator(".brief-notice")).toContainText("aggregates");
+  await expect(brief.locator(".brief-notice")).not.toContainText("Raw data is not included");
+  await expect(brief.locator(".brand-mark")).toHaveCount(0);
   await brief.getByRole("button", { name: "Print" }).click();
   await expect(brief.locator("html")).toHaveAttribute("data-print-called", "true");
   const pdf = await brief.pdf({ printBackground: true });
@@ -617,8 +647,13 @@ test("About the numbers omits validation tables and removed status labels", asyn
   await expect(dialog).toContainText("+20.0 pp in Game Changers (95% CI +10.0 pp to +30.0 pp)");
   await expect(dialog).not.toContainText("They are specific to the team");
   await expect(dialog).toContainText("How to read a card");
-  await expect(dialog).toContainText("7 of 10 Use today utility reads had a cast in the held-out match");
-  await expect(dialog).toContainText("other Use today kinds are counted, not scored");
+  await expect(dialog).toContainText("7 of 10 Use today utility reads on the map had a cast in the held-out match");
+  await expect(dialog).toContainText("The card test scores Use today reads on the selected map");
+  await expect(dialog).toContainText("Each denominator counts the eligible rounds described on that card.");
+  await expect(dialog).toContainText("Cast from means where the player stood when casting.");
+  await expect(dialog).toContainText("aggregates");
+  await expect(dialog).not.toContainText("Raw data is not included");
+  for (const phrase of ["counted, not scored", "on another map", "attack plan", "weak spot"]) await expect(dialog).not.toContainText(phrase);
   await expect(dialog).toContainText("31 card-rounds over 22 distinct rounds in 4 matches");
   await expect(dialog.locator("table")).toHaveCount(0);
   await expect(dialog.locator(".validation-table, .team-specific-table, .not-built")).toHaveCount(0);

@@ -136,9 +136,9 @@ export function formatPublicCardScope(results?: Partial<Record<GroupName, Public
       || result.card_rounds === undefined || result.unique_rounds === undefined || result.matches === undefined
       || Object.values(kinds).some((value) => typeof value !== "number")
       || [kinds.utility_on_map, kinds.utility_other_map, kinds.attack_plan, kinds.weak_spot, kinds.other].some((value) => typeof value !== "number")) return [];
-    return [`${label}: ${formatCount(result.cards)} of ${formatCount(kinds.utility_on_map)} Use today utility read${kinds.utility_on_map === 1 ? "" : "s"} had a cast in the held-out match (Use today held ${formatCount(result.use_today_reads)} read${result.use_today_reads === 1 ? "" : "s"}: ${formatCount(kinds.utility_on_map)} utility on the map, ${formatCount(kinds.utility_other_map)} utility on another map, ${formatCount(kinds.attack_plan)} attack plan${kinds.attack_plan === 1 ? "" : "s"}, ${formatCount(kinds.weak_spot)} weak spot${kinds.weak_spot === 1 ? "" : "s"}, ${formatCount(kinds.other)} other); ${formatCount(result.card_rounds)} card-round${result.card_rounds === 1 ? "" : "s"} over ${formatCount(result.unique_rounds)} distinct round${result.unique_rounds === 1 ? "" : "s"} in ${formatCount(result.matches)} match${result.matches === 1 ? "" : "es"}`];
+    return [`${label}: ${formatCount(result.cards)} of ${formatCount(kinds.utility_on_map)} Use today utility read${kinds.utility_on_map === 1 ? "" : "s"} on the map had a cast in the held-out match; ${formatCount(result.card_rounds)} card-round${result.card_rounds === 1 ? "" : "s"} over ${formatCount(result.unique_rounds)} distinct round${result.unique_rounds === 1 ? "" : "s"} in ${formatCount(result.matches)} match${result.matches === 1 ? "" : "es"}`];
   });
-  return groups.length ? `Public-card test scope: Only on-map utility cast reads with a cast in the held-out match are scored; other Use today kinds are counted, not scored. ${groups.join("; ")}.` : "";
+  return groups.length ? `Public-card test scope: The card test scores Use today reads on the selected map. ${groups.join("; ")}.` : "";
 }
 
 export function formatTeamSpecificHeadline(headline: Record<GroupName, boolean>): string {

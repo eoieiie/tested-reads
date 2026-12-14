@@ -30,7 +30,7 @@ Each public card needs at least eight rounds, with the league rate outside the t
 
 Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.
 
-Utility cast-from positions show where the player stood, not where the ability landed. Approaches use attacker movement into that callout between the 20-, 30-, and 40-second samples, preferring rounds against the opponent and falling back to league-wide movement. An approach requires at least 10 eligible transitions and a 40% share; spawn, site, parent-area and unchanged origins, and transitions at or after a recorded plant are excluded.
+Utility cast-from positions show where the player stood when casting. Approaches use attacker movement into that callout between the 20-, 30-, and 40-second samples, preferring rounds against the opponent and falling back to league-wide movement. An approach requires at least 10 eligible transitions and a 40% share; spawn, site, parent-area and unchanged origins, and transitions at or after a recorded plant are excluded.
 
 The public-card and first-screen tests choose cards with the same selection code as the app's Use today (pipeline/selection.py), using only matches before each held-out match.
 
@@ -40,7 +40,7 @@ Public-card test of selected cards on eligible casts in the latest match (series
 
 First-screen test: Use today cards picked from earlier matches held in the team's latest match: VCT: 43.0% versus 20.5% league baseline, +22.5 pp (95% CI +15.8 pp to +28.7 pp); 73 of 100 first-screen cards had an eligible cast in the latest match; Game Changers: 53.3% versus 23.0% league baseline, +30.3 pp (95% CI +20.7 pp to +38.5 pp); 52 of 70 first-screen cards had an eligible cast in the latest match.
 
-Public-card test scope: Only on-map utility cast reads with a cast in the held-out match are scored; other Use today kinds are counted, not scored. VCT: 73 of 100 Use today utility reads had a cast in the held-out match (Use today held 247 reads: 100 utility on the map, 127 utility on another map, 4 attack plans, 16 weak spots, 0 other); 567 card-rounds over 349 distinct rounds in 40 matches; Game Changers: 52 of 70 Use today utility reads had a cast in the held-out match (Use today held 160 reads: 70 utility on the map, 82 utility on another map, 1 attack plan, 7 weak spots, 0 other); 424 card-rounds over 251 distinct rounds in 25 matches.
+Public-card test scope: The card test scores Use today reads on the selected map. VCT: 73 of 100 Use today utility reads on the map had a cast in the held-out match; 567 card-rounds over 349 distinct rounds in 40 matches; Game Changers: 52 of 70 Use today utility reads on the map had a cast in the held-out match; 424 card-rounds over 251 distinct rounds in 25 matches.
 
 Other-team check: They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.
 
@@ -99,6 +99,6 @@ This project was built for the Cloud9 x JetBrains “Sky's The Limit” hackatho
 
 ## Data and notices
 
-Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. Raw data is not included in this repository or the app. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. The MIT License in `LICENSE` covers this code only, not GRID data.
+Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. The repository and the app contain aggregates of this data only. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. The MIT License in `LICENSE` covers this code only, not GRID data.
 
 This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

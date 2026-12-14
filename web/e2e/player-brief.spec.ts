@@ -48,7 +48,7 @@ test("player cards show the selected-map plan, sampled status and habit date", a
       return new Set([...range.getClientRects()].map((rect) => rect.y)).size;
     })).toBeGreaterThan(1);
   }
-  await expect(cards.nth(1).locator(".player-status")).toHaveText(["No repeated defence habit on Fakemapa in 16 sampled rounds", "No attack-lane sample on Fakemapa."]);
+  await expect(cards.nth(1).locator(".player-status")).toHaveText(["Repeated defence habits on Fakemapa: 0 · 16 sampled rounds", "Attack-lane samples on Fakemapa: —."]);
   await expect(cards.nth(1).getByRole("button", { name: "Habits", exact: true })).toHaveCount(0);
   await cards.first().getByRole("button", { name: "Habits", exact: true }).click();
   const buttons = cards.first().locator(".player-habit-actions button");
