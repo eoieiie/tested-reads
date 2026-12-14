@@ -148,8 +148,10 @@ test("FlyQuest Red Haven shows the comparison and measured route on the map and 
     prototype.lineTo = function (x, y) { paths.get(this)?.push({ x, y }); return line.call(this, x, y); };
     prototype.stroke = function (...args: Parameters<typeof stroke>) {
       if (this.strokeStyle === "#ffffff" && this.lineWidth === 2.5) {
-        (this.canvas as any).routeCheck = { arrow: [...paths.get(this)!], markers: [] };
+        (this.canvas as any).routeCheck = { arrow: [...paths.get(this)!], markers: [], sites: [], siteLabels: [], leaders: [] };
       }
+      const state = (this.canvas as any).routeCheck;
+      if (state && this.strokeStyle === "#d4ff3f" && this.lineWidth === 2 && paths.get(this)?.length === 2) state.leaders.push([...paths.get(this)!]);
       return stroke.apply(this, args);
     } as typeof stroke;
     prototype.fill = function (...args: Parameters<typeof fill>) {
@@ -162,6 +164,7 @@ test("FlyQuest Red Haven shows the comparison and measured route on the map and 
       if (state && radius === 8 && !state.ring) state.ring = { x, y };
       if (state && radius === 13 && !state.disc) state.disc = { x, y };
       if (state && radius === 11) state.markers.push({ x, y });
+      if (state && radius === 10) state.sites.push({ x, y });
       return arc.call(this, x, y, radius, ...rest);
     };
     prototype.fillText = function (value, x, y, maxWidth) {
@@ -170,6 +173,12 @@ test("FlyQuest Red Haven shows the comparison and measured route on the map and 
         const box = { left: x, right: x + Math.min(this.measureText(value).width, maxWidth ?? Infinity), top: y - 8, bottom: y + 8 };
         if (!state.routeLabel) state.routeLabel = box;
         else if (value.startsWith("Cast from:")) state.castLabel = box;
+      }
+      if (state && /^Site [ABC]$/.test(value)) {
+        const width = this.measureText(value).width;
+        state.siteLabels.push(this.textAlign === "center"
+          ? { left: x - width / 2 - 3, right: x + width / 2 + 3, top: y - 3, bottom: y + 16 }
+          : { left: x - 3, right: x + width + 3, top: y - 8.5, bottom: y + 8.5 });
       }
       return maxWidth === undefined ? text.call(this, value, x, y) : text.call(this, value, x, y, maxWidth);
     };
@@ -201,6 +210,23 @@ test("FlyQuest Red Haven shows the comparison and measured route on the map and 
       + Math.max((state.routeLabel.top - tail.y) * dy, (state.routeLabel.bottom - tail.y) * dy)).toBeLessThan(0);
     const disc = { left: state.disc.x - 13, right: state.disc.x + 13, top: state.disc.y - 13, bottom: state.disc.y + 13 };
     const boxes = [state.routeLabel, state.castLabel, disc];
+    expect(state.sites).toHaveLength(3);
+    expect(state.siteLabels.length).toBeGreaterThanOrEqual(3);
+    for (const label of [state.routeLabel, state.castLabel]) {
+      for (const site of state.sites) {
+        expect(label.right <= site.x - 16 || label.left >= site.x + 16 || label.bottom <= site.y - 16 || label.top >= site.y + 16).toBe(true);
+      }
+      for (const siteLabel of state.siteLabels) {
+        expect(label.right <= siteLabel.left || label.left >= siteLabel.right || label.bottom <= siteLabel.top || label.top >= siteLabel.bottom).toBe(true);
+      }
+      for (const [start, end] of state.leaders) {
+        for (let step = 0; step <= 100; step += 1) {
+          const x = start.x + (end.x - start.x) * step / 100;
+          const y = start.y + (end.y - start.y) * step / 100;
+          expect(x < label.left - 1 || x > label.right + 1 || y < label.top - 1 || y > label.bottom + 1).toBe(true);
+        }
+      }
+    }
     for (let i = 0; i < boxes.length; i += 1) {
       const a = boxes[i];
       expect(a).toBeTruthy();

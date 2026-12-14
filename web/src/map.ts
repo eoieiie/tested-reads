@@ -45,9 +45,11 @@ export function densityLegendLabels(thresholds: number[]): string[] {
 
 type Point = { x: number; y: number };
 type Box = { left: number; right: number; top: number; bottom: number };
+type Segment = { start: Point; end: Point; padding: number };
 
 /** Lay out a route and its labels in canvas pixels. */
-export function routeGeometry(width: number, height: number, spot: Point, origin: Point, zoneWidth: number, castWidth: number) {
+export function routeGeometry(width: number, height: number, spot: Point, origin: Point, zoneWidth: number, castWidth: number,
+  obstacles: { boxes?: readonly Box[]; segments?: readonly Segment[]; withoutRoute?: boolean } = {}) {
   const distance = Math.hypot(spot.x - origin.x, spot.y - origin.y);
   let angle = distance ? Math.atan2(spot.y - origin.y, spot.x - origin.x) : spot.x < width / 2 ? Math.PI : 0;
   if (distance < 54) {
@@ -58,48 +60,78 @@ export function routeGeometry(width: number, height: number, spot: Point, origin
   const direction = { x: Math.cos(angle), y: Math.sin(angle) };
   const tip = { x: spot.x - direction.x * 10, y: spot.y - direction.y * 10 };
   const tail = distance >= 54 ? origin : { x: tip.x - direction.x * 44.01, y: tip.y - direction.y * 44.01 };
-  const disc = { x: spot.x + direction.x * 23, y: spot.y + direction.y * 23 };
+  const disc = obstacles.withoutRoute ? { x: spot.x + 23, y: spot.y } : { x: spot.x + direction.x * 23, y: spot.y + direction.y * 23 };
   const discBox = { left: disc.x - 13, right: disc.x + 13, top: disc.y - 13, bottom: disc.y + 13 };
-  const overlaps = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-  const crossesArrow = (box: Box) => {
-    let low = 0;
-    let high = 1;
-    for (const [start, delta, min, max] of [
-      [tail.x, tip.x - tail.x, box.left - 7, box.right + 7],
-      [tail.y, tip.y - tail.y, box.top - 7, box.bottom + 7],
-    ]) {
-      if (Math.abs(delta) < 1e-9) {
-        if (start < min || start > max) return false;
-      } else {
-        const first = (min - start) / delta;
-        const second = (max - start) / delta;
-        low = Math.max(low, Math.min(first, second));
-        high = Math.min(high, Math.max(first, second));
+  const overlapArea = (a: Box, b: Box) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+    * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const segmentArea = (box: Box, segment: Segment) => {
+    const dx = segment.end.x - segment.start.x;
+    const dy = segment.end.y - segment.start.y;
+    const length = Math.hypot(dx, dy);
+    if (!length) return overlapArea(box, { left: segment.start.x - segment.padding, right: segment.start.x + segment.padding,
+      top: segment.start.y - segment.padding, bottom: segment.start.y + segment.padding });
+    const ux = dx / length * segment.padding;
+    const uy = dy / length * segment.padding;
+    let polygon = [
+      { x: segment.start.x - ux - uy, y: segment.start.y - uy + ux },
+      { x: segment.end.x + ux - uy, y: segment.end.y + uy + ux },
+      { x: segment.end.x + ux + uy, y: segment.end.y + uy - ux },
+      { x: segment.start.x - ux + uy, y: segment.start.y - uy - ux },
+    ];
+    for (const [axis, edge, sign] of [["x", box.left, 1], ["x", box.right, -1], ["y", box.top, 1], ["y", box.bottom, -1]] as const) {
+      const clipped: Point[] = [];
+      for (let i = 0; i < polygon.length; i += 1) {
+        const a = polygon[i];
+        const b = polygon[(i + 1) % polygon.length];
+        const insideA = (a[axis] - edge) * sign >= 0;
+        const insideB = (b[axis] - edge) * sign >= 0;
+        if (insideA) clipped.push(a);
+        if (insideA !== insideB) {
+          const ratio = (edge - a[axis]) / (b[axis] - a[axis]);
+          clipped.push({ x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio });
+        }
       }
+      polygon = clipped;
     }
-    return low <= high;
+    return Math.abs(polygon.reduce((area, point, index) => {
+      const next = polygon[(index + 1) % polygon.length];
+      return area + point.x * next.y - next.x * point.y;
+    }, 0)) / 2;
   };
   const perpendicular = { x: -direction.y, y: direction.x };
-  const placeLabel = (anchor: Point, textWidth: number, directions: Point[], occupied: Box[]): Box => {
+  const placeLabel = (anchor: Point, textWidth: number, directions: Point[], occupied: Box[], aroundRing = false): Box => {
     const boxWidth = Math.min(textWidth, Math.max(0, width - 8));
     const boxHeight = 16;
     const candidates: Box[] = [];
     for (const extra of [0, 12, 24, 40, 64, 96]) {
       for (const vector of directions) {
         const offset = Math.abs(vector.x) * boxWidth / 2 + Math.abs(vector.y) * boxHeight / 2 + 9 + extra;
-        const left = Math.max(4, Math.min(width - 4 - boxWidth, anchor.x + vector.x * offset - boxWidth / 2));
-        const top = Math.max(4, Math.min(height - 4 - boxHeight, anchor.y + vector.y * offset - boxHeight / 2));
+        const left = anchor.x + (aroundRing ? vector.x * (boxWidth / 2 + 14 + extra) : vector.x * offset) - boxWidth / 2;
+        const top = anchor.y + (aroundRing ? vector.y * (boxHeight / 2 + 14 + extra) : vector.y * offset) - boxHeight / 2;
         candidates.push({ left, right: left + boxWidth, top, bottom: top + boxHeight });
       }
     }
-    return candidates.find((box) => !crossesArrow(box) && !occupied.some((other) => overlaps(box, other))) ?? candidates[0];
+    const bounds = { left: 4, right: width - 4, top: 4, bottom: height - 4 };
+    const segments = [...(obstacles.withoutRoute ? [] : [{ start: tail, end: tip, padding: 7 }]), ...(obstacles.segments ?? [])];
+    let best = candidates[0];
+    let bestArea = Infinity;
+    for (const box of candidates) {
+      const area = boxWidth * boxHeight - overlapArea(box, bounds)
+        + occupied.reduce((sum, other) => sum + overlapArea(box, other), 0)
+        + segments.reduce((sum, segment) => sum + segmentArea(box, segment), 0);
+      if (area < 1e-7) return box;
+      if (area < bestArea) { best = box; bestArea = area; }
+    }
+    return best;
   };
-  const routeLabel = placeLabel(tail, zoneWidth, [
+  const occupied = [discBox, ...(obstacles.boxes ?? [])];
+  const routeLabel = obstacles.withoutRoute ? { left: 0, right: 0, top: 0, bottom: 0 } : placeLabel(tail, zoneWidth, [
     { x: -direction.x, y: -direction.y }, perpendicular, { x: -perpendicular.x, y: -perpendicular.y },
-  ], [discBox]);
+  ], occupied);
   const castLabel = placeLabel(spot, castWidth, [
-    perpendicular, { x: -perpendicular.x, y: -perpendicular.y },
-  ], [discBox, routeLabel]);
+    { x: 1, y: 1 }, { x: 0, y: 1 }, { x: -1, y: 1 }, { x: -1, y: 0 },
+    { x: 1, y: -1 }, { x: 0, y: -1 }, { x: -1, y: -1 }, { x: 1, y: 0 },
+  ], obstacles.withoutRoute ? occupied : [...occupied, routeLabel], true);
   return { direction, tip, tail, disc, discBox, routeLabel, castLabel };
 }
 
@@ -158,7 +190,49 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   context.fillStyle = "rgb(16, 16, 18)";
   context.fillRect(0, 0, width, height);
   const labelBoxes: { left: number; right: number; top: number; bottom: number }[] = [];
-  const siteBadges: { x: number; y: number; radius: number }[] = [];
+  const siteBadges = data.sites.map((site) => ({ x: site.u * width, y: site.v * height, radius: 13 }));
+  const targetText = `${selected?.text ?? ""} ${selected?.zone ?? ""}`.toLowerCase();
+  const selectedSiteLetters = new Set<string>();
+  if (selected?.layer?.site) selectedSiteLetters.add(selected.layer.site.toUpperCase());
+  const siteMatch = targetText.match(/\bsite\s+([abc])\b/i);
+  if (siteMatch) selectedSiteLetters.add(siteMatch[1].toUpperCase());
+  if (selected?.site) selectedSiteLetters.add(selected.site.toUpperCase());
+  for (const letter of ["A", "B", "C"]) {
+    if (selected?.zone?.toUpperCase().includes(letter)) selectedSiteLetters.add(letter);
+  }
+  const highlightAllZones = selected?.feature === "f";
+  context.font = "600 13px Barlow, sans-serif";
+  for (const site of data.sites) {
+    const letter = site.letter ?? "";
+    if (highlightAllZones || selectedSiteLetters.has(letter)) {
+      const x = Math.min(width - 42, site.u * width + 17);
+      const y = site.v * height;
+      labelBoxes.push({ left: x - 3, right: x + context.measureText(`Site ${letter}`).width + 3, top: y - 8.5, bottom: y + 8.5 });
+    }
+  }
+  for (const zone of data.zones) {
+    if (!zone.name) continue;
+    const x = zone.u * width;
+    const y = Math.min(height - 15, zone.v * height + 14);
+    const textWidth = context.measureText(zone.name).width;
+    labelBoxes.push({ left: x - textWidth / 2 - 3, right: x + textWidth / 2 + 3, top: y - 3, bottom: y + 16 });
+  }
+  const spot = selected?.layer?.spot;
+  if (spot && !["c", "p_util"].includes(selected?.feature ?? "")) {
+    const spotLabel = spot.name;
+    const x = Math.min(width - 4, spot.u * width + 11);
+    const spotY = spot.v * height;
+    const y = selected?.ability ? spotY >= 27 ? spotY - 15 : spotY + 28 : Math.max(12, spotY - 5);
+    labelBoxes.push({ left: x - 3, right: x + context.measureText(spotLabel).width + 3, top: y - 13, bottom: y + 3 });
+  }
+  const positions = placeMarkers(markers, labelBoxes, width, height, siteBadges);
+  const markerBoxes = positions.flatMap((position) => position ? [{
+    left: position.x - 12, right: position.x + 12, top: position.y - 12, bottom: position.y + 12,
+  }] : []);
+  const markerSegments = positions.flatMap((position, index) => position ? [{
+    start: position, end: { x: markers[index].u * width, y: markers[index].v * height }, padding: 1,
+  }] : []);
+  const siteBoxes = siteBadges.map(({ x, y }) => ({ left: x - 16, right: x + 16, top: y - 16, bottom: y + 16 }));
 
   const grid = Math.max(1, data.grid);
   const cellSizeX = width / grid;
@@ -216,10 +290,11 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     const zone = selected.approach ?? origin?.name ?? "";
     const spotLabel = layer.spot && (["c", "p_util"].includes(selected.feature ?? "") ? `Cast from: ${layer.spot.name}` : layer.spot.name);
     context.font = "600 13px Barlow, sans-serif";
-    const geometry = origin && layer.spot && spotLabel ? routeGeometry(width, height,
-      { x: layer.spot.u * width, y: layer.spot.v * height }, { x: origin.u * width, y: origin.v * height },
-      context.measureText(zone).width, context.measureText(spotLabel).width) : undefined;
-    if (geometry) {
+    const geometry = layer.spot && spotLabel && (origin || ["c", "p_util"].includes(selected.feature ?? "")) ? routeGeometry(width, height,
+      { x: layer.spot.u * width, y: layer.spot.v * height }, origin ? { x: origin.u * width, y: origin.v * height } : { x: layer.spot.u * width, y: layer.spot.v * height },
+      context.measureText(zone).width, context.measureText(spotLabel).width,
+      { boxes: [...labelBoxes, ...siteBoxes, ...markerBoxes], segments: markerSegments, withoutRoute: !origin }) : undefined;
+    if (geometry && origin) {
       const { tail, tip, direction, routeLabel } = geometry;
       const angle = Math.atan2(direction.y, direction.x);
       context.beginPath();
@@ -288,26 +363,12 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     }
   }
 
-  const targetText = `${selected?.text ?? ""} ${selected?.zone ?? ""}`.toLowerCase();
-  const selectedSiteLetters = new Set<string>();
-  if (selected?.layer?.site) selectedSiteLetters.add(selected.layer.site.toUpperCase());
-  const siteMatch = targetText.match(/\bsite\s+([abc])\b/i);
-  if (siteMatch) {
-    selectedSiteLetters.add(siteMatch[1].toUpperCase());
-  }
-  if (selected?.site) selectedSiteLetters.add(selected.site.toUpperCase());
-  for (const letter of ["A", "B", "C"]) {
-    if (selected?.zone?.toUpperCase().includes(letter)) {
-      selectedSiteLetters.add(letter);
-    }
-  }
   const spotMatch = (selected?.text ?? "").match(/\b(?:from|at)\s+(.+?)(?:\s+by\s+(?:0:20|\d+\s+s)|\s+in\s+\d+(?:\/\d+|\s+of\s+(?:the\s+)?\d+)|\s+early\b|$)/i);
   const selectedSpot = spotMatch?.[1]?.trim().toLowerCase();
   const selectedCallouts = data.callouts.filter((callout) => {
     const name = callout.name?.toLowerCase() ?? "";
     return Boolean(selectedSpot && (name === selectedSpot || selectedSpot.includes(name)));
   });
-  const highlightAllZones = selected?.feature === "f";
 
   for (const callout of data.callouts) {
     const highlighted = selectedCallouts.includes(callout);
@@ -320,7 +381,6 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   for (const site of data.sites) {
     const letter = site.letter ?? "";
     const highlighted = highlightAllZones || selectedSiteLetters.has(letter);
-    siteBadges.push({ x: site.u * width, y: site.v * height, radius: 13 });
     context.beginPath();
     context.arc(site.u * width, site.v * height, 10, 0, Math.PI * 2);
     context.fillStyle = "#2C2C31";
@@ -338,7 +398,6 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       const label = `Site ${letter}`;
       const labelX = Math.min(width - 42, site.u * width + 17);
       const labelY = site.v * height;
-      labelBoxes.push({ left: labelX - 3, right: labelX + context.measureText(label).width + 3, top: labelY - 8.5, bottom: labelY + 8.5 });
       context.fillText(label, labelX, labelY);
     }
     context.fillStyle = "#F4F4F6";
@@ -358,11 +417,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     context.fillStyle = "rgba(244,244,246,.75)";
     const x = zone.u * width;
     const y = Math.min(height - 15, zone.v * height + 14);
-    const textWidth = context.measureText(zone.name).width;
-    labelBoxes.push({ left: x - textWidth / 2 - 3, right: x + textWidth / 2 + 3, top: y - 3, bottom: y + 16 });
     context.fillText(zone.name, x, y);
   }
-  const positions = placeMarkers(markers, labelBoxes, width, height, siteBadges);
   for (const [index, marker] of markers.entries()) {
     const originX = marker.u * width;
     const originY = marker.v * height;

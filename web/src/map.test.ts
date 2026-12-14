@@ -1,8 +1,71 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapData } from "./data";
 import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, placeMarkers, routeCallout, routeGeometry } from "./map";
+import haven from "../public/data/maps/haven.json";
 
 describe("map canvas", () => {
+  it("moves the cast label to the next candidate when its preferred position is occupied", () => {
+    const spot = { x: 200, y: 150 };
+    const origin = { x: 300, y: 150 };
+    const preferred = routeGeometry(500, 300, spot, origin, 60, 110);
+    const obstacle = { ...preferred.castLabel, left: preferred.castLabel.right - 2 };
+    const next = routeGeometry(500, 300, spot, origin, 60, 110, { boxes: [obstacle] });
+    expect(next.castLabel).toEqual({ left: 145, right: 255, top: 164, bottom: 180 });
+    const line = { start: { x: obstacle.left, y: obstacle.top }, end: { x: obstacle.right, y: obstacle.bottom }, padding: 1 };
+    expect(routeGeometry(500, 300, spot, origin, 60, 110, { segments: [line] }).castLabel).toEqual(next.castLabel);
+    const routeBlocked = routeGeometry(500, 300, spot, origin, 60, 110, { boxes: [preferred.routeLabel] });
+    expect(routeBlocked.routeLabel).not.toEqual(preferred.routeLabel);
+    expect(routeBlocked.routeLabel.right <= preferred.routeLabel.left || routeBlocked.routeLabel.left >= preferred.routeLabel.right
+      || routeBlocked.routeLabel.bottom <= preferred.routeLabel.top || routeBlocked.routeLabel.top >= preferred.routeLabel.bottom).toBe(true);
+    const fallback = routeGeometry(500, 300, spot, origin, 60, 110, { boxes: [
+      { left: 0, right: 500, top: 0, bottom: 300 }, obstacle,
+    ] });
+    expect(fallback.castLabel).toEqual(next.castLabel);
+    const withoutRoute = routeGeometry(500, 300, spot, spot, 0, 110, { boxes: [obstacle], withoutRoute: true });
+    expect(withoutRoute.castLabel).toEqual({ left: 145, right: 255, top: 164, bottom: 180 });
+  });
+
+  it.each([[404, 508.140625, false], [701.8125, 350.90625, true]] as const)("avoids Haven sites and brief markers at %i by %i", (width, height, brief) => {
+    const spot = haven.callouts.find((callout) => callout.name === "C Garage")!;
+    const origin = haven.callouts.find((callout) => callout.name === "Mid Doors")!;
+    const siteBoxes = haven.sites.map((site) => ({
+      left: site.u * width - 16, right: site.u * width + 16,
+      top: site.v * height - 16, bottom: site.v * height + 16,
+    }));
+    const siteLabels = haven.zones.map((zone) => ({
+      left: zone.u * width - 24, right: zone.u * width + 24,
+      top: Math.min(height - 15, zone.v * height + 14) - 3,
+      bottom: Math.min(height - 15, zone.v * height + 14) + 16,
+    }));
+    const markers = brief ? [spot, haven.callouts.find((callout) => callout.name === "B Site")!] : [];
+    const badges = haven.sites.map((site) => ({ x: site.u * width, y: site.v * height, radius: 13 }));
+    const positions = placeMarkers(markers, siteLabels, width, height, badges);
+    expect(positions).toHaveLength(markers.length);
+    const markerBoxes = positions.map((position) => ({ left: position!.x - 12, right: position!.x + 12, top: position!.y - 12, bottom: position!.y + 12 }));
+    const segments = positions.map((position, index) => ({ start: position!, end: { x: markers[index].u * width, y: markers[index].v * height }, padding: 1 }));
+    const geometry = routeGeometry(width, height, { x: spot.u * width, y: spot.v * height },
+      { x: origin.u * width, y: origin.v * height }, 60, 130, { boxes: [...siteBoxes, ...siteLabels, ...markerBoxes], segments });
+    for (const other of [...siteBoxes, ...siteLabels, ...markerBoxes, geometry.discBox, geometry.routeLabel]) {
+      expect(geometry.castLabel.right <= other.left || geometry.castLabel.left >= other.right
+        || geometry.castLabel.bottom <= other.top || geometry.castLabel.top >= other.bottom).toBe(true);
+    }
+    expect(geometry.castLabel.left).toBeGreaterThanOrEqual(4);
+    expect(geometry.castLabel.right).toBeLessThanOrEqual(width - 4);
+    expect(geometry.castLabel.top).toBeGreaterThanOrEqual(4);
+    expect(geometry.castLabel.bottom).toBeLessThanOrEqual(height - 4);
+    for (let step = 0; step <= 100; step += 1) {
+      const x = geometry.tail.x + (geometry.tip.x - geometry.tail.x) * step / 100;
+      const y = geometry.tail.y + (geometry.tip.y - geometry.tail.y) * step / 100;
+      expect(x < geometry.castLabel.left - 7 || x > geometry.castLabel.right + 7
+        || y < geometry.castLabel.top - 7 || y > geometry.castLabel.bottom + 7).toBe(true);
+      for (const segment of segments) {
+        const markerX = segment.start.x + (segment.end.x - segment.start.x) * step / 100;
+        const markerY = segment.start.y + (segment.end.y - segment.start.y) * step / 100;
+        expect(markerX < geometry.castLabel.left - 1 || markerX > geometry.castLabel.right + 1
+          || markerY < geometry.castLabel.top - 1 || markerY > geometry.castLabel.bottom + 1).toBe(true);
+      }
+    }
+  });
   it("keeps route labels, disc and arrow separated in both directions and near edges", () => {
     const cases = [
       { spot: { x: 300, y: 180 }, origin: { x: 250, y: 145 } },
@@ -146,7 +209,7 @@ describe("map canvas", () => {
       feature: "c",
       layer: { grid: 64, cells: [], spot: { u: 0.25, v: 0.35, name: "A Main" }, site: null },
     });
-    expect(context.fillText).toHaveBeenCalledWith("Cast from: A Main", expect.any(Number), expect.any(Number));
+    expect(context.fillText).toHaveBeenCalledWith("Cast from: A Main", expect.any(Number), expect.any(Number), 30);
     const route = { feature: "c", approach: "A Main", layer: { grid: 64, cells: [] as [number, number, number][], spot: { u: 0.6, v: 0.6, name: "A Site" }, site: null } };
     expect(routeCallout(data, route)).toEqual(data.callouts[0]);
     expect(routeCallout(data, { ...route, approach: "Missing" })).toBeUndefined();
@@ -273,12 +336,14 @@ describe("map canvas", () => {
       layer: { grid: 64, cells: [], spot: { u: 0.5, v: 0.5, name: "C Garage" }, site: null },
     }, [{ number: 3, u: 195 / 320, v: 0.45 }]);
     const spotMarker = vi.mocked(context.fillText).mock.calls.find(([text]) => text === "3")!;
-    expect(context.fillText).toHaveBeenCalledWith("Cast from: C Garage", 171, 95);
+    const castLabel = vi.mocked(context.fillText).mock.calls.find(([text]) => text === "Cast from: C Garage")!;
+    expect(castLabel).toHaveLength(4);
     expect(spotMarker).toBeDefined();
-    const nearestX = Math.max(168, Math.min(spotMarker[1], 254));
-    const nearestY = Math.max(82, Math.min(spotMarker[2], 98));
-    expect(Math.hypot(spotMarker[1] - nearestX, spotMarker[2] - nearestY)).toBeGreaterThanOrEqual(11);
-    expect(context.lineTo).toHaveBeenCalledWith(195, 90);
+    const nearestX = Math.max(castLabel[1], Math.min(spotMarker[1], castLabel[1] + castLabel[3]!));
+    const nearestY = Math.max(castLabel[2] - 8, Math.min(spotMarker[2], castLabel[2] + 8));
+    expect(Math.hypot(spotMarker[1] - nearestX, spotMarker[2] - nearestY)).toBeGreaterThanOrEqual(12);
+    expect(spotMarker.slice(1)).toEqual([195, 90]);
+    expect(context.lineTo).not.toHaveBeenCalled();
   });
 
   it("draws small layers as count-sized solid dots with labels", () => {
