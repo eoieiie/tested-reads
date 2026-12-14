@@ -62,11 +62,29 @@ def test_render_numbers_reports_public_card_scope_without_significance() -> None
     text = render_numbers(index)
     assert "other Use today kinds are counted, not scored" in text
     assert "7 of 10 Use today utility reads had a cast" in text
-    assert "15 reads on 11 team-maps" in text
-    assert "2 utility on another map, 1 attack plans, 1 weak spots, 1 other" in text
+    assert "Use today held 15 reads:" in text
+    assert "team-maps" not in text
+    assert "2 utility on another map, 1 attack plan, 1 weak spot, 1 other" in text
     assert "31 card-rounds over 22 distinct rounds in 4 matches" in text
+    del result["team_maps"]
+    assert "Public-card test scope:" in render_numbers(index)
     del result["unique_rounds"]
     assert "Public-card test scope:" not in render_numbers(index)
+
+
+def test_render_numbers_scope_singular_and_zero_counts() -> None:
+    """Use singular nouns only for exactly one and retain zero counts."""
+    index = _index()
+    index["public_card_test"] = {"gc": {"use_today": {
+        "cards": 1, "use_today_reads": 1, "card_rounds": 1, "unique_rounds": 1, "matches": 1,
+        "use_today_by_kind": {"utility_on_map": 1, "utility_other_map": 0,
+                              "attack_plan": 0, "weak_spot": 2, "other": 0},
+    }}}
+    text = render_numbers(index)
+    assert "1 of 1 Use today utility read had a cast" in text
+    assert "Use today held 1 read:" in text
+    assert "0 utility on another map, 0 attack plans, 2 weak spots, 0 other" in text
+    assert "1 card-round over 1 distinct round in 1 match" in text
 
 
 def test_main_prints_markdown_from_supplied_fake_index(tmp_path: Path, capsys) -> None:

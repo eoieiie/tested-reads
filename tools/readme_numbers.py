@@ -75,14 +75,17 @@ def render_numbers(index: dict[str, Any]) -> str:
         keys = ("utility_on_map", "utility_other_map", "attack_plan", "weak_spot", "other")
         if not (isinstance(kinds, dict) and all(isinstance(kinds.get(key), int) for key in keys)
                 and all(isinstance(result.get(key), int) for key in
-                        ("cards", "team_maps", "use_today_reads", "card_rounds", "unique_rounds", "matches"))):
+                        ("cards", "use_today_reads", "card_rounds", "unique_rounds", "matches"))):
             continue
         scopes.append(
-            f"{label}: {result['cards']:,} of {kinds['utility_on_map']:,} Use today utility reads had a cast in the held-out match "
-            f"(Use today held {result['use_today_reads']:,} reads on {result['team_maps']:,} team-maps: "
+            f"{label}: {result['cards']:,} of {kinds['utility_on_map']:,} Use today utility read{'s' if kinds['utility_on_map'] != 1 else ''} had a cast in the held-out match "
+            f"(Use today held {result['use_today_reads']:,} read{'s' if result['use_today_reads'] != 1 else ''}: "
             f"{kinds['utility_on_map']:,} utility on the map, {kinds['utility_other_map']:,} utility on another map, "
-            f"{kinds['attack_plan']:,} attack plans, {kinds['weak_spot']:,} weak spots, {kinds['other']:,} other); "
-            f"{result['card_rounds']:,} card-rounds over {result['unique_rounds']:,} distinct rounds in {result['matches']:,} matches"
+            f"{kinds['attack_plan']:,} attack plan{'s' if kinds['attack_plan'] != 1 else ''}, "
+            f"{kinds['weak_spot']:,} weak spot{'s' if kinds['weak_spot'] != 1 else ''}, {kinds['other']:,} other); "
+            f"{result['card_rounds']:,} card-round{'s' if result['card_rounds'] != 1 else ''} over "
+            f"{result['unique_rounds']:,} distinct round{'s' if result['unique_rounds'] != 1 else ''} in "
+            f"{result['matches']:,} match{'es' if result['matches'] != 1 else ''}"
         )
     if scopes:
         lines.append("Public-card test scope: Only on-map utility cast reads with a cast in the held-out match are scored; "

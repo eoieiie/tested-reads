@@ -10,7 +10,7 @@ Route in: Mid Doors · 6 of 11 attacker moves into C Garage in FlyQuest Red's de
 
 ## What it does
 
-- Use today cards show the signal, its k/n sample count, and the league rate.
+- Use today cards lead with a conditional response, then the rate against the league (for example 63% vs league 20%), k of n rounds, the number of matches and, where movement data shows one, the route in with its attacker-move count.
 - Each card has a map layer so coaches can see where a tendency appears.
 - Rounds to watch link signals to specific rounds for review.
 - The Operator view summarizes where opposing Operator players hold.
@@ -32,11 +32,15 @@ Each utility read is built from earlier matches and tested on the team's latest 
 
 Utility cast-from positions show where the player stood, not where the ability landed. Approaches use attacker movement into that callout between the 20-, 30-, and 40-second samples, preferring rounds against the opponent and falling back to league-wide movement. An approach requires at least 10 eligible transitions and a 40% share; spawn, site, parent-area and unchanged origins, and transitions at or after a recorded plant are excluded.
 
+The public-card and first-screen tests choose cards with the same selection code as the app's Use today (pipeline/selection.py), using only matches before each held-out match.
+
 Prediction test without public-card selection thresholds: utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.2 pp in Game Changers (95% CI +2.8 pp to +9.5 pp).
 
 Public-card test of selected cards on eligible casts in the latest match (series-cluster bootstrap intervals): VCT: 79 cards, 615 rounds (card-rounds), 43.6% hit rate versus 21.3% league baseline, +22.3 pp (95% CI +16.1 pp to +27.9 pp); 79 of 109 selected cards had an eligible cast in the latest match; Game Changers: 56 cards, 455 rounds (card-rounds), 51.0% hit rate versus 22.1% league baseline, +28.9 pp (95% CI +20.6 pp to +35.7 pp); 56 of 74 selected cards had an eligible cast in the latest match.
 
 First-screen test: Use today cards picked from earlier matches held in the team's latest match: VCT: 43.0% versus 20.5% league baseline, +22.5 pp (95% CI +15.8 pp to +28.7 pp); 73 of 100 first-screen cards had an eligible cast in the latest match; Game Changers: 53.3% versus 23.0% league baseline, +30.3 pp (95% CI +20.7 pp to +38.5 pp); 52 of 70 first-screen cards had an eligible cast in the latest match.
+
+Public-card test scope: Only on-map utility cast reads with a cast in the held-out match are scored; other Use today kinds are counted, not scored. VCT: 73 of 100 Use today utility reads had a cast in the held-out match (Use today held 247 reads: 100 utility on the map, 127 utility on another map, 4 attack plans, 16 weak spots, 0 other); 567 card-rounds over 349 distinct rounds in 40 matches; Game Changers: 52 of 70 Use today utility reads had a cast in the held-out match (Use today held 160 reads: 70 utility on the map, 82 utility on another map, 1 attack plan, 7 weak spots, 0 other); 424 card-rounds over 251 distinct rounds in 25 matches.
 
 Other-team check: They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.
 
