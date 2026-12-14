@@ -632,19 +632,23 @@ if (mount) {
         const coverage = formatMatchCoverage(item.matches_seen);
         const note = coachProfile.notes[coachKeyFor(item)];
         const evidence = formatBriefEvidence(item.watch ?? []);
+        const [comparison, count] = formatRecommendationStat(item).split(" · ");
+        const rate = formatPercent(item.rate);
+        const planParts = plan.match(/^(If .+?,\s+)(.+)$/i);
         return `<article class="brief-card">
-          <div class="brief-card-heading"><span class="brief-card-number">${index + 1}.</span> ${abilityIcon(item.ability, 18)}<h3>${escapeHtml(headline)}</h3>${item.agent ? agentBadge(item.agent) : ""}</div>
-          <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</p>
+          <div class="brief-card-heading"><span class="brief-card-number">${index + 1}<span class="visually-hidden">.</span></span> <span class="ability-well" style="background:${abilityColors[abilityIconKind(item.ability)]}24">${abilityIcon(item.ability, 18)}</span><h3>${escapeHtml(headline)}</h3>${item.agent ? agentBadge(item.agent) : ""}</div>
+          <p class="brief-stat"><span class="brief-rate">${escapeHtml(rate)}</span><span class="brief-comparison">${escapeHtml(comparison.slice(rate.length))}</span> <span class="brief-count">· ${escapeHtml(count)}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</span></p>
+          <div class="brief-bars" aria-hidden="true"><span>${escapeHtml(teamData!.team)}</span><span class="brief-bar"><i style="width:${Math.max(0, Math.min(100, (item.rate || 0) * 100))}%"></i></span><span>League</span><span class="brief-bar league"><i style="width:${Math.max(0, Math.min(100, (item.league_rate || 0) * 100))}%"></i></span></div>
           ${formatRoute(item, teamData!.team) ? `<p class="utility-route">${escapeHtml(formatRoute(item, teamData!.team))}</p>` : ""}
           ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
-          ${plan ? `<p>${escapeHtml(plan)}</p>` : ""}
-          ${also.map((entry) => `<p class="brief-also">${escapeHtml(formatAlsoItem(entry, isSelfScout))}</p>`).join("")}
+          ${plan ? `<p class="brief-plan">${planParts ? `<span class="plan-condition">${escapeHtml(planParts[1])}</span><span class="plan-action">${escapeHtml(planParts[2])}</span>` : `<span class="plan-action">${escapeHtml(plan)}</span>`}</p>` : ""}
+          ${also.map((entry) => `<p class="brief-also">${abilityIcon(entry.ability, 14)}${escapeHtml(formatAlsoItem(entry, isSelfScout))}</p>`).join("")}
           <p class="brief-evidence">Evidence: ${escapeHtml(evidence.length ? evidence.join("; ") : "0 round references")}</p>
           ${note ? `<p class="brief-coach-note">Note · ${escapeHtml(note)}</p>` : ""}
         </article>`;
       }).join("");
       mount.innerHTML = `<main class="brief-page">
-        <header class="brief-header">${appLogo()}<div><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1><p class="selection-period">${escapeHtml(matchPeriod)}</p></div><button class="brief-print" data-action="print-brief">Print</button></header>
+        <header class="brief-header">${appLogo()}<div class="brief-title"><span class="brief-brand">Tested Reads</span><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1></div><p class="selection-period">${escapeHtml(matchPeriod)}</p><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}</section>
           <section class="brief-map"><h2>Use today on the map</h2><canvas id="brief-map" data-render="${briefRenderMode}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
         </div>

@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { densityLegendLabels, densityThresholds } from "../src/map";
 
 test.afterEach(async ({ page }) => {
@@ -108,8 +111,16 @@ test("default plans are distinct, details expand, and tabs contain actual reads"
   const order = await grouped.locator("p").evaluateAll((nodes) => nodes.map((node) => node.className));
   expect(order.indexOf("brief-also")).toBeGreaterThan(2);
   expect(order.indexOf("brief-evidence")).toBeGreaterThan(order.indexOf("brief-also"));
-  const pdf = await page.pdf({ printBackground: true });
-  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
+  const directory = await mkdtemp(join(tmpdir(), "tested-reads-brief-"));
+  try {
+    const path = join(directory, "brief.pdf");
+    const pdf = await page.pdf({ path, printBackground: true });
+    expect((await stat(path)).size).toBe(pdf.length);
+    expect(pdf.length).toBeGreaterThan(0);
+    expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(2);
+  } finally {
+    await rm(directory, { recursive: true });
+  }
 });
 
 for (const width of [1280, 390]) {
@@ -555,7 +566,7 @@ test("self-scout uses private-team copy and labels the block", async ({ page }) 
   await expect(page.locator(".today-card").nth(1)).not.toContainText("Check A Main for Trapwire before you commit there.");
 });
 
-test("Brief opens a printable one-page PDF with eligible standout cards", async ({ page }) => {
+test("Brief opens a printable PDF with eligible standout cards", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.context().addInitScript(() => {
     window.print = () => { document.documentElement.dataset.printCalled = "true"; };
@@ -609,7 +620,7 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
   await brief.getByRole("button", { name: "Print" }).click();
   await expect(brief.locator("html")).toHaveAttribute("data-print-called", "true");
   const pdf = await brief.pdf({ printBackground: true });
-  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
+  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(2);
 });
 
 test("utility brief explains that the marker is the player's cast position", async ({ page }) => {

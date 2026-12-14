@@ -61,10 +61,15 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await expect(cards.first().locator(".player-habit h4")).toContainText("on Breach");
   await expect(cards.first().getByLabel("Goal start")).toHaveValue("2025-08-31");
   await expect(cards.first()).toContainText("Data through 2025-04-12");
+  await expect(cards.first().locator(".roster-meta .agent-badge")).toHaveCount(2);
   await page.evaluate(() => {
     document.body.classList.add("printing-player");
     document.querySelector(".roster-card")!.classList.add("print-player-target");
   });
+  await page.emulateMedia({ media: "print" });
+  await expect(cards.first().locator(".roster-meta .agent-badge").first()).toBeVisible();
+  await expect(cards.first()).toHaveCSS("background-color", "rgb(23, 23, 26)");
+  await expect(cards.first().locator("h3")).toHaveCSS("font-size", "36px");
   const pdf = await page.pdf({ printBackground: true });
   expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
 });
@@ -75,7 +80,7 @@ test("brief shows three numbered cast-from markers matching its list", async ({ 
     const response = await route.fetch();
     const data = await response.json();
     data.today = [1, 2, 3].slice(0, markerCount).map((number) => ({
-      feature: "c", title: `Fake setup ${number}`, spot: "A Main", side: "their_defence", k: 7, n: 10, score: 4 - number,
+      feature: "c", title: `Fake setup ${number}`, spot: "A Main", side: "their_defence", k: 7, n: 10, rate: 0.7, league_rate: 0.2, score: 4 - number,
       plan: "Clear the setup.", watch: [1, 2, 3].map((round_number) => ({ opponent: "Fake Rival", event: "Fake Event", map_number: 2, round_number })),
       layer: { grid: 64, cells: [], site: null, spot: { name: "A Main", u: number / 5, v: number / 5 } },
     }));
@@ -86,6 +91,19 @@ test("brief shows three numbered cast-from markers matching its list", async ({ 
   await expect(page.locator("#brief-map")).toHaveAttribute("data-markers", "1,2,3");
   await expect(page.locator(".brief-card-number")).toHaveText(["1.", "2.", "3."]);
   await expect(page.locator(".brief-card h3")).toHaveText(["Fake setup 1", "Fake setup 2", "Fake setup 3"]);
+  await expect(page.locator(".brief-header .app-logo")).toBeVisible();
+  for (const card of await page.locator(".brief-card").all()) {
+    await expect(card.locator(".brief-card-heading .ability-icon")).toHaveCount(1);
+    await expect(card.locator(".brief-rate")).toHaveText("70%");
+  }
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".brief-page")).toHaveCSS("background-color", "rgb(11, 11, 13)");
+  for (const card of await page.locator(".brief-card").all()) {
+    await expect(card).toHaveCSS("break-inside", "avoid");
+    await expect(card).toHaveCSS("print-color-adjust", "exact");
+    await expect(card).toHaveCSS("border-top-width", "0px");
+  }
+  await page.emulateMedia({ media: "screen" });
   await expect(page.locator(".brief-evidence").first()).toContainText("vs Fake Rival · Fake Event · Map 2 · Rounds 1 and 2");
   await expect(page.locator(".brief-legend")).toContainText("1-3: cast from, numbered as in the list");
   for (const [count, legend] of [[2, "1-2"], [1, "1"]] as const) {

@@ -1790,3 +1790,71 @@ dialog p {
   }
 }
 }
+
+/* Brief surfaces are shared by the screen and browser-generated PDF. */
+.brief-page, .brief-page * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.brief-page { min-width: 0; padding: 28px 32px; gap: 20px; background: var(--bg); color: var(--ink); font: 400 15px/1.4 Barlow, sans-serif; }
+.brief-header { justify-content: flex-start; align-items: center; gap: 12px; border: 0; }
+.brief-header .app-logo { width: 32px; height: 32px; flex: 0 0 32px; }
+.brief-title { min-width: 0; }
+.brief-brand { display: block; color: var(--ink); font: 700 16px/1.1 'Barlow Condensed', sans-serif; }
+.brief-header .eyebrow { margin: 3px 0; color: var(--ink-2); font-size: 12px; }
+.brief-header h1 { margin: 0; font: 700 36px/1.05 'Barlow Condensed', sans-serif; }
+.brief-header .selection-period { margin: 0 0 0 auto; color: var(--ink-2); font: 600 16px 'Barlow Condensed', sans-serif; text-align: right; }
+.brief-print { flex: 0 0 auto; padding: 9px 16px; border: 0; border-radius: 10px; background: var(--face-2); color: var(--ink); font: 600 14px Barlow, sans-serif; }
+.brief-layout { align-items: start; gap: 20px; }
+.brief-items { gap: 10px; }
+.brief-items h2, .brief-map h2 { margin: 0 0 4px; font: 700 20px 'Barlow Condensed', sans-serif; }
+.brief-card, .brief-card:last-child { padding: 16px; border: 0; border-radius: 14px; background: var(--face); break-inside: avoid; }
+.brief-card-heading { display: flex; align-items: center; gap: 8px; }
+.brief-card-heading .ability-well { display: inline-flex; width: 36px; height: 36px; flex: 0 0 36px; align-items: center; justify-content: center; border-radius: 12px; }
+.brief-card-number { display: inline-flex; width: 26px; height: 26px; flex: 0 0 26px; align-items: center; justify-content: center; border-radius: 50%; background: var(--hot); color: var(--bg); font: 700 16px 'Barlow Condensed', sans-serif; }
+.brief-card h3 { flex: 1; min-width: 0; margin: 0; color: var(--ink); font: 600 16px/1.25 Barlow, sans-serif; }
+.brief-card p { margin: 6px 0 0; font-size: 14px; line-height: 1.35; }
+.brief-card .brief-stat { color: var(--ink-2); font-weight: 400; }
+.brief-rate { color: var(--hot); font: 700 48px/1 'Barlow Condensed', sans-serif; }
+.brief-comparison { font: 600 20px 'Barlow Condensed', sans-serif; }
+.brief-count { color: var(--ink-2); font-size: 12.5px; }
+.brief-bars { display: grid; grid-template-columns: minmax(60px, auto) minmax(0, 1fr); align-items: center; gap: 4px 10px; margin: 6px 0; color: var(--ink-2); font-size: 12.5px; }
+.brief-bar { height: 8px; overflow: hidden; border-radius: 4px; background: var(--face-2); }
+.brief-bar i { display: block; height: 100%; border-radius: inherit; background: var(--hot); }
+.brief-bar.league i { background: var(--league); }
+.brief-plan .plan-condition, .brief-plan .plan-action { display: block; }
+.brief-plan .plan-condition { color: var(--ink-2); }
+.brief-plan .plan-action { margin-top: 3px; font-weight: 600; }
+.brief-plan .plan-action::first-letter { text-transform: uppercase; }
+.brief-card .brief-also, .brief-card .brief-evidence, .brief-card .brief-coach-note, .brief-card .utility-route { color: var(--ink-2); font-size: 12.5px; }
+.brief-also .ability-icon { margin-right: 5px; vertical-align: middle; }
+.brief-map canvas { width: 100%; height: auto; min-height: 300px; flex: none; border: 0; border-radius: 12px; background: #101012; }
+.brief-map .legend-title, .brief-legend { margin: 8px 0 0; color: var(--ink-2); font-size: 12.5px; }
+.brief-notice { padding: 0; border: 0; color: var(--ink-2); font-size: 10.5px; }
+.brief-page .agent-badge, body.printing-player .agent-badge { display: inline-flex; width: 26px; height: 26px; flex: 0 0 26px; align-items: center; justify-content: center; border-radius: 50%; font: 700 11px 'Barlow Condensed', sans-serif; vertical-align: middle; }
+
+@media screen {
+  :root { --muted: var(--ink-2); }
+  .brand strong, .eyebrow, .metric-count, .utility-route, .today-seen, .map-legend, .legend-title, .map-caption, footer, .status-chip, .status-chip.changing, .operator-summary .method-note, .watch-row-meta, .watch-row-note, dialog .legal-notice { color: var(--ink-2); }
+  @media (max-width: 700px) {
+    .brief-page { padding: 20px 0; }
+    .brief-header { flex-wrap: wrap; }
+    .brief-header .selection-period { margin-left: 44px; }
+    .brief-layout { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
+@page { size: A4 landscape; margin: 0; }
+@media print {
+  :root { color: var(--ink); background: var(--bg); font: 400 15px/1.4 Barlow, sans-serif; }
+  body, #app { min-height: 0; background: var(--bg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #app { width: 100%; margin: 0; padding: 0; }
+  .brief-page { height: auto; min-height: 100vh; padding: 10mm; gap: 5mm; overflow: visible; }
+  .brief-layout { height: auto; flex: none; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 5mm; }
+  .brief-items { overflow: visible; }
+  .brief-card { break-inside: avoid; }
+  .brief-print { display: none; }
+  body.printing-player, body.printing-player * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.printing-player #app { padding: 10mm; }
+  body.printing-player .print-player-target { padding: 20px; border: 0; border-radius: 14px; background: var(--face); color: var(--ink); font: 400 14px/1.4 Barlow, sans-serif; }
+  body.printing-player .print-player-target h3 { margin: 0; font: 700 36px 'Barlow Condensed', sans-serif; }
+  body.printing-player .print-player-target .roster-meta, body.printing-player .player-status, body.printing-player .player-brief-line strong { color: var(--ink-2); }
+  body.printing-player .player-habit { padding: 12px; border-radius: 12px; background: var(--face-2); }
+}
