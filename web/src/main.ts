@@ -226,7 +226,7 @@ if (mount) {
   };
 
   const coachKeyFor = (item: RecommendationItem): string =>
-    cardKey(teamData?.team ?? state?.team ?? "", state?.map ?? "", item);
+    cardKey(state?.team ?? "", state?.map ?? "", item);
 
   const coachActions = (item: RecommendationItem): string => {
     const key = coachKeyFor(item);
@@ -296,7 +296,7 @@ if (mount) {
 
   const recommendationList = (items: RecommendationItem[], today: RecommendationItem[]): string => {
     const visible = items.filter((item) => !coachProfile.hidden?.includes(coachKeyFor(item)));
-    const ranked = teamData && state ? rankCards(visible, teamData.team, state.map, coachProfile) : visible;
+    const ranked = teamData && state ? rankCards(visible, state.team, state.map, coachProfile) : visible;
     const todayKeys = new Set(today.map(keyForItem));
     const primaryByKey = new Map(groupTodayItems(today).flatMap(({ item, also }) => also.map((entry) => [keyForItem(entry), keyForItem(item)])));
     return `${ranked.map((item, index) => (state?.view === "utility" || state?.view === "attack") && todayKeys.has(keyForItem(item))
@@ -491,8 +491,8 @@ if (mount) {
     if (!mount || !index || !teamData || !mapData || !state) return;
     const team = visibleTeam();
     const maps = team?.maps ?? [];
-    const today = selectExportedUseToday(teamData.today, teamData.team, state.map, coachProfile, [...teamData.utility, ...teamData.weak_spots, ...teamData.attack_plan]);
-    const todayContext = `${teamData.team}|${state.map}`;
+    const today = selectExportedUseToday(teamData.today, state.team, state.map, coachProfile, [...teamData.utility, ...teamData.weak_spots, ...teamData.attack_plan]);
+    const todayContext = `${state.team}|${state.map}`;
     const todayOrder = JSON.stringify(today.map(keyForItem));
     if (todayContext !== lastTodayContext) {
       movedOutItems = [];
@@ -521,7 +521,7 @@ if (mount) {
     lastTodayItems = today;
     const originalToday = teamData.today;
     const todayPanelItem = today.find((item) => keyForItem(item) === state?.item);
-    const hasRoster = Boolean(rosterData?.roster?.length && !teamData.self_scout && !/^cloud9(?:\s|$)/i.test(teamData.team));
+    const hasRoster = Boolean(rosterData?.roster?.length && !teamData.self_scout);
     const currentItemKey = state.item;
     selectedRecommendation = [
       ...teamData.today,
@@ -609,7 +609,7 @@ if (mount) {
     const matchPeriod = formatMatchPeriod(teamData.data_period);
 
     if (state.view === "brief") {
-      const briefGroups = groupTodayItems(selectBriefItems(teamData, coachProfile));
+      const briefGroups = groupTodayItems(selectBriefItems(teamData, state.team, coachProfile));
       const briefItems = briefGroups.map(({ item }) => item);
       const topItem = briefItems[0];
       const isSelfScout = teamData.self_scout;
@@ -673,8 +673,8 @@ if (mount) {
     const profileActive = Boolean(coachProfile.prep_first || coachProfile.events.length || coachProfile.pins.length);
     const comparison = [...new Map([...beforeProfileItems, ...today, ...movedOutItems].map((item) => [keyForItem(item), item])).values()];
     const neutralProfile = { ...coachProfile, prep_first: null, events: [], pins: [] };
-    const scoreOrder = rankCards(comparison, teamData.team, state.map, beforeProfile ?? neutralProfile).map(keyForItem);
-    const weightedOrder = rankCards(comparison, teamData.team, state.map, coachProfile).map(keyForItem);
+    const scoreOrder = rankCards(comparison, state.team, state.map, beforeProfile ?? neutralProfile).map(keyForItem);
+    const weightedOrder = rankCards(comparison, state.team, state.map, coachProfile).map(keyForItem);
     const reasonForToday = (item: RecommendationItem): Parameters<typeof positionReason>[5] => {
       if (!profileActive) return undefined;
       const key = keyForItem(item);
@@ -685,8 +685,8 @@ if (mount) {
     };
     const renderTodayCard = ({ item, also }: typeof todayGroups[number]): string => todayCard(item, "today", originalToday.indexOf(item) !== today.indexOf(item), reasonForToday(item), also);
     const todayContent = `${onMapToday.length ? `<div class="today-grid on-map-grid" style="--today-columns: ${onMapToday.length}">${onMapToday.map(renderTodayCard).join("")}</div>` : ""}${otherMapToday.length ? `<h2 class="other-maps-heading">From their other maps</h2><div class="today-grid other-map-grid">${otherMapToday.map(renderTodayCard).join("")}</div>` : ""}`;
-    const movedOut = movedOutItems.filter((item) => !coachProfile.hidden?.includes(coachKeyFor(item))).map((item) => `<p class="moved-out">Moved out of Use today: ${escapeHtml(formatCardHeadline(item))} · ${escapeHtml(profileActive ? positionReason(item, teamData!.team, state!.map, coachProfile, true, { position: "out", profileMoved: scoreOrder.indexOf(keyForItem(item)) !== weightedOrder.indexOf(keyForItem(item)) }) : "the original selection was restored")}</p>`).join("");
-    const hidden = (coachProfile.hidden ?? []).filter((key) => key.startsWith(`${teamData!.team}|${state!.map}|`));
+    const movedOut = movedOutItems.filter((item) => !coachProfile.hidden?.includes(coachKeyFor(item))).map((item) => `<p class="moved-out">Moved out of Use today: ${escapeHtml(formatCardHeadline(item))} · ${escapeHtml(profileActive ? positionReason(item, state!.team, state!.map, coachProfile, true, { position: "out", profileMoved: scoreOrder.indexOf(keyForItem(item)) !== weightedOrder.indexOf(keyForItem(item)) }) : "the original selection was restored")}</p>`).join("");
+    const hidden = (coachProfile.hidden ?? []).filter((key) => key.startsWith(`${state!.team}|${state!.map}|`));
     const group = index.groups.vct.some((entry) => entry.slug === state!.team) ? "vct" : "gc";
     const difference = index.headline[group].difference;
     const holder = teamData.operator?.fallback === "all_maps" ? teamData.operator.all_maps?.main_holder : teamData.operator?.main_holder;

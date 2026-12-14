@@ -54,9 +54,9 @@ export function formatAlsoItem(item: RecommendationItem, selfScout = false): str
   return `Also from ${item.spot}: ${ability} · ${formatPercent(item.rate)} vs league ${formatPercent(item.league_rate)} (${item.k} of ${item.n} rounds).${action ? ` ${action}` : ""}`;
 }
 
-export function selectBriefItems(team: TeamMapData, profile?: CoachProfile): RecommendationItem[] {
+export function selectBriefItems(team: TeamMapData, teamSlug: string, profile?: CoachProfile): RecommendationItem[] {
   const source = profile
-    ? selectExportedUseToday(team.today, team.team, team.map, profile, [...team.utility, ...team.weak_spots, ...team.attack_plan])
+    ? selectExportedUseToday(team.today, teamSlug, team.map, profile, [...team.utility, ...team.weak_spots, ...team.attack_plan])
     : team.today;
   const uniqueItems = source.filter((item, index) =>
     source.findIndex((candidate) =>

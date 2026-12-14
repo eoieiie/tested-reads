@@ -172,7 +172,8 @@ def test_export_writes_roster_and_matches_exported_cards(fake_rounds: list[dict]
     index = json.loads((destination / "index.json").read_text())
     document = json.loads((destination / index["players"]["vct"]).read_text())
     team = json.loads((destination / "teams" / "cloud9" / "fakemapa.json").read_text())
-    assert set(document) == {"group", "team", "roster"}
+    assert set(document) == {"group", "team", "roster", "scope"}
+    assert document["scope"] == {"matches": 1, "start": "2026-01-01", "end": "2026-01-01"}
     assert len(document["roster"]) == 5
     player = next(player for player in document["roster"] if player["player"] == "Player01")
     assert set(player) == {"player", "agents", "lanes", "habits", "last_match", "defence_samples"}
@@ -237,5 +238,5 @@ def test_export_prunes_only_stale_known_player_files(fake_rounds: list[dict], tm
     info = {"fake-series-01": {"event": "VCT Fake", "scheduled_start": "2026-01-01T00:00:00Z"}}
     export_data(fake_rounds, _ZONES, _CALLOUTS, {}, {}, {"fake-series-01": "vct"}, info, destination)
     assert (players / "cloud9.json").is_file()
-    assert json.loads((players / "cloud9-gc.json").read_text()) == {"team": "Cloud9 GC", "group": "gc", "roster": []}
+    assert json.loads((players / "cloud9-gc.json").read_text()) == {"team": "Cloud9 GC", "group": "gc", "roster": [], "scope": {"matches": 0, "start": None, "end": None}}
     assert (players / "unrelated.json").is_file()

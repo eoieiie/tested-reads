@@ -17,6 +17,7 @@ from pipeline.extract import extract_series
 from pipeline.export import (
     ExportError,
     _choose_default_team_map,
+    _cloud9_series_opponents,
     _item_layer,
     _map_layer,
     _operator_layers,
@@ -616,10 +617,83 @@ def test_export_adds_situations_profiles_and_preserves_existing_fields(tmp_path:
     assert set(team) - set(before_team) == {"situations", "comps"}
     assert set(map_data) - set(before_map) == {"league_situations"}
     assert map_data["league_situations"]["gc"] is None
-    assert set(profile) == {"map_pool", "after_timeout", "league_after_timeout", "veto"}
+    assert set(profile) == {"map_pool", "after_timeout", "league_after_timeout", "veto", "scope"}
     assert result["profiles"] == 2
     assert result["plant_violations"] == 0
     assert result["largest_new_file_bytes"] > 0
+    assert result["name_fallback_matches"] >= 2
+
+
+def test_export_distinguishes_same_named_teams_and_scopes(tmp_path: Path) -> None:
+    """Keep same-named teams separate while exposing only aggregate scope."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=2, rounds_per_game=9, maps=("testmap", "othermap"))
+    rounds = extract_series(source)
+    for row in rounds:
+        for player in row["players"].values():
+            player["side"] = "defender" if (player["team_id"] == "fake-t1") == (row["round_number"] <= 5) else "attacker"
+    zones = {name: _ZONES["testmap"] for name in ("testmap", "othermap")}
+    callouts = {name: _CALLOUTS["testmap"] for name in zones}
+    metrics = {"vct": {"habits": [], "operator_presets": []}, "gc": {}}
+    for identifier, count, label in (("fake-t1", 5, "first"), ("fake-t2", 4, "second")):
+        for map_name in zones:
+            metrics["vct"]["habits"].append({
+                "team": "Shared", "team_id": identifier, "map": map_name, "player": label,
+                "agent": "jett", "zone": "A", "k": 10, "n": 10, "league_k": 0, "league_n": 10,
+            })
+            metrics["vct"]["operator_presets"].append({
+                "team": "Shared", "team_id": identifier, "map": map_name,
+                "defence_rounds": {"operator_n": count},
+                "all_maps": {"defence_rounds": {"operator_n": count * 2}},
+            })
+    info = {"fake-series-01": {"date": "2026-01-01"}}
+    result = export_data(
+        rounds, zones, callouts, metrics, {}, {"fake-series-01": "vct"}, info, tmp_path,
+        team_metadata_names={"fake-t1": "Shared", "fake-t2": "Shared"},
+    )
+    index = json.loads((tmp_path / "index.json").read_text())
+    entries = index["groups"]["vct"]
+    documents = [json.loads((tmp_path / "teams" / entry["slug"] / "testmap.json").read_text()) for entry in entries]
+    assert sorted(document["operator"]["defence_rounds"]["operator_n"] for document in documents) == [4, 5]
+    assert {document["habits"][0]["player"] for document in documents} == {"first", "second"}
+    assert all(document["operator_scope"]["rounds"] == document["operator"]["defence_rounds"]["operator_n"] for document in documents)
+    assert all(document["operator_all_maps_scope"]["rounds"] == document["operator"]["all_maps"]["defence_rounds"]["operator_n"] for document in documents)
+    assert sorted(document["operator_all_maps_scope"]["rounds"] for document in documents) == [8, 10]
+    assert all(document["operator_all_maps_scope"]["matches"] == 1 for document in documents)
+    assert all(json.loads((tmp_path / "teams" / entry["slug"] / "profile.json").read_text())["scope"] == {"matches": 1, "start": "2026-01-01", "end": "2026-01-01"} for entry in entries)
+    assert json.loads((tmp_path / "players" / "cloud9.json").read_text())["scope"] == {"matches": 0, "start": None, "end": None}
+    assert all('"team_id"' not in path.read_text() for path in tmp_path.rglob("*.json"))
+    assert result["name_collisions"] == 1
+    assert result["name_fallback_matches"] == 0
+    assert result["public_team_id_keys"] == 0
+    assert result["scope_operator_all_maps_matches"] == result["scope_operator_all_maps_team_maps"] == 4
+    target_slug = next(entry["slug"] for entry, document in zip(entries, documents) if document["operator_scope"]["rounds"] == 5)
+    for preset in metrics["vct"]["operator_presets"]:
+        if preset["team_id"] == "fake-t1":
+            preset.pop("all_maps")
+    export_data(
+        rounds, zones, callouts, metrics, {}, {"fake-series-01": "vct"}, info, tmp_path,
+        team_metadata_names={"fake-t1": "Shared", "fake-t2": "Shared"}, preserve_existing=True,
+    )
+    updated = json.loads((tmp_path / "teams" / target_slug / "testmap.json").read_text())
+    assert "all_maps" not in updated["operator"]
+    assert "operator_all_maps_scope" not in updated
+
+
+def test_opponent_history_distinguishes_same_named_teams(tmp_path: Path) -> None:
+    """Only the selected team ID determines which matches and opponents count."""
+    source = tmp_path / "fake.zst"
+    make_fake_series(source, games=1, rounds_per_game=1)
+    row = extract_series(source)[0]
+    opponents, series, events = _cloud9_series_opponents(
+        {"vct": [row], "gc": []},
+        {"vct": {"fake-t1": "Cloud9", "fake-t2": "Cloud9"}, "gc": {}},
+        {"fake-series-01": {"event": "VCT Americas Fake", "scheduled_start": "2026-01-01T00:00:00Z"}},
+        {("vct:fake-t2", "Cloud9"): "second-team"},
+    )
+    assert opponents == ["second-team"]
+    assert len(series["fake-series-01"]) == 1
+    assert events["vct_americas"] == {"fake-t2"}
 
 
 def test_na2026_export_uses_only_current_gc_roster_while_all_uses_every_event(
@@ -1106,6 +1180,11 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
         "all.export.plant_violations",
         "all.export.scope_team_maps",
         "all.export.scope_operator_matches",
+        "all.export.scope_operator_all_maps_matches",
+        "all.export.scope_operator_all_maps_team_maps",
+        "all.export.name_collisions",
+        "all.export.name_fallback_matches",
+        "all.export.public_team_id_keys",
         "all.export.scope_defence_matches",
         "all.vct.use_today_0",
         "all.vct.use_today_1",

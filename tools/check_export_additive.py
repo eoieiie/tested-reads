@@ -92,6 +92,8 @@ def main(ref: str = "HEAD") -> int:
         return 2
     print(f"files compared: {compared}, new keys: {added}, failures: {failures}")
     print(f"new files: {new_files}, profiles: {profiles}")
+    for label, value in (("files_compared", compared), ("new_keys", added), ("failures", failures), ("new_files", new_files), ("profiles", profiles)):
+        print(f"SAFE\tall.additive.{label}\tint\t{value}")
     return int(failures > 0)
 
 

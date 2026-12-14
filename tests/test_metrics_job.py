@@ -136,3 +136,7 @@ def test_metrics_job_writes_private_aggregates_and_reports_safe_numbers(tmp_path
     assert metrics["vct"]["habits"][0]["player"] == "Fake Player"
     assert metrics["vct"]["watchlist"][0]["rounds"][0]["event"] == "VCT Fake Event"
     assert metrics["gc"]["cards"][0]["team"] == "Fake Alpha"
+    for group in metrics.values():
+        for key in ("cards", "operator_presets", "habits", "watchlist"):
+            assert all(record["team_id"] == "Fake Alpha" for record in group[key])
+        assert all(record["team_id"] == "Fake Alpha" for records in group["situations"].values() for record in records)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventCoverage, RecommendationItem, TeamMapData } from "./data";
+import { cardKey, type CoachProfile } from "./coach";
 import {
   formatGroupCoverage,
   formatHeadlineResult,
@@ -98,12 +99,23 @@ describe("brief helpers", () => {
     const excluded = recommendation("Not in today", 20, { layer, scope: "on_map" });
     const team = teamData([best, otherMap, fallback, duplicate], [excluded]);
 
-    expect(selectBriefItems(team).map((item) => item.title)).toEqual([
+    expect(selectBriefItems(team, "fake-team").map((item) => item.title)).toEqual([
       "On-map utility",
       "Other-map utility",
       "Attack observation",
     ]);
-    expect(selectBriefItems(team)[1].scope).toBe("other_map");
+    expect(selectBriefItems(team, "fake-team")[1].scope).toBe("other_map");
+  });
+
+  it("keeps coach selections separate for equal display names", () => {
+    const item = recommendation("Signal", 4);
+    const team = teamData([item]);
+    const profile: CoachProfile = {
+      version: 1, prep_first: null, events: [], pins: [], notes: {}, goals: [],
+      hidden: [cardKey("first-slug", team.map, item)],
+    };
+    expect(selectBriefItems(team, "first-slug", profile)).toEqual([]);
+    expect(selectBriefItems(team, "second-slug", profile)).toEqual([item]);
   });
 
   it("keeps concise opponent and self-scout utility actions in the brief", () => {
@@ -111,7 +123,7 @@ describe("brief helpers", () => {
       kind: "utility", plan: "Check A Main for Trapwire before you commit there.",
       self_plan: "Vary where you set your Trapwire around A Main.",
     });
-    const selected = selectBriefItems(teamData([item]));
+    const selected = selectBriefItems(teamData([item]), "fake-team");
     expect(selected[0].plan).toBe("Check A Main for Trapwire before you commit there.");
     expect(selected[0].self_plan).toBe("Vary where you set your Trapwire around A Main.");
   });
@@ -122,7 +134,7 @@ describe("brief helpers", () => {
     const highestOtherMap = recommendation("Highest cross-map signal", 9, { scope: "other_map", map: "Sunset" });
     const fallback = recommendation("Attack observation", 1, { kind: "attack_plan" });
 
-    const items = selectBriefItems(teamData([onMap, lowerOtherMap, highestOtherMap, fallback]));
+    const items = selectBriefItems(teamData([onMap, lowerOtherMap, highestOtherMap, fallback]), "fake-team");
 
     expect(items.map((item) => item.title)).toEqual([
       "On-map signal",
@@ -134,7 +146,7 @@ describe("brief helpers", () => {
 
   it("caps the brief at three unique items and formats match periods", () => {
     const today = Array.from({ length: 6 }, (_value, index) => recommendation(`Fake ${index}`, 6 - index));
-    const items = selectBriefItems(teamData([...today, today[0]]));
+    const items = selectBriefItems(teamData([...today, today[0]]), "fake-team");
     expect(items).toHaveLength(3);
     expect(new Set(items.map((item) => item.title)).size).toBe(3);
     expect(formatMatchPeriod({ start: "2025-01-01", end: "2025-01-01" })).toBe("Matches Jan 2025");

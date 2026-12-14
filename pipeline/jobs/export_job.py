@@ -137,7 +137,7 @@ def main() -> int:
         report("all.export.total_kb", float(result["total_kb"]))
         report("all.export.teams", int(result["teams"]))
         report("all.export.maps", int(result["maps"]))
-        for metric in ("profiles", "largest_new_file_bytes", "plant_violations", "scope_team_maps", "scope_operator_matches", "scope_defence_matches"):
+        for metric in ("profiles", "largest_new_file_bytes", "plant_violations", "scope_team_maps", "scope_operator_matches", "scope_defence_matches", "scope_operator_all_maps_matches", "scope_operator_all_maps_team_maps", "name_collisions", "name_fallback_matches", "public_team_id_keys"):
             report(f"all.export.{metric}", int(result[metric]))
         for index in range(1, 4):
             for label in ("rounds", "cells"):

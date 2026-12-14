@@ -119,18 +119,18 @@ def main() -> int:
             presets = operator_preset(group_rounds, zones)
 
             public_cards = [
-                {**value, "team": display_names.get(str(value.get("team", "")), value.get("team"))}
+                {**value, "team_id": str(value.get("team", "")), "team": display_names.get(str(value.get("team", "")), value.get("team"))}
                 for value in cards.values()
             ]
             public_situations = {
                 situation: [
-                    {**value, "team": display_names.get(str(value.get("team", "")), value.get("team"))}
+                    {**value, "team_id": str(value.get("team", "")), "team": display_names.get(str(value.get("team", "")), value.get("team"))}
                     for value in card_values.values()
                 ]
                 for situation, card_values in situations.items()
             }
             public_presets = [
-                {"team": display_names.get(key[0], key[0]), "map": key[1], **value}
+                {**value, "team_id": str(key[0]), "team": display_names.get(key[0], key[0]), "map": key[1]}
                 for key, value in presets.items()
             ]
             public_watchlist = []
@@ -157,6 +157,7 @@ def main() -> int:
                     public_watchlist.append(
                         {
                             "player": habit["player"],
+                            "team_id": str(habit["team"]),
                             "team": display_names.get(str(habit["team"]), habit["team"]),
                             "map": habit["map"],
                             "agent": habit["agent"],
@@ -175,7 +176,7 @@ def main() -> int:
                     if key != "by_card"
                 },
                 "habits": [
-                    {**habit, "team": display_names.get(str(habit["team"]), habit["team"])}
+                    {**habit, "team_id": str(habit["team"]), "team": display_names.get(str(habit["team"]), habit["team"])}
                     for habit in habits
                 ],
                 "watchlist": public_watchlist,

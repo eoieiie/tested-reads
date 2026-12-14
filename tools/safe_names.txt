@@ -2,3 +2,5 @@
 ^all\.(context_(series|rounds|join_rate)|veto_series_(vct|gc)|ult_ready_mean)$
 ^all\.export\.(profiles|largest_new_file_bytes|public_files|public_max_bytes|oversize_files|plant_violations|cube_[123]_(rounds|cells))$
 ^all\.export\.scope_(team_maps|operator_matches|defence_matches)$
+^all\.export\.(scope_operator_all_maps_(matches|team_maps)|name_collisions|name_fallback_matches|public_team_id_keys)$
+^all\.additive\.(files_compared|new_keys|failures|new_files|profiles)$

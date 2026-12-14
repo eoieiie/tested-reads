@@ -632,6 +632,8 @@ def _cloud9_series_opponents(
     cloud9_opponents_by_event: defaultdict[str, set[str]] = defaultdict(set)
     for group, rows in grouped_rounds.items():
         cloud_name = "Cloud9" if group == "vct" else "Cloud9 GC"
+        cloud_ids = sorted(team for team, name in display_names[group].items() if name == cloud_name)
+        cloud_team = cloud_ids[0] if cloud_ids else None
         series_teams: defaultdict[str, set[str]] = defaultdict(set)
         for row in rows:
             series_id = str(row.get("series_id", ""))
@@ -640,14 +642,14 @@ def _cloud9_series_opponents(
             metadata = series_info.get(series_id, {})
             event = str(metadata.get("event", ""))
             start = parse_scheduled_start(metadata.get("scheduled_start"))
-            if start is None or not any(display_names[group].get(team, team) == cloud_name for team in teams):
+            if start is None or cloud_team not in teams:
                 continue
             if group == "vct" and not event.startswith("VCT"):
                 continue
             if group == "gc" and not event.startswith("Game Changers"):
                 continue
             opponents = sorted(
-                team for team in teams if display_names[group].get(team, team) != cloud_name
+                team for team in teams if team != cloud_team
             )
             for opponent in opponents:
                 name = display_names[group].get(opponent, opponent)
@@ -809,12 +811,12 @@ def _recommendation_window(item: dict[str, Any]) -> str | None:
 
 
 def _without_match_totals(value: Any) -> Any:
-    """Remove internal match denominators from public JSON recursively."""
+    """Remove internal match denominators and team identifiers recursively."""
     if isinstance(value, dict):
         return {
             key: _without_match_totals(child)
             for key, child in value.items()
-            if str(key).casefold() != "matches_total"
+            if str(key).casefold() not in {"matches_total", "team_id"}
         }
     if isinstance(value, list):
         return [_without_match_totals(child) for child in value]
@@ -948,6 +950,7 @@ def export_data(
     }
     team_maps: defaultdict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
     operator_team_maps: defaultdict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    operator_all_maps: defaultdict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for group, group_rounds in grouped_rounds.items():
         history = history_for_group(history_settings, group)
         for row in group_rounds:
@@ -955,6 +958,8 @@ def export_data(
             defenders = [team for team, side in _defending_teams(row).items() if side == "defender"]
             for team in defenders:
                 operator_team_maps[(group, team, map_name)].append(row)
+                if isinstance(zones.get(map_name), dict) and zones[map_name].get("sites"):
+                    operator_all_maps[(group, team)].append(row)
             if group == "gc" and history == "na2026":
                 event = str(row.get("event", ""))
                 if not (event.startswith("Game Changers NA - ") and "2026" in event):
@@ -966,6 +971,11 @@ def export_data(
         group: display_team_names(group_rounds, team_metadata_names or {})
         for group, group_rounds in grouped_rounds.items()
     }
+    name_collisions = sum(
+        sum(count > 1 for count in Counter(names.values()).values())
+        for names in display_names.values()
+    )
+    name_fallback_matches = 0
     slug_entries = [
         (f"{group}:{team}", display_names[group].get(team, team))
         for group, team, _map in team_maps
@@ -1130,7 +1140,7 @@ def export_data(
             attacks, utility, weak = reads["attacks"], reads["utility"], reads["weak"]
             for item in attacks + utility + weak:
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
-                if display_names[group].get(team, team) in {"Cloud9", "Cloud9 GC"}:
+                if team == cloud_team:
                     item["self_headline"], item["self_plan"] = _self_scout_copy(
                         {**item, "map": display_map(map_name)}
                     )
@@ -1178,10 +1188,13 @@ def export_data(
             ]
             habits: list[dict[str, Any]] = []
             for item in metric_record.get("habits", []):
-                if item.get("team") not in {team, team_display} or str(item.get("map", "")).lower() != map_name:
+                if str(item.get("map", "")).lower() != map_name or (
+                    item.get("team_id") != team if "team_id" in item else item.get("team") not in {team, team_display}
+                ):
                     continue
+                name_fallback_matches += "team_id" not in item
                 habit = {
-                    **item,
+                    **{key: value for key, value in item.items() if key != "team_id"},
                     "feature": "habit",
                     "kind": "habit",
                     "league_rate": (
@@ -1199,17 +1212,20 @@ def export_data(
             habit_items = [item for item in habit_items if item.get("passes") is True and stands_out(item)]
             for item in habit_items:
                 item["layer"] = _item_layer(item, recommendation_rounds, zones, callout_data, team, map_name)
-                if team_display in {"Cloud9", "Cloud9 GC"}:
+                if team == cloud_team:
                     item["self_headline"], item["self_plan"] = _self_scout_copy(item)
             operator = deepcopy(next(
                 (
                     item
                     for item in metric_record.get("operator_presets", [])
-                    if item.get("team") in {team, team_display} and str(item.get("map", "")).lower() == map_name
+                    if str(item.get("map", "")).lower() == map_name
+                    and (item.get("team_id") == team if "team_id" in item else item.get("team") in {team, team_display})
                 ),
                 {},
             ))
             if operator:
+                name_fallback_matches += "team_id" not in operator
+                operator.pop("team_id", None)
                 operator["note"] = "Holder: player with an Operator at the end of the buy phase."
                 operator["layers"] = _operator_layers(recommendation_rounds, team, map_name, callout_data)
             slug_name = slug
@@ -1260,7 +1276,7 @@ def export_data(
                 "group": group,
                 "def_rounds": def_rounds,
                 "data_period": team_map_period,
-                "self_scout": team_display in {"Cloud9", "Cloud9 GC"},
+                "self_scout": team == cloud_team,
                 "today": public_today,
                 "attack_plan": public_attacks,
                 "utility": public_utility,
@@ -1273,6 +1289,13 @@ def export_data(
                 "situations": situation,
                 "comps": compositions(own_rounds, team, map_name),
             }
+            if operator.get("all_maps"):
+                all_rows = operator_all_maps[(group, team)]
+                documents[f"teams/{slug_name}/{map_slug}.json"]["operator_all_maps_scope"] = {
+                    "matches": len({str(row["series_id"]) for row in all_rows if row.get("series_id")}),
+                    **(_data_period(all_rows, series_info) or {"start": None, "end": None}),
+                    "rounds": len(all_rows),
+                }
             if team == cloud_team:
                 player_map_inputs.append((map_name, team, recommendation_rounds, cards, habits))
             team_entry = next((entry for entry in index_groups[group] if entry["slug"] == slug), None)
@@ -1288,6 +1311,10 @@ def export_data(
                            for row in rows if team in _team_sides(row)]
             profile = {
                 "map_pool": map_pool(own_history, team),
+                "scope": {
+                    "matches": len({str(row["series_id"]) for row in own_history if row.get("series_id")}),
+                    **(_data_period(own_history, series_info) or {"start": None, "end": None}),
+                },
                 "after_timeout": after_timeout([(own_history, team)], context_rounds),
                 "league_after_timeout": league_timeout,
             }
@@ -1306,6 +1333,10 @@ def export_data(
         documents[path] = {
             "team": cloud_name,
             "group": group,
+            "scope": {
+                "matches": len({str(row["series_id"]) for row in roster_rounds if row.get("series_id") and cloud_team in _team_sides(row)}),
+                **(_data_period([row for row in roster_rounds if cloud_team in _team_sides(row)], series_info) or {"start": None, "end": None}),
+            },
             "roster": [
                 {"player": player["name"], "agents": player["agents"], "lanes": lanes[player_id],
                  "habits": deduplicate_habits(timelines[player_id]), **contexts[player_id]}
@@ -1400,7 +1431,11 @@ def export_data(
                 documents[name] = old
             elif isinstance(old, dict) and isinstance(documents[name], dict):
                 additions = {key: value for key, value in documents[name].items()
-                             if key in {"situations", "operator_scope", "comps", "league_situations"}}
+                             if key in {"situations", "operator_scope", "operator_all_maps_scope", "comps", "league_situations", "scope"}}
+                if name.startswith("teams/") and not name.endswith("/profile.json"):
+                    additions.update({key: documents[name][key] for key in ("operator", "habits", "habit_items", "today")})
+                    if not documents[name]["operator"].get("all_maps"):
+                        old.pop("operator_all_maps_scope", None)
                 documents[name] = {**old, **additions}
 
     files = {
@@ -1439,6 +1474,15 @@ def export_data(
         "largest_new_file_bytes": max(profile_sizes, default=0),
         "plant_violations": plant_violations,
         "scope_team_maps": len(scoped_maps),
+        "name_collisions": name_collisions,
+        "name_fallback_matches": name_fallback_matches,
+        "public_team_id_keys": sum(content.count(b'"team_id":') for content in files.values()),
+        "scope_operator_all_maps_team_maps": sum(bool(document.get("operator", {}).get("all_maps")) for document in scoped_maps),
+        "scope_operator_all_maps_matches": sum(
+            document.get("operator_all_maps_scope", {}).get("rounds") is not None
+            and document["operator_all_maps_scope"]["rounds"] == document.get("operator", {}).get("all_maps", {}).get("defence_rounds", {}).get("operator_n")
+            for document in scoped_maps
+        ),
         "scope_operator_matches": sum(
             document.get("operator_scope", {}).get("rounds") is not None
             and document["operator_scope"]["rounds"] == document.get("operator", {}).get("defence_rounds", {}).get("operator_n")
