@@ -35,17 +35,18 @@ def test_fake_export_includes_both_cloud9_rosters(tmp_path: Path) -> None:
 
 def test_distinguish_utility_plans_handles_repeated_names() -> None:
     """Keep even identical display names and pre-existing plans distinct."""
-    plan = "Expect Agent at A Main. Clear the angle."
+    plan = "If Agent casts Turret from A Main early, check A Main before you push."
     items = [
         {"player": "Player01", "plan": plan},
         {"player": "Player01", "plan": plan},
         {"player": "Player02", "plan": plan},
-        {"player": "Player03", "plan": "Expect Agent at A Main (Player01). Clear the angle."},
+        {"player": "Player03", "plan": "If Agent (Player01) casts Turret from A Main early, check A Main before you push."},
     ]
     _distinguish_utility_plans(items)
     assert len({item["plan"] for item in items}) == len(items)
-    assert all(item["plan"].count(". ") == 1 for item in items)
-    assert items[-1]["plan"] == "Expect Agent at A Main (Player01). Clear the angle."
+    assert all(item["plan"].count(".") == 1 for item in items)
+    assert items[-1]["plan"] == "If Agent (Player01) casts Turret from A Main early, check A Main before you push."
+    assert all(item["plan"].startswith("If Agent (") for item in items)
 
 
 def test_fake_export_utility_plans_are_unique_per_team_map(tmp_path: Path) -> None:

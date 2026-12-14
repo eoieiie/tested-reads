@@ -33,7 +33,7 @@ describe("player cards", () => {
     expect(playerBrief(player, "haven", opponent("haven", [item("B Main", 100)], [risk]))).toEqual([
       { label: "Your lane", text: "A · 6/10 attack rounds" },
       { label: "Their risk", text: "Fake A setup · A Main · 7/10" },
-      { label: "Today", text: "Clear A Main." },
+      { label: "Today", text: "Expect a setup. Watch the entry. Clear A Main." },
       { label: "Rounds", text: "vs Fake Rival · Fake Event · Map 2 · Rounds 4 and 8" },
     ]);
     expect(playerBrief(player, "haven", opponent("haven", [item("A Main", 1, { plan: "Single action." })]))[2].text).toBe("Single action.");
@@ -48,7 +48,7 @@ describe("player cards", () => {
   it("explains missing selected-map lane and risk independently of habits", () => {
     expect(playerStatus(player, "lotus", [])).toBe("No attack-lane sample on Lotus.");
     expect(playerStatus({ ...player, lanes: { haven: { site: "A", n: 10, share: 0.29 } } }, "haven", [])).toBe("Lane varies on Haven: no lane in 30% of attack rounds.");
-    expect(playerStatus(player, "haven", playerBrief(player, "haven"))).toBe("No repeated opponent setup on lane A.");
+    expect(playerStatus(player, "haven", playerBrief(player, "haven"))).toBe("No repeated opponent utility cast on lane A.");
     expect(playerStatus(player, "haven", playerBrief(player, "haven", opponent("haven", [item("A Main", 1)])))).toBe("");
   });
 

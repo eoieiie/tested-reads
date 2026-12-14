@@ -31,10 +31,6 @@ _ABILITY_FAMILIES = {
     **dict.fromkeys(("dark-cover", "sky-smoke", "nebula", "smoke-screen", "toxic-screen", "high-tide", "cascade", "cosmic-divide", "cove", "cloudburst"), "smoke"),
     **dict.fromkeys(("gravnet", "flashpoint", "curveball", "blindside", "guiding-light", "flash-drive", "aftershock", "fault-line", "rolling-thunder", "slow-orb", "incendiary", "hot-hands", "snake-bite", "paint-shells", "molly", "grenade"), "contact"),
 }
-_ABILITY_VERBS = {
-    **dict.fromkeys(("zero-point", "haunt", "seize", "curveball", "blindside", "flash-drive", "gravnet", "slow-orb", "hot-hands", "snake-bite", "paint-shells", "molly", "grenade"), "throws"),
-    **dict.fromkeys(("recon-bolt", "flashpoint", "aftershock", "fault-line", "rolling-thunder", "incendiary"), "fires"),
-}
 
 
 def _rate(k: int, n: int) -> float:
@@ -207,8 +203,8 @@ def _item(
         "detail": line,
         "headline": headline or title,
         "side": side,
-        "stat": (f"{k} of {n} won · league {100 * league_rate:.0f}%" if feature == "f"
-                 else f"{k}/{n} · league {100 * league_rate:.0f}%"),
+        "stat": (f"{100 * rate:.0f}% vs league {100 * league_rate:.0f}% · {k} of {n} "
+                 f"{'won' if feature == 'f' else 'rounds'}"),
         "plan": plan,
         "validated": validated,
         "passes": passes,
@@ -291,37 +287,26 @@ def _selected_approach(spot: str, opponent: Counter[tuple[str, str]], league: Co
 
 def _utility_plan(ability: str, display_ability: str, spot: str, agent: str = "The player", approach: tuple[str, int, int, str] | None = None, team: str = "the opponent") -> str:
     """Suggest an action using only the player's observed cast position."""
+    del team
     family = _ABILITY_FAMILIES.get(ability.lower(), "other")
-    verb = "sets up" if family == "placed" else _ABILITY_VERBS.get(ability.lower(), "uses")
-    if approach:
-        origin, _, _, scope = approach
-        subject = f"Teams attacking {team}" if scope == "opponent" else "Across the league, attackers"
-        opening = f"{subject} reach {spot} through {origin}: expect {agent} there"
-    else:
-        opening = f"Expect {agent} at {spot}"
-    if family == "placed":
-        opening += f" with {display_ability} set up early"
-    else:
-        opening += f" as {agent} {verb} {display_ability} early"
-
     if ability.lower() == "turret":
-        angle = f" from {approach[0]}" if approach else ""
-        action = f"Clear the angle{angle} with utility or a drone first."
+        route = f" through {approach[0]}" if approach else ""
+        action = f"check {spot} with a drone or utility before you push{route}"
     elif ability.lower() == "alarmbot":
-        action = "Shoot the Alarmbot on sight, or trip it with one fast entry and trade."
+        action = "shoot the Alarmbot before you enter, or trip it with one entry and trade"
     elif ability.lower() == "nanoswarm":
-        action = "Keep moving on entry and plant off the default spot."
+        action = "keep moving on entry and plant off the default spot"
     elif family == "recon":
-        action = "Hold the first peek until the reveal ends."
+        action = "hold the first peek until the reveal ends"
     elif family == "smoke":
-        action = "Time the push for when the smoke fades, or take another lane."
+        action = "time the push for when the smoke fades, or take another lane"
     elif family == "contact":
-        action = "Do not stack at the entry; trade from a second angle."
+        action = "do not stack at the entry; trade from a second angle"
     elif family == "placed":
-        action = f"Check for {display_ability} before you commit, or enter from another lane."
+        action = f"check for {display_ability} before you commit, or enter from another lane"
     else:
-        action = f"Check {spot} before you commit, or enter from another lane."
-    return f"{opening}. {action}"
+        action = f"check {spot} before you commit, or enter from another lane"
+    return f"If {agent} casts {display_ability} from {spot} early, {action}."
 
 
 def attack_plan(
@@ -593,13 +578,13 @@ def utility_to_clear(
                 matches_seen=matches_seen,
                 matches_total=matches_total,
             )
-        item.update({"player": name, "agent": agent, "ability": ability, "spot": spot})
+        action = item["plan"].split(" early, ", 1)[1]
+        item.update({"player": name, "agent": agent, "ability": ability, "spot": spot, "action": action[0].upper() + action[1:]})
         if approach:
             item["approach"] = {"zone": approach[0], "k": approach[1], "n": approach[2]}
             item.update(approach_k=approach[1], approach_n=approach[2], approach_scope=approach[3])
         if include_player_id:
             item["player_id"] = player_id
-        item["stat"] = f"{k} of {n} uses · league {100 * _rate(league_k, league_n):.0f}%"
         recommendations.append(item)
     recommendations.sort(key=lambda item: (-item["score"], -item["n"], item["title"].casefold()))
     return recommendations
@@ -636,8 +621,8 @@ def _weak_spot_copy(situation: str, k: int, n: int, league_rate: float) -> tuple
 def _weak_spot_action(situation: str, k: int, n: int, league_rate: float) -> str:
     """Give a neutral response and the observed win rate for the situation."""
     if situation == "attacker:buy:full_vs_full":
-        return f"On full-buy defence rounds, hold your standard setup: their full-buy attacks won {k} of {n} (league {100 * league_rate:.0f}%)."
-    return f"Hold your standard setup: they won {k} of {n} rounds {_situation_title(situation)} (league {100 * league_rate:.0f}%)."
+        return f"If they attack on a full buy into your full buy, your standard defence is the starting point: they won {k} of {n} of these rounds (league {100 * league_rate:.0f}%)."
+    return f"If they are {_situation_title(situation)}, your standard plan is the starting point: they won {k} of {n} of these rounds (league {100 * league_rate:.0f}%)."
 
 
 def weak_spots(
@@ -1040,8 +1025,11 @@ def candidate_signal_items(
                 kind = "pistol_utility"
                 side = "their_defence"
                 approach = _selected_approach(label, opponent_movement, movement_counts or Counter())
-                plan = f"On pistol: {_utility_plan(ability, display_ability, label, agent_name(agent), approach, (team_names or {}).get(T, T))}"
+                utility_plan = _utility_plan(ability, display_ability, label, agent_name(agent), approach, (team_names or {}).get(T, T))
+                plan = f"On pistol rounds, {utility_plan[0].lower() + utility_plan[1:]}"
                 extra.update({"player": player_name, "agent": agent, "ability": ability, "spot": label})
+                action = utility_plan.split(" early, ", 1)[1]
+                extra["action"] = action[0].upper() + action[1:]
                 if approach:
                     extra["approach"] = {"zone": approach[0], "k": approach[1], "n": approach[2]}
                     extra.update(approach_k=approach[1], approach_n=approach[2], approach_scope=approach[3])

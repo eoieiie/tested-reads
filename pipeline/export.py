@@ -43,7 +43,7 @@ _PUBLIC_TEXT_KN = re.compile(r"(?<!\d)\d+/\d+(?!\d)")
 _PUBLIC_TEXT_PERCENT = re.compile(r"(?<!\d)\d+(?:\.\d+)?%")
 _PUBLIC_TEXT_YEAR = re.compile(r"(?<!\d)(?:1\d{3}|2\d{3})(?!\d)")
 _PUBLIC_TEXT_TIME = re.compile(r"(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)")
-_PUBLIC_TEXT_KEYS = {"headline", "stat", "detail", "plan", "line", "note"}
+_PUBLIC_TEXT_KEYS = {"headline", "stat", "detail", "plan", "action", "line", "note"}
 
 
 class ExportError(ValueError):
@@ -589,7 +589,7 @@ def _self_scout_copy(item: dict[str, Any]) -> tuple[str, str]:
         spot = str(item.get("spot", "the same spot"))
         family = _ABILITY_FAMILIES.get(ability_key.lower(), "other")
         action = {
-            "placed": "vary your setup and protect the approach",
+            "placed": "vary where you cast it from and protect the approach",
             "recon": "vary your scan timing and the line you use",
             "smoke": "vary your smoke timing and the lane you cover",
             "contact": "vary your timing instead of repeating it on contact",
@@ -753,7 +753,7 @@ def _distinguish_utility_plans(items: list[dict[str, Any]]) -> None:
         plan = str(item["plan"])
         if counts[plan] == 1:
             continue
-        opening, separator, action = plan.rpartition(". ")
+        opening, separator, action = plan.partition(" casts ")
         player = str(item.get("player") or "Unknown player")
         label = player
         number = 2

@@ -4,14 +4,16 @@ VALORANT opponent scouting for Cloud9 and Game Changers coaches
 
 ## A preparation case
 
-On Haven, FlyQuest Red's Jazzyk1ns (Killjoy) cast Turret from C Garage in 48 of 76 defence rounds in which they used it before or within 20 s after barriers drop; the comparable league rate was 20%. Evidence includes Map 5 Rounds 11 and 10 against Shopify Rebellion Gold at Game Changers NA - Split 1 2026. Plan: Teams attacking FlyQuest Red reach C Garage through Mid Doors: expect Killjoy there with Turret set up early. Clear the angle from Mid Doors with utility or a drone first.
+On Haven, FlyQuest Red's Jazzyk1ns (Killjoy) cast Turret from C Garage in 48 of 76 defence rounds in which they used it before or within 20 s after barriers drop: 63% vs league 20%. Evidence includes Map 5 Rounds 11 and 10 against Shopify Rebellion Gold at Game Changers NA - Split 1 2026. Plan: If Killjoy casts Turret from C Garage early, check C Garage with a drone or utility before you push through Mid Doors.
+
+Route in: Mid Doors · 6 of 11 attacker moves into C Garage in FlyQuest Red's defence rounds
 
 ## What it does
 
 - Use today cards show the signal, its k/n sample count, and the league rate.
 - Each card has a map layer so coaches can see where a tendency appears.
 - Rounds to watch link signals to specific rounds for review.
-- The Operator view summarizes where opposing Operator players set up.
+- The Operator view summarizes where opposing Operator players hold.
 - Cloud9 teams can use self-scout to review their own tendencies.
 - A one-page brief brings the scouting notes together for sharing.
 

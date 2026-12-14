@@ -63,7 +63,7 @@ export function playerBrief(player: RosterPlayer, map: string, data?: TeamMapDat
     const spot = risk.spot ?? risk.layer?.spot?.name;
     const location = spot && !risk.title.toLowerCase().includes(spot.toLowerCase()) ? ` · ${spot}` : "";
     result.push({ label: "Their risk", text: `${risk.title}${location} · ${risk.k}/${risk.n}` });
-    if (risk.plan) result.push({ label: "Today", text: displayPlan(risk.plan).trim().split(/(?<=[.!?])\s+/).at(-1)! });
+    if (risk.plan) result.push({ label: "Today", text: displayPlan(risk.plan).trim() });
     const rounds = formatBriefEvidence(risk.watch ?? []);
     if (rounds.length) result.push({ label: "Rounds", text: rounds.join("; ") });
   }
@@ -75,7 +75,7 @@ export function playerStatus(player: RosterPlayer, map: string, lines: { label: 
   const lane = player.lanes[map];
   if (!lane || lane.n <= 0) return `No attack-lane sample on ${featureLabel(map)}.`;
   if (lane.share < 0.3) return `Lane varies on ${featureLabel(map)}: no lane in 30% of attack rounds.`;
-  return lines.some((line) => line.label === "Their risk") ? "" : `No repeated opponent setup on lane ${lane.site}.`;
+  return lines.some((line) => line.label === "Their risk") ? "" : `No repeated opponent utility cast on lane ${lane.site}.`;
 }
 
 /** Select up to three numeric lines using the lane map and selected-map habits. */

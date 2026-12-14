@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapData } from "./data";
-import { densityLegendLabels, densityThresholds, drawMap, mapRenderMode } from "./map";
+import { densityLegendLabels, densityThresholds, drawMap, mapRenderMode, routeCallout } from "./map";
 
 describe("map canvas", () => {
   it("uses dots for fewer than ten occupied cells and heatmap at ten", () => {
@@ -81,6 +81,19 @@ describe("map canvas", () => {
       layer: { grid: 64, cells: [], spot: { u: 0.25, v: 0.35, name: "A Main" }, site: null },
     });
     expect(context.fillText).toHaveBeenCalledWith("Cast from: A Main", expect.any(Number), expect.any(Number));
+    const route = { feature: "c", approach: "A Main", layer: { grid: 64, cells: [] as [number, number, number][], spot: { u: 0.6, v: 0.6, name: "A Site" }, site: null } };
+    expect(routeCallout(data, route)).toEqual(data.callouts[0]);
+    expect(routeCallout(data, { ...route, approach: "Missing" })).toBeUndefined();
+    expect(routeCallout(data, { ...route, layer: { ...route.layer, spot: null } })).toBeUndefined();
+    expect(routeCallout(data, { ...route, feature: "f" })).toBeUndefined();
+    vi.mocked(context.moveTo).mockClear();
+    vi.mocked(context.lineTo).mockClear();
+    drawMap(canvas, data, route);
+    expect(context.moveTo).toHaveBeenCalledWith(80, 70);
+    expect(context.lineTo).toHaveBeenCalledTimes(3);
+    vi.mocked(context.lineTo).mockClear();
+    drawMap(canvas, data, { ...route, approach: "Missing" });
+    expect(context.lineTo).not.toHaveBeenCalled();
     drawMap(canvas, data, undefined, [
       { number: 1, u: 0.1, v: 0.2 }, { number: 2, u: 0.3, v: 0.4 }, { number: 3, u: 0.5, v: 0.6 },
     ]);

@@ -149,6 +149,7 @@ export interface RecommendationItem {
   headline?: string;
   stat?: string;
   plan?: string;
+  action?: string;
   passes?: boolean;
   validated?: boolean;
   baseline?: "available" | "insufficient";

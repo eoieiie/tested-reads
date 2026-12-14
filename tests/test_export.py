@@ -258,7 +258,7 @@ def test_export_safety_rejects_uuid_long_id_and_lines_without_k_n() -> None:
 
 
 def test_export_safety_rejects_standalone_long_numbers_in_public_text() -> None:
-    for field in ("headline", "stat", "detail", "plan", "line", "note", "summary", "summaries"):
+    for field in ("headline", "stat", "detail", "plan", "action", "line", "note", "summary", "summaries"):
         document = json.dumps({"k": 13, "n": 26, field: "53367 won 13/26 rounds."}).encode("utf-8")
         with pytest.raises(ExportError, match="long number in public text"):
             validate_files({"bad.json": document})
@@ -702,7 +702,8 @@ def test_self_scout_copy_uses_second_person_for_each_card_kind() -> None:
     assert utility_headline.startswith("Your ") and "cast from A Main" in utility_headline
     assert "league Killjoy on Ascent: 50%" in utility_headline
     assert "4 of the 8 defence rounds where you used it before or within 20 s after barriers drop" in utility_headline
-    assert utility_plan == "When you cast Turret from A Main, vary your setup and protect the approach."
+    assert utility_plan == "When you cast Turret from A Main, vary where you cast it from and protect the approach."
+    assert "setup" not in utility_plan
     assert _self_scout_copy({"kind": "utility", "ability": "recon-bolt", "spot": "Mid Window"})[1] == "When you cast Recon Bolt from Mid Window, vary your scan timing and the line you use."
     assert attack_headline.startswith("Your lighter site") and attack_plan.startswith("Review these rounds")
     assert weak_headline.startswith("You won 2/8 rounds") and weak_plan.startswith("Review these rounds")

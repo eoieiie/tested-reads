@@ -5,6 +5,8 @@ const featureLabels: Record<string, string> = {
   a40: "Attack plan",
   c: "Utility to clear",
   f: "Weak spot",
+  "zero-point": "ZERO/POINT",
+  gravnet: "GravNet",
 };
 
 export function formatKn(k: number, n: number): string {
@@ -19,16 +21,27 @@ export function formatRecommendationHeadline(item: RecommendationItem): string {
   return item.headline ?? item.title;
 }
 
-/** Use a compact setup label for early utility recommendation cards. */
+/** Label utility reads by the caster's observed position. */
 export function formatCardHeadline(item: RecommendationItem): string {
   const headline = formatRecommendationHeadline(item);
-  return item.feature === "c" && headline.startsWith("Cast from ")
-    ? `${headline.slice("Cast from ".length)}, early setup`
-    : headline;
+  const cast = headline.match(/^Cast from (.+?) · (.+)$/);
+  if (["c", "p_util"].includes(item.feature) && cast) return `${cast[2]} cast from ${cast[1]}`;
+  if (["c", "p_util"].includes(item.feature) && item.spot && item.ability) {
+    return `${featureLabel(item.ability)} cast from ${item.spot}`;
+  }
+  return headline;
 }
 
 export function formatRecommendationStat(item: RecommendationItem): string {
-  return item.stat ?? formatKn(item.k, item.n);
+  return `${formatPercent(item.rate)} vs league ${formatPercent(item.league_rate)} · ${item.k} of ${item.n} ${item.feature === "f" ? "won" : "rounds"}`;
+}
+
+/** Describe the measured attacker movement into a utility cast-from spot. */
+export function formatRoute(item: RecommendationItem, team: string): string {
+  if (!item.approach || !item.spot || !item.approach_scope) return "";
+  const { zone, k, n } = item.approach;
+  const scope = item.approach_scope === "league" ? "league-wide" : `${team}${team.endsWith("s") ? "'" : "'s"} defence rounds`;
+  return `Route in: ${zone} · ${item.approach_k ?? k} of ${item.approach_n ?? n} attacker moves into ${item.spot}${item.approach_scope === "league" ? "," : " in"} ${scope}`;
 }
 
 export function recommendationDetail(item: RecommendationItem): string | null {
@@ -43,7 +56,7 @@ export function formatMatchCoverage(seen?: number): string | null {
   ) {
     return null;
   }
-  return `seen in ${seen} matches`;
+  return `${seen} matches`;
 }
 
 export function hasTodayItems<T>(items: readonly T[]): boolean {

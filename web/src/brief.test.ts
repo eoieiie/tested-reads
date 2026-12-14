@@ -74,9 +74,10 @@ describe("brief helpers", () => {
     const groups = groupTodayItems([first, ...others, second]);
     expect(groups.map((group) => group.item)).toEqual([first, ...others]);
     expect(groups[0].also).toEqual([second]);
-    expect(formatAlsoItem(second)).toBe("Also from B Site: Nanoswarm · 39 of 69 uses. Keep moving on entry and plant off the default spot.");
-    expect(formatAlsoItem({ ...second, self_plan: "Vary the setup." }, true)).toBe("Also from B Site: Nanoswarm · 39 of 69 uses. Vary the setup.");
-    expect(formatAlsoItem({ ...second, plan: "Across the league, attackers reach B Site through Mid: expect Killjoy." })).toBe("Also from B Site: Nanoswarm · 39 of 69 uses.");
+    expect(formatAlsoItem(second)).toBe("Also from B Site: Nanoswarm · 60% vs league 40% (39 of 69 rounds). Keep moving on entry and plant off the default spot.");
+    expect(formatAlsoItem({ ...second, self_plan: "Vary the cast." }, true)).toBe("Also from B Site: Nanoswarm · 60% vs league 40% (39 of 69 rounds). Vary the cast.");
+    expect(formatAlsoItem({ ...second, plan: "Across the league, attackers reach B Site through Mid: expect Killjoy." })).toBe("Also from B Site: Nanoswarm · 60% vs league 40% (39 of 69 rounds).");
+    expect(formatAlsoItem({ ...second, rate: 0.57, league_rate: 0.26, plan: "If Killjoy casts Nanoswarm from B Site early, keep moving.", action: "Keep moving on entry and plant off the default spot." })).toBe("Also from B Site: Nanoswarm · 57% vs league 26% (39 of 69 rounds). Keep moving on entry and plant off the default spot.");
     expect(displayPlan(second.plan)).toBe("Across the league, attackers reach B Site through Mid: expect Killjoy. Keep moving on entry and plant off the default spot.");
     expect(displayPlan("A count (8 of 10): unrelated.")).toBe("A count (8 of 10): unrelated.");
   });

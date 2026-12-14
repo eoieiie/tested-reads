@@ -33,7 +33,7 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=players");
   const cards = page.locator(".roster-card");
   await expect(cards.first().locator(".player-brief-line")).toHaveText([
-    "Your lane · A · 6/10 attack rounds", "Their risk · Fake A setup · A Main · 7/10", "Today · Clear A Main carefully before your team commits through the narrow entrance.",
+    "Your lane · A · 6/10 attack rounds", "Their risk · Fake A setup · A Main · 7/10", "Today · Expect a fake setup. Clear A Main carefully before your team commits through the narrow entrance.",
     "Rounds · vs Fake Rival · A Very Long Fake Event Name For Wrapping · Map 2 · Rounds 4 and 8",
   ]);
   await page.setViewportSize({ width: 390, height: 900 });
@@ -115,6 +115,6 @@ test("brief and player cards keep the first two cross-match references", async (
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&view=brief");
   await expect(page.locator(".brief-evidence")).toHaveText("Evidence: vs First · Fake Event · Map 1 · Round 5; vs Second · Fake Event · Map 1 · Round 4");
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=players");
-  await expect(page.locator(".player-brief-line").filter({ hasText: /^Today ·/ })).toHaveText("Today · Clear it.");
+  await expect(page.locator(".player-brief-line").filter({ hasText: /^Today ·/ })).toHaveText("Today · Expect a fake setup. Clear it.");
   await expect(page.locator(".player-brief-line").filter({ hasText: /^Rounds ·/ })).toHaveText("Rounds · vs First · Fake Event · Map 1 · Round 5; vs Second · Fake Event · Map 1 · Round 4");
 });

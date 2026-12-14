@@ -540,6 +540,17 @@ main {
   background: #eef2f2;
 }
 
+.utility-route {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.player-brief-line {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .match-coverage,
 .side-tag {
   color: var(--muted);

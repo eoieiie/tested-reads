@@ -42,13 +42,14 @@ import {
   formatPp,
   formatRecommendationHeadline,
   formatRecommendationStat,
+  formatRoute,
   formatRepresentativeWatchRound,
   formatTime,
   formatWatchRound,
   groupWatchRounds,
   recommendationDetail,
 } from "./format";
-import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, type MapHighlight } from "./map";
+import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, routeCallout, type MapHighlight } from "./map";
 import { parseUrlState, serializeUrlState, type AppState, type TabId } from "./state";
 import {
   cardFacets,
@@ -166,7 +167,7 @@ if (mount) {
       <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
       <section><h3>Data</h3>${groups}</section>
       <section><h3>Headline result · Prediction test of the utility-read method</h3><p>${escapeHtml(formatHeadlineResult(index.headline))}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>Public-card test</h3><p>Cards selected from earlier matches are tested on eligible casts in the latest match against a pre-match league baseline. Differences use a series-cluster bootstrap 95% interval; cards are counted when they have an eligible test cast.</p>${publicCards}${firstScreen}<h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card, not necessarily every round on the map. For utility, it counts the player's defence rounds on that map in which they used the ability before or within 20 s after barriers drop. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
-      <p>Cast from means where the player stood when casting, not where the ability landed. Approach counts prefer rounds against this opponent, falling back to league-wide movement.</p>
+      <p>Cast from means where the player stood when casting, not where the ability landed. An attacker move is one attacker changing callout between the 20, 30 and 40 s samples after barriers drop; a route is shown with at least 10 moves and a 40% share, from this opponent's defence rounds first, league-wide otherwise.</p>
       <p>Your coach profile stays in your browser.</p>
       <p>Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. Raw data is not included in this repository or the app; it can be loaded from the GRID starter repository through STL_DATA_DIR.</p>
       <p>Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games.</p>
@@ -200,8 +201,8 @@ if (mount) {
         <button class="text-button" data-action="operator-layer" data-window="0-20" aria-pressed="${operatorLayerActive && state?.t === "0-20"}">Show 0–20 s holder layer</button>
         <button class="text-button" data-action="operator-layer" data-window="20-40" aria-pressed="${operatorLayerActive && state?.t === "20-40"}">Show 20–40 s holder layer</button>
       </div>`;
-    return `<section class="operator-summary" aria-label="Operator setup summary">
-      <h3>Operator setups${usesAllMaps ? " · All maps" : ""}</h3>
+    return `<section class="operator-summary" aria-label="Operator spots summary">
+      <h3>Operator spots${usesAllMaps ? " · All maps" : ""}</h3>
       <p>Operator in ${formatKn(defence.operator_k, defence.operator_n)} defence rounds.</p>
       ${mainHolder}
       <h4>Holders</h4><ul>${holders}</ul>
@@ -243,6 +244,8 @@ if (mount) {
     const key = coachKeyFor(item);
     const selected = item.layer && (state?.item === itemKey || (!state?.item && activeMapHighlight?.layer === item.layer)) ? " selected" : "";
     const coverage = formatMatchCoverage(item.matches_seen);
+    const [comparison, count] = formatRecommendationStat(item).split(" · ");
+    const route = formatRoute(item, teamData?.team ?? "");
     const shownItem = teamData?.self_scout
       ? { ...item, headline: item.kind === "utility" ? item.headline : item.self_headline ?? item.headline, detail: item.self_headline ?? item.detail, plan: item.self_plan ?? item.plan }
       : item;
@@ -258,7 +261,8 @@ if (mount) {
       ${selected ? `<span class="on-map-tag">On map</span>` : ""}
       ${shownItem.plan ? `<p class="recommendation-plan">${escapeHtml(displayPlan(shownItem.plan))}</p>` : ""}
       <div class="today-title-row"><button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>
-      <div class="today-metric"><strong>${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</strong></div></div>
+      <div class="today-metric"><strong>${escapeHtml(comparison)}</strong> · ${escapeHtml(count)}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</div></div>
+      ${route ? `<p class="utility-route">${escapeHtml(route)}</p>` : ""}
       ${also.map((entry) => `<p class="today-also">${escapeHtml(formatAlsoItem(entry, teamData?.self_scout))}</p>`).join("")}
       ${seen ? `<p class="today-seen">${escapeHtml(seen)}</p>` : ""}
       ${item.watch?.length ? `<button class="outline-button" data-action="watch" data-item="${escapeHtml(itemKey)}">Rounds to watch</button>` : ""}
@@ -538,6 +542,7 @@ if (mount) {
         text: `${formatRecommendationHeadline(selectedRecommendation)} ${selectedRecommendation.line}`,
         site: selectedRecommendation.site,
         layer: selectedRecommendation.layer,
+        approach: selectedRecommendation.approach?.zone,
       } : null;
       operatorLayerActive = false;
     } else if (selectedHabit) {
@@ -562,6 +567,7 @@ if (mount) {
         text: [formatRecommendationHeadline(mapItem), recommendationDetail(mapItem)].filter(Boolean).join(" "),
         site: mapItem.site,
         layer: mapItem.layer,
+        approach: mapItem.approach?.zone,
       } : null;
     }
 
@@ -570,7 +576,7 @@ if (mount) {
     const densityValues = densityThresholds(densityCells);
     const densityLabels = densityLegendLabels(densityValues);
     const legendTitle = (activeMapHighlight?.feature === "c" && mapRead
-      ? formatRecommendationHeadline(mapRead).replace(/, (?:set (?:early|before barriers drop)|early setup)$/, "")
+      ? formatCardHeadline(mapRead).replace(/\s+early$/, "")
       : undefined) ?? activeMapHighlight?.layer?.name
       ?? activeMapHighlight?.layer?.spot?.name
       ?? (operatorLayerActive ? "Operator holder positions" : activeMapHighlight?.text ?? "All player positions");
@@ -587,7 +593,8 @@ if (mount) {
       q: "Heat: selected opponent's positions 10 s after planting at this site",
     };
     const mapMarkerLegend = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") ? "◎ cast from: where the player stood when casting" : "◎ selected position";
-    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><div class="legend-row"><span class="map-key">${mapMarkerLegend}</span><span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}<span class="legend-unit">${legendUnit}</span></span><span class="map-key">A B C sites</span></div></div>`;
+    const hasRoute = Boolean(routeCallout(mapData, activeMapHighlight ?? undefined));
+    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><div class="legend-row"><span class="map-key">${mapMarkerLegend}</span>${hasRoute ? '<span class="map-key">→ route in: most common attacker move into the spot</span>' : ""}<span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}<span class="legend-unit">${legendUnit}</span></span><span class="map-key">A B C sites</span></div></div>`;
     const ringLabel = activeMapHighlight?.layer?.spot?.name
       ?? (activeMapHighlight?.site ? `Site ${activeMapHighlight.site}` : activeMapHighlight?.zone ?? "");
     const mapLayerName = activeMapHighlight?.layer?.name ?? activeMapHighlight?.feature ?? "";
@@ -614,6 +621,7 @@ if (mount) {
         return `<article class="brief-card">
           <div class="brief-card-heading"><span class="brief-card-number">${index + 1}.</span> <h3>${escapeHtml(headline)}</h3></div>
           <p class="brief-stat">${escapeHtml(formatRecommendationStat(item))}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</p>
+          ${formatRoute(item, teamData!.team) ? `<p class="utility-route">${escapeHtml(formatRoute(item, teamData!.team))}</p>` : ""}
           ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
           ${plan ? `<p>${escapeHtml(plan)}</p>` : ""}
           ${also.map((entry) => `<p class="brief-also">${escapeHtml(formatAlsoItem(entry, isSelfScout))}</p>`).join("")}
@@ -686,7 +694,7 @@ if (mount) {
       <section class="workspace" aria-label="Opponent analysis">
         <div class="map-panel panel">
           <div class="panel-heading"><h2>${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h2><span>Defence tendencies</span></div>
-          <canvas id="map-canvas" data-layer="${escapeHtml(mapLayerName)}" data-ring="${escapeHtml(ringLabel)}" data-render="${renderMode}" aria-label="Map density with sites and zones" role="img"></canvas>
+          <canvas id="map-canvas" data-layer="${escapeHtml(mapLayerName)}" data-ring="${escapeHtml(ringLabel)}" data-render="${renderMode}" data-route="${hasRoute ? "true" : "false"}" aria-label="Map density with sites and zones" role="img"></canvas>
           ${mapLegend}
         </div>
         <section class="detail-panel panel" aria-label="Recommendation details">

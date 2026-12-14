@@ -20,6 +20,7 @@ def test_public_text_checker_counts_unsafe_fake_fields(tmp_path: Path) -> None:
                 "groups": {"vct": [{"team": "123"}]},
                 "today": [{
                     "detail": "Rounds 4/8, 55%, 2024, 0:20; source code 4837.",
+                    "action": "Check source code 4837.",
                     "note": f"private {_FAKE_UUID}",
                 }],
             }
@@ -36,7 +37,8 @@ def test_public_text_checker_counts_unsafe_fake_fields(tmp_path: Path) -> None:
     assert counts["files"] == 3
     assert counts["uuids"] == 1
     assert counts["numeric_team_names"] == 1
-    assert counts["long_text_numbers"] == 3
+    assert counts["long_text_numbers"] == 4
+    assert counts["long_text_numbers"] > 3
     assert counts["invalid_json"] == 0
 
 

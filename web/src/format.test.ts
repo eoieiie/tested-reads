@@ -12,6 +12,7 @@ import {
   formatPp,
   formatRecommendationHeadline,
   formatRecommendationStat,
+  formatRoute,
   formatRepresentativeWatchRound,
   formatTime,
   formatWatchRound,
@@ -57,10 +58,12 @@ describe("display formatting", () => {
     expect(formatCount(4038)).toBe("4,038");
   });
 
-  it("uses a compact early-setup card headline only for cast-from utility", () => {
-    expect(formatCardHeadline({ ...recommendation, feature: "c", headline: "Cast from C Garage · Turret" })).toBe("C Garage · Turret, early setup");
+  it("labels cast-from utility by ability and caster position", () => {
+    expect(formatCardHeadline({ ...recommendation, feature: "c", headline: "Cast from C Garage · Turret" })).toBe("Turret cast from C Garage");
     expect(formatCardHeadline({ ...recommendation, feature: "f", headline: "Cast from C Garage · Turret" })).toBe("Cast from C Garage · Turret");
     expect(formatCardHeadline({ ...recommendation, feature: "c", headline: "Other utility" })).toBe("Other utility");
+    expect(formatCardHeadline({ ...recommendation, feature: "p_util", spot: "B Site", ability: "nanoswarm" })).toBe("Nanoswarm cast from B Site");
+    expect(formatCardHeadline({ ...recommendation, feature: "p_util", spot: "B Site", ability: "zero-point" })).toBe("ZERO/POINT cast from B Site");
   });
 
   it("shows only the measured team-specific conclusion and no table", () => {
@@ -80,10 +83,19 @@ describe("display formatting", () => {
   it("formats recommendation headlines, stats, and match coverage", () => {
     expect(formatRecommendationHeadline({ ...recommendation, headline: "Site A light" })).toBe("Site A light");
     expect(formatRecommendationHeadline(recommendation)).toBe("Fallback headline");
-    expect(formatRecommendationStat({ ...recommendation, stat: "3/5 · league 40%" })).toBe("3/5 · league 40%");
-    expect(formatRecommendationStat(recommendation)).toBe("3/5");
-    expect(formatMatchCoverage(2)).toBe("seen in 2 matches");
+    expect(formatRecommendationStat({ ...recommendation, stat: "3/5 · league 40%" })).toBe("60% vs league 40% · 3 of 5 rounds");
+    expect(formatRecommendationStat(recommendation)).toBe("60% vs league 40% · 3 of 5 rounds");
+    expect(formatRecommendationStat({ ...recommendation, feature: "f" })).toBe("60% vs league 40% · 3 of 5 won");
+    expect(formatMatchCoverage(2)).toBe("2 matches");
     expect(formatMatchCoverage(undefined)).toBeNull();
+  });
+
+  it("formats opponent and league movement routes and omits incomplete routes", () => {
+    const item = { ...recommendation, spot: "C Garage", approach: { zone: "Mid Doors", k: 6, n: 11 }, approach_scope: "opponent" as const };
+    expect(formatRoute(item, "Fake Team")).toBe("Route in: Mid Doors · 6 of 11 attacker moves into C Garage in Fake Team's defence rounds");
+    expect(formatRoute({ ...item, approach_scope: "league" }, "Fake Team")).toBe("Route in: Mid Doors · 6 of 11 attacker moves into C Garage, league-wide");
+    expect(formatRoute({ ...item, approach: undefined }, "Fake Team")).toBe("");
+    expect(formatRoute({ ...item, approach_scope: undefined }, "Fake Team")).toBe("");
   });
 
   it("chooses the latest supporting round deterministically without changing the watch list", () => {
@@ -144,7 +156,7 @@ describe("display formatting", () => {
       baseline: "insufficient",
     });
 
-    expect(stat).toBe("3/5");
+    expect(stat).toBe("60% vs league 40% · 3 of 5 rounds");
     expect(stat).not.toContain("Baseline");
   });
 
@@ -157,7 +169,7 @@ describe("display formatting", () => {
     };
 
     expect(escapeHtml(formatRecommendationHeadline(item))).toBe("Site &lt;A&gt;");
-    expect(formatRecommendationStat(item)).toBe("3/5");
+    expect(formatRecommendationStat(item)).toBe("60% vs league 40% · 3 of 5 rounds");
     expect(escapeHtml(item.plan!)).toBe("Fake suggestion");
     expect(formatRecommendationHeadline(item)).not.toContain("Not validated");
     expect(formatRecommendationHeadline(item)).not.toContain("Descriptive");

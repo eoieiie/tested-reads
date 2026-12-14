@@ -6,6 +6,13 @@ export interface MapHighlight {
   zone?: string;
   site?: string;
   layer?: MapLayer | null;
+  approach?: string;
+}
+
+/** Resolve a route only when both the callout and cast-from marker exist. */
+export function routeCallout(data: MapData, selected?: MapHighlight) {
+  if (!selected?.approach || !selected.layer?.spot || !["c", "p_util"].includes(selected.feature ?? "")) return undefined;
+  return data.callouts.find((callout) => callout.name?.toLowerCase() === selected.approach?.toLowerCase());
 }
 
 export const densityColors = ["#fff2b2", "#ffd166", "#fca636", "#f46d43", "#b2182b"] as const;
@@ -102,6 +109,25 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
         context.restore();
       }
     }
+    const origin = routeCallout(data, selected);
+    if (origin && layer.spot) {
+      const startX = origin.u * width;
+      const startY = origin.v * height;
+      const endX = layer.spot.u * width;
+      const endY = layer.spot.v * height;
+      const angle = Math.atan2(endY - startY, endX - startX);
+      const tipX = endX - Math.cos(angle) * 10;
+      const tipY = endY - Math.sin(angle) * 10;
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.lineTo(tipX, tipY);
+      context.lineTo(tipX - 10 * Math.cos(angle - Math.PI / 6), tipY - 10 * Math.sin(angle - Math.PI / 6));
+      context.moveTo(tipX, tipY);
+      context.lineTo(tipX - 10 * Math.cos(angle + Math.PI / 6), tipY - 10 * Math.sin(angle + Math.PI / 6));
+      context.strokeStyle = "#335d69";
+      context.lineWidth = 3;
+      context.stroke();
+    }
     if (layer.spot) {
       const spotX = layer.spot.u * width;
       const spotY = layer.spot.v * height;
@@ -134,7 +160,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       selectedSiteLetters.add(letter);
     }
   }
-  const spotMatch = (selected?.text ?? "").match(/\b(?:from|at)\s+(.+?)(?:\s+by\s+(?:0:20|\d+\s+s)|\s+in\s+\d+(?:\/\d+|\s+of\s+(?:the\s+)?\d+)|$)/i);
+  const spotMatch = (selected?.text ?? "").match(/\b(?:from|at)\s+(.+?)(?:\s+by\s+(?:0:20|\d+\s+s)|\s+in\s+\d+(?:\/\d+|\s+of\s+(?:the\s+)?\d+)|\s+early\b|$)/i);
   const selectedSpot = spotMatch?.[1]?.trim().toLowerCase();
   const selectedCallouts = data.callouts.filter((callout) => {
     const name = callout.name?.toLowerCase() ?? "";

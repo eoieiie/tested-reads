@@ -123,7 +123,7 @@ test("shared Operator lines appear once while each player's lane has utility", a
   await expect(page.locator(".shared-operator")).not.toContainText("B side");
   await expect(cards).toHaveCount(4);
   await expect(cards.locator("h3")).toHaveText(["Fake One", "Fake Two", "Fake B", "Fake Varies"]);
-  await expect(cards.nth(2)).toContainText("No repeated opponent setup on lane B.");
+  await expect(cards.nth(2)).toContainText("No repeated opponent utility cast on lane B.");
   await expect(cards.nth(3)).toContainText("Lane varies on Fakemapa: no lane in 30% of attack rounds.");
   for (const card of await cards.all()) {
     await expect(card).not.toContainText("Their Operator");

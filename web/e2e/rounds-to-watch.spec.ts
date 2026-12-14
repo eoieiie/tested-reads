@@ -106,7 +106,8 @@ for (const width of [1280, 390]) {
     const legend = page.getByLabel("Map legend");
     const index = await (await page.request.get("/data/index.json")).json();
     const exported = await (await page.request.get(`/data/teams/${index.default.team}/${index.default.map}.json`)).json();
-    await expect(legend.locator(".legend-title")).toHaveText(exported.today[0].headline.split(",")[0]);
+    await expect(legend.locator(".legend-title")).toHaveText(await page.locator(".today-section .today-line").first().innerText());
+    expect(exported.today[0].spot).toBeTruthy();
     await expect(legend).toContainText("◎ cast from: where the player stood when casting");
     await expect(legend).not.toContainText("(when available)");
     await expect(legend).not.toContainText("Cast from: C Garage");
@@ -118,7 +119,8 @@ for (const width of [1280, 390]) {
     expect(await legend.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await legend.evaluate((element) => element.clientWidth));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.goto("/?team=flyquest-red&map=haven");
-    await expect(legend.locator(".legend-title")).toHaveText("Cast from C Garage · Turret");
+    await expect(legend.locator(".legend-title")).toHaveText("Turret cast from C Garage");
+    await expect(legend).toContainText("→ route in: most common attacker move into the spot");
     await expect(legend.locator(".legend-step")).toHaveText(["1", "2", "3", "4+"]);
   });
 }
@@ -190,7 +192,7 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
 
   const cards = page.locator(".today-card");
   await expect(cards).toHaveCount(3);
-  await expect(cards.nth(1)).toContainText("seen in 2 matches");
+  await expect(cards.nth(1)).toContainText("2 of 3 rounds · 2 matches");
   await expect(page.locator(".legend-title")).toHaveText("Synthetic A Main layer");
   await expect(cards.nth(1)).toHaveClass(/selected/);
   await expect(cards.nth(1)).toHaveAttribute("data-layer-name", await page.locator(".legend-title").textContent() ?? "");
@@ -562,7 +564,7 @@ test("Brief opens a printable one-page PDF with eligible standout cards", async 
   await expect(brief.getByRole("heading", { name: "Synthetic brief headline" })).toBeVisible();
   await expect(brief.locator(".brief-header")).toContainText("Matches Jan 2025 – Aug 2025");
   await expect(brief.locator(".brief-card")).toHaveCount(2);
-  await expect(brief.locator(".brief-card").first().locator(".brief-stat")).toContainText("seen in 4 matches");
+  await expect(brief.locator(".brief-card").first().locator(".brief-stat")).toContainText("6 of 8 rounds · 4 matches");
   await expect(brief.locator(".brief-card").first()).toContainText("Check A Main for Trapwire before you commit there.");
   await expect(brief.locator(".brief-card").first().locator(".brief-evidence")).toContainText("vs Fake Opponent · Fake Event · Map 2 · Round 14");
   await expect(brief.locator(".brief-card").first().locator(".brief-evidence")).toContainText("vs Fake Other · Fake Stage · Map 1 · Round 5");
@@ -654,7 +656,8 @@ test("Attack plan tab displays its items without a separate summary card", async
   const cards = page.locator('.tab-content .today-card[data-card-location="list"]');
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText("Synthetic top passing item");
-  await expect(cards.nth(0)).toContainText("seen in 4 matches");
+  await expect(cards.nth(0)).toContainText("8 of 12 rounds · 4 matches");
+  await expect(cards.nth(0).locator(".today-metric strong")).toHaveText("67% vs league 33%");
   await expect(cards.nth(1)).toContainText("Synthetic second passing item");
   await expect(page.locator(".conclusion, .conclusion-primary")).toHaveCount(0);
   await expect(page.locator(".tabs small")).toHaveCount(0);

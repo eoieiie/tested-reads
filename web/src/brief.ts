@@ -1,5 +1,5 @@
 import type { DataPeriod, EventCoverage, GroupName, HeadlineResult, PublicCardTest, RecommendationItem, TeamMapData, WatchRound } from "./data";
-import { featureLabel, formatCount, formatEvidenceRounds, formatPp } from "./format";
+import { featureLabel, formatCount, formatEvidenceRounds, formatPercent, formatPp } from "./format";
 import { selectExportedUseToday, type CoachProfile } from "./coach";
 
 /** Limit compact evidence to the first two exported, newest-first rounds. */
@@ -43,10 +43,10 @@ export function displayPlan(plan: string | undefined): string {
 
 /** Summarize an additional cast with its action rather than its approach. */
 export function formatAlsoItem(item: RecommendationItem, selfScout = false): string {
-  const ability = item.headline?.includes(" · ") ? item.headline.split(" · ").at(-1)! : featureLabel(item.ability ?? "Utility");
+  const ability = item.headline?.startsWith("Cast from ") && item.headline.includes(" · ") ? item.headline.split(" · ").at(-1)! : featureLabel(item.ability ?? "Utility");
   const sentences = displayPlan(selfScout ? item.self_plan ?? item.plan : item.plan).split(/(?<=[.!?])\s+/);
-  const action = sentences.length > 1 ? sentences[1] : /^(?:Teams attacking .+? reach |Across the league, attackers reach |Expect )/i.test(sentences[0]) ? "" : sentences[0];
-  return `Also from ${item.spot}: ${ability} · ${item.k} of ${item.n} uses.${action ? ` ${action}` : ""}`;
+  const action = (!selfScout && item.action) || (sentences.length > 1 ? sentences[1] : /^(?:Teams attacking .+? reach |Across the league, attackers reach |Expect )/i.test(sentences[0]) ? "" : sentences[0]);
+  return `Also from ${item.spot}: ${ability} · ${formatPercent(item.rate)} vs league ${formatPercent(item.league_rate)} (${item.k} of ${item.n} rounds).${action ? ` ${action}` : ""}`;
 }
 
 export function selectBriefItems(team: TeamMapData, profile?: CoachProfile): RecommendationItem[] {

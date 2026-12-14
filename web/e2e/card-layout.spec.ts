@@ -25,7 +25,8 @@ test("three compact cards show their evidence and fit on screen", async ({ page 
   const cards = page.locator(".today-section .today-card");
   await expect(cards).toHaveCount(3);
   await expect(cards.first().locator(".recommendation-plan")).toHaveText("Clear Garage utility before committing to the site.");
-  await expect(cards.first().locator(".today-line")).toHaveText("Garage · Turret, early setup");
+  await expect(cards.first().locator(".today-line")).toHaveText("Turret cast from Garage");
+  await expect(cards.first().locator(".today-metric strong")).toHaveText("80% vs league 20%");
   await expect(cards.first().locator(".today-seen")).toHaveText("Seen: vs Fake opponent · Fake event · Map 1 · Round 4");
   await expect(cards.first().locator(".on-map-tag")).toBeVisible();
   expect(await cards.first().evaluate((card) => {
@@ -58,6 +59,21 @@ test("three compact cards show their evidence and fit on screen", async ({ page 
   await weak.getByRole("button", { name: /^Rate/ }).click();
   await expect(weak.getByRole("button", { name: /^Rate/ })).toHaveAttribute("aria-expanded", "false");
   await expect(weak.getByRole("button", { name: "Pin to brief", includeHidden: true })).toBeHidden();
+});
+
+test("FlyQuest Red Haven shows the comparison and measured route on the map and brief", async ({ page }) => {
+  await page.goto("/?team=flyquest-red&map=haven");
+  const first = page.locator(".today-section .today-card").first();
+  await expect(first.locator(".today-line")).toContainText("cast from");
+  await expect(first.locator(".today-metric strong")).toHaveText(/^\d+% vs league \d+%$/);
+  await expect(first.locator(".today-metric")).toContainText(/\d+ of \d+ rounds · \d+ matches/);
+  await expect(first.locator(".utility-route")).toContainText(/Route in: .+ · \d+ of \d+ attacker moves into/);
+  await expect(page.locator("#map-canvas")).toHaveAttribute("data-route", "true");
+  await expect(page.locator(".map-legend")).toContainText("→ route in: most common attacker move into the spot");
+  console.log("FlyQuest Red · Haven:", await first.locator(".today-line").innerText(), "|", await first.locator(".today-metric").innerText(), "|", await first.locator(".utility-route").innerText());
+  const route = await first.locator(".utility-route").innerText();
+  await page.goto("/?view=brief&team=flyquest-red&map=haven");
+  await expect(page.locator(".brief-card .utility-route").first()).toHaveText(route);
 });
 
 test("on-map cards fill the row at desktop widths and stack on mobile", async ({ page }) => {
