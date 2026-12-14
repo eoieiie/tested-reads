@@ -1,5 +1,53 @@
 import { expect, test } from "@playwright/test";
 
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }]) {
+  test(`Use today keeps card text on one line at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/?team=flyquest-red&map=haven");
+    const cards = page.locator(".today-section .today-card");
+    await expect(cards).toHaveCount(2);
+    await page.evaluate(() => document.fonts.ready);
+    for (const card of await cards.all()) {
+      const titleLines = await card.locator(".today-line").evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects().length;
+      });
+      expect(titleLines).toBe(1);
+      const rate = await card.locator(".big-rate").boundingBox();
+      const comparison = await card.locator(".comparison-suffix").boundingBox();
+      expect(rate).not.toBeNull();
+      expect(comparison).not.toBeNull();
+      expect(Math.abs(rate!.y - comparison!.y)).toBeLessThanOrEqual(12);
+      const labels = card.locator(".today-actions button:visible, .today-actions summary:visible");
+      expect(await labels.count()).toBeGreaterThan(0);
+      for (const label of await labels.all()) {
+        const lines = await label.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getClientRects().length;
+        });
+        expect(lines).toBe(1);
+      }
+    }
+    const section = await page.locator(".today-section").boundingBox();
+    const map = await page.locator(".first-screen-grid > .map-panel").boundingBox();
+    expect(map!.y).toBeGreaterThanOrEqual(section!.y + section!.height);
+    expect(map!.width).toBeCloseTo(section!.width, 0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  });
+}
+
+test("Use today keeps the map beside the cards at 1920px", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.goto("/?team=flyquest-red&map=haven");
+  await expect(page.locator(".today-section .today-card")).toHaveCount(2);
+  const section = await page.locator(".today-section").boundingBox();
+  const map = await page.locator(".first-screen-grid > .map-panel").boundingBox();
+  expect(map!.x).toBeGreaterThanOrEqual(section!.x + section!.width);
+  expect(map!.y).toBeLessThan(section!.y + section!.height);
+});
+
 test("desktop card details, controls, pickers and analysis panel follow the matchday layout", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {

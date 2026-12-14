@@ -152,7 +152,7 @@ html body, html body *, html body *::before, html body *::after { font-family: B
   .panel-heading { flex-wrap: wrap; gap: 8px; }
   .panel-heading h2 { font: 700 18px 'Barlow Condensed', sans-serif; }
   .panel-heading .map-read { display: flex; align-items: center; gap: 6px; color: var(--hot); font: 600 13px Barlow, sans-serif; }
-  #map-canvas { border-radius: 12px; background: #101012; }
+  #map-canvas { max-width: 100%; border-radius: 12px; background: #101012; }
   .map-legend, .legend-title, .map-caption { color: var(--ink-3); font-size: 12px; }
   .marker-key-symbol { color: var(--hot); }
   .route-key-symbol { color: #fff; }
@@ -277,6 +277,11 @@ html body, html body *, html body *::before, html body *::after { font-family: B
   .error-state, .loading-state { min-height: 100vh; color: var(--ink); }
   .error-state h1, .error-state p { margin: 0; }
   .error-state p { color: var(--ink-2); }
+  @media (min-width: 1180px) and (max-width: 1699px) {
+    .first-screen-grid:has(> .today-section) { grid-template-columns: minmax(0, 1fr); }
+    .first-screen-grid:has(> .today-section) > .map-panel { margin-top: 0; }
+    .today-section .today-metric strong { display: flex; align-items: flex-start; gap: 7px; }
+  }
   @media (max-width: 1179px) {
     .first-screen-grid { grid-template-columns: minmax(0,1fr); }
     .today-grid { grid-template-columns: minmax(0,1fr) !important; }
