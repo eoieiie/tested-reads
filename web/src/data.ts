@@ -19,6 +19,12 @@ export interface DataPeriod {
   end: string;
 }
 
+export interface MatchScope {
+  matches: number;
+  start: string | null;
+  end: string | null;
+}
+
 export interface EventCoverage {
   events: string[];
   series: number;
@@ -255,6 +261,7 @@ export interface TeamMapData {
   habit_items?: RecommendationItem[];
   players: PlayerCard[];
   operator?: OperatorSummary;
+  operator_scope?: MatchScope & { rounds: number };
   situations?: SituationCube;
   comps?: { agents: string[]; played: number; won: number }[];
 }

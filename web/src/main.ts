@@ -24,6 +24,7 @@ import {
   formatPublicCardTest,
   formatPublicCardScope,
   formatMatchPeriod,
+  formatScope,
   formatTeamSpecificHeadline,
   displayPlan,
   splitPlan,
@@ -214,7 +215,7 @@ if (mount) {
       </div>`;
     return `<section class="operator-summary" aria-label="Operator spots summary">
       <h3>${pictureIcon("scope", 18)}Operator spots${usesAllMaps ? " · All maps" : ""}</h3>
-      <p>Operator in ${formatKn(defence.operator_k, defence.operator_n)} defence rounds.</p>
+      <p class="scope-meta">Operator in ${defence.operator_k} of ${defence.operator_n} defence rounds${!usesAllMaps && teamData?.operator_scope?.rounds === defence.operator_n ? ` · ${escapeHtml(formatScope(teamData.operator_scope, featureLabel(teamData.map)))}` : "."}</p>
       ${mainHolder}
       <h4>Holders</h4><ul class="operator-holders">${holders}</ul>
       <div class="operator-window-grid">${spots}</div>
@@ -731,8 +732,8 @@ if (mount) {
         <label><span class="visually-hidden">Team</span>${teamSelect()}<svg class="picker-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></label>
         <label><span class="visually-hidden">Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select><svg class="picker-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></label>
       </div><p class="selection-period">${escapeHtml(matchPeriod)}</p></div>
-      <nav class="side-nav" aria-label="Pages"><div class="side-nav-items">${pages.filter((page) => page.show).map((page) => `<button class="side-nav-item${state!.view === page.view ? " active" : ""}" aria-label="${page.title}" data-action="${page.view === "brief" ? "brief" : "view"}" data-view="${page.view}" ${page.view !== "brief" ? `aria-current="${state!.view === page.view ? "page" : "false"}"` : ""}>${pictureIcon(page.icon, 20)}<span>${page.title}</span><strong>${escapeHtml(page.number)}</strong></button>`).join("")}</div><div class="side-nav-summary"><span>${seriesCount} series · ${roundCount} rounds</span><span>${headline} · ${teamCount} teams</span></div></nav>
-      ${state.view === "today" ? `<div class="kpi-strip" aria-label="Scouting results"><div><strong>${seriesCount}</strong><span>series analysed</span></div><div><strong>${roundCount}</strong><span>rounds</span></div><div><strong class="kpi-highlight">${headline}</strong><span>utility reads vs league, next match</span></div><div><strong>${teamCount}</strong><span>teams</span></div></div>` : ""}
+      <nav class="side-nav" aria-label="Pages"><div class="side-nav-items">${pages.filter((page) => page.show).map((page) => `<button class="side-nav-item${state!.view === page.view ? " active" : ""}" aria-label="${page.title}" data-action="${page.view === "brief" ? "brief" : "view"}" data-view="${page.view}" ${page.view !== "brief" ? `aria-current="${state!.view === page.view ? "page" : "false"}"` : ""}>${pictureIcon(page.icon, 20)}<span>${page.title}</span><strong>${escapeHtml(page.number)}</strong></button>`).join("")}</div><div class="side-nav-summary"><span>${seriesCount} series · ${roundCount} rounds</span><span>${headline} match test · ${teamCount} teams</span></div></nav>
+      ${state.view === "today" ? `<div class="kpi-strip" aria-label="Scouting results"><div><strong>${seriesCount}</strong><span>series analysed</span></div><div><strong>${roundCount}</strong><span>rounds</span></div><div><strong class="kpi-highlight">${headline}</strong><span>all utility reads vs league in each team's latest match · ${group === "gc" ? "Game Changers" : "VCT"}</span></div><div><strong>${teamCount}</strong><span>teams</span></div></div>` : ""}
       <div class="section-heading">
         <p class="visually-hidden">${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p>${teamData.self_scout ? `<span class="self-scout-tag">Self-scout</span>` : ""}
       </div>
@@ -752,6 +753,7 @@ if (mount) {
         </div>
       </div>` : ""}
       ${state.view === "situations" ? `<section class="situations-page"><h1>Situations</h1>
+        ${teamData.situations?.scope ? `<p class="scope-meta">${escapeHtml(formatScope(teamData.situations.scope, displayMap))} · ${teamData.situations.scope.defence} defence and ${teamData.situations.scope.attack} attack rounds</p>` : ""}
         <div class="saved-situations">${(coachProfile.situations ?? []).map((saved, i) => `<button class="situation-chip" data-action="situation-load" data-index="${i}">${escapeHtml(saved.name)}</button>`).join("")}<button class="situation-chip" data-action="situation-save" ${(coachProfile.situations?.length ?? 0) >= 8 ? "disabled" : ""}>Save</button></div>
         <div class="situation-filters">${(Object.keys(situationOptions) as (keyof SituationFilter)[]).map((key) => `<div class="filter-row"><span>${labels[key]}</span><div>${situationOptions[key].map((value) => `<button class="situation-chip${filter[key] === value ? " selected" : ""}" data-action="situation-filter" data-dimension="${key}" data-value="${value}" aria-pressed="${filter[key] === value}">${labels[value] ?? value}</button>`).join("")}</div></div>`).join("")}</div>
         <div class="situation-layout"><div class="situation-column"><article class="situation-card"><h2>Their round win rate here</h2><div class="situation-result">${situation.n >= 8 ? `<strong>${formatPercent(situation.won / situation.n)}</strong>` : ""}<span>${situation.won} of ${situation.n} rounds</span></div><div class="comparison-bar"><i style="width:${situation.n ? situation.won / situation.n * 100 : 0}%"></i></div><small>League · ${league.won} of ${league.n} rounds ${league.n ? `· ${formatPercent(league.won / league.n)}` : ""}</small><div class="comparison-bar league"><i style="width:${league.n ? league.won / league.n * 100 : 0}%"></i></div><div class="situation-metrics"><div><strong>${situation.n ? formatPercent(situation.op / situation.n) : "—"}</strong><span>Operator rounds</span></div><div><strong>${situation.n ? formatPercent(situation.fk / situation.n) : "—"}</strong><span>First kill</span></div><div><strong>${situation.fk ? formatPercent(situation.fk_won / situation.fk) : "—"}</strong><span>Win after first kill</span></div></div></article>

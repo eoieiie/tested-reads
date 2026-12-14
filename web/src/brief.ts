@@ -1,4 +1,4 @@
-import type { DataPeriod, EventCoverage, GroupName, HeadlineResult, PublicCardTest, RecommendationItem, TeamMapData, WatchRound } from "./data";
+import type { DataPeriod, EventCoverage, GroupName, HeadlineResult, MatchScope, PublicCardTest, RecommendationItem, TeamMapData, WatchRound } from "./data";
 import { featureLabel, formatCount, formatEvidenceRounds, formatPercent, formatPp } from "./format";
 import { selectExportedUseToday, type CoachProfile } from "./coach";
 
@@ -83,6 +83,16 @@ export function formatMatchPeriod(period?: DataPeriod | null): string {
   const start = formatter.format(new Date(`${period.start}T00:00:00Z`));
   const end = formatter.format(new Date(`${period.end}T00:00:00Z`));
   return period.start === period.end ? `Matches ${start}` : `Matches ${start} – ${end}`;
+}
+
+/** Describe the contributing matches and their month range. */
+export function formatScope(scope: MatchScope | null | undefined, map: string): string {
+  if (!scope) return "";
+  const period = scope.start && scope.end
+    ? formatMatchPeriod({ start: scope.start, end: scope.end }).replace(/^Matches /, "")
+    : "";
+  const months = period.split(" – ");
+  return `${scope.matches} match${scope.matches === 1 ? "" : "es"} on ${map}${period ? ` · ${months[0] === months[1] ? months[0] : period}` : ""}`;
 }
 
 export function formatGroupCoverage(group: string, coverage?: EventCoverage | null): string {

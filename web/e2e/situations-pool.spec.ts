@@ -1,6 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { defaultSituation, siteRanking, sumCells, type SituationCube } from "../src/situations";
 
+for (const [team, map, group] of [["flyquest-red", "haven", "Game Changers"], ["g2-esports", "abyss", "VCT"]]) {
+  test(`headline explains the match test for ${group}`, async ({ page }) => {
+    await page.goto(`/?team=${team}&map=${map}`);
+    await expect(page.locator(".kpi-strip")).toContainText(`all utility reads vs league in each team's latest match · ${group}`);
+    const headline = await page.locator(".kpi-highlight").innerText();
+    await expect(page.locator(".side-nav-summary")).toContainText(`${headline} match test · 46 teams`);
+  });
+}
+
 for (const [team, map] of [["flyquest-red", "haven"], ["g2-esports", "abyss"]]) {
   test(`situations and map pool use aggregates for ${team}`, async ({ page, request }) => {
     const teamData = await (await request.get(`/data/teams/${team}/${map}.json`)).json();
@@ -9,6 +18,15 @@ for (const [team, map] of [["flyquest-red", "haven"], ["g2-esports", "abyss"]]) 
     await page.goto(`/?team=${team}&map=${map}&view=situations`);
     const initial = sumCells(cube, defaultSituation);
     await expect(page.locator(".situation-result")).toContainText(`${initial.won} of ${initial.n} rounds`);
+    if (team === "flyquest-red") {
+      await expect(page.locator(".situations-page .scope-meta")).toContainText("7 matches on Haven");
+      await expect(page.locator(".situations-page .scope-meta")).toContainText("88 defence");
+      await expect(page.locator(".situation-result")).toContainText("of 88 rounds");
+      await page.goto(`/?team=${team}&map=${map}&view=operator`);
+      await expect(page.locator(".operator-summary .scope-meta")).toContainText("48 of 153 defence rounds");
+      await expect(page.locator(".operator-summary .scope-meta")).toContainText("13 matches on Haven");
+      await page.goto(`/?team=${team}&map=${map}&view=situations`);
+    }
     const ranked = siteRanking(initial, "defence");
     for (let i = 0; i < ranked.length; i++) {
       await expect(page.locator(".site-row").nth(i)).toContainText(`Attackers won ${ranked[i].wins} of ${ranked[i].plants} rounds after planting ${ranked[i].site}`);

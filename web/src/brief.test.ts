@@ -7,6 +7,7 @@ import {
   formatPublicCardTest,
   formatPublicCardScope,
   formatMatchPeriod,
+  formatScope,
   formatTeamSpecificHeadline,
   groupTodayItems,
   formatAlsoItem,
@@ -139,6 +140,16 @@ describe("brief helpers", () => {
     expect(formatMatchPeriod({ start: "2025-01-01", end: "2025-01-01" })).toBe("Matches Jan 2025");
     expect(formatMatchPeriod({ start: "2025-01-01", end: "2025-08-31" })).toBe("Matches Jan 2025 – Aug 2025");
     expect(formatMatchPeriod(null)).toBe("");
+  });
+
+  it("formats scope periods and missing metadata", () => {
+    expect(formatScope({ matches: 7, start: "2026-02-01", end: "2026-06-30" }, "Haven"))
+      .toBe("7 matches on Haven · Feb 2026 – Jun 2026");
+    expect(formatScope({ matches: 1, start: "2026-02-01", end: "2026-02-28" }, "Haven"))
+      .toBe("1 match on Haven · Feb 2026");
+    expect(formatScope({ matches: 0, start: null, end: null }, "Haven"))
+      .toBe("0 matches on Haven");
+    expect(formatScope(undefined, "Haven")).toBe("");
   });
 
   it("formats event, series, round, and match-date coverage", () => {

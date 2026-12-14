@@ -947,17 +947,20 @@ def export_data(
         for group in ("vct", "gc")
     }
     team_maps: defaultdict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    operator_team_maps: defaultdict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for group, group_rounds in grouped_rounds.items():
         history = history_for_group(history_settings, group)
         for row in group_rounds:
+            map_name = str(row.get("map", "")).lower()
+            defenders = [team for team, side in _defending_teams(row).items() if side == "defender"]
+            for team in defenders:
+                operator_team_maps[(group, team, map_name)].append(row)
             if group == "gc" and history == "na2026":
                 event = str(row.get("event", ""))
                 if not (event.startswith("Game Changers NA - ") and "2026" in event):
                     continue
-            map_name = str(row.get("map", "")).lower()
-            for team, side in _defending_teams(row).items():
-                if side == "defender":
-                    team_maps[(group, team, map_name)].append(row)
+            for team in defenders:
+                team_maps[(group, team, map_name)].append(row)
 
     display_names = {
         group: display_team_names(group_rounds, team_metadata_names or {})
@@ -1147,6 +1150,18 @@ def export_data(
             recommendation_rounds = recommendation_round_cache[(team, map_name)]
             own_rounds = [row for row in recommendation_rounds if team in _team_sides(row)]
             situation = round_cells(own_rounds, team, context_rounds, zones.get(map_name, {}).get("sites", []))
+            situation["scope"] = {
+                "matches": len({str(row["series_id"]) for row in own_rounds if row.get("series_id")}),
+                **(_data_period(own_rounds, series_info) or {"start": None, "end": None}),
+                "defence": sum(cell[5] for cell in situation["cells"] if cell[0] == "defence"),
+                "attack": sum(cell[5] for cell in situation["cells"] if cell[0] == "attack"),
+            }
+            operator_rows = operator_team_maps[(group, team, map_name)]
+            operator_scope = {
+                "matches": len({str(row["series_id"]) for row in operator_rows if row.get("series_id")}),
+                **(_data_period(operator_rows, series_info) or {"start": None, "end": None}),
+                "rounds": len(operator_rows),
+            }
             if len(cube_checks) < 3 and own_rounds:
                 cube_checks.append((len(own_rounds), sum(cell[5] for cell in situation["cells"])))
             plant_violations += sum(sum(cell[10]) > cell[5] for cell in situation["cells"])
@@ -1254,6 +1269,7 @@ def export_data(
                 "habit_items": public_habit_items,
                 "players": cards,
                 "operator": operator,
+                "operator_scope": operator_scope,
                 "situations": situation,
                 "comps": compositions(own_rounds, team, map_name),
             }
@@ -1384,7 +1400,7 @@ def export_data(
                 documents[name] = old
             elif isinstance(old, dict) and isinstance(documents[name], dict):
                 additions = {key: value for key, value in documents[name].items()
-                             if key in {"situations", "comps", "league_situations"}}
+                             if key in {"situations", "operator_scope", "comps", "league_situations"}}
                 documents[name] = {**old, **additions}
 
     files = {
@@ -1412,6 +1428,8 @@ def export_data(
     plant_violations += sum(
         sum(cell[10]) > cell[5] for cube in league_cubes.values() for cell in cube["cells"]
     )
+    scoped_maps = [document for name, document in documents.items()
+                   if name.startswith("teams/") and not name.endswith("/profile.json")]
     return {
         "files": len(files),
         "total_kb": round(total_size / 1024, 3),
@@ -1420,6 +1438,19 @@ def export_data(
         "profiles": len(profile_sizes),
         "largest_new_file_bytes": max(profile_sizes, default=0),
         "plant_violations": plant_violations,
+        "scope_team_maps": len(scoped_maps),
+        "scope_operator_matches": sum(
+            document.get("operator_scope", {}).get("rounds") is not None
+            and document["operator_scope"]["rounds"] == document.get("operator", {}).get("defence_rounds", {}).get("operator_n")
+            for document in scoped_maps
+        ),
+        "scope_defence_matches": sum(
+            "scope" in document.get("situations", {})
+            and document["situations"]["scope"]["defence"] == sum(
+                cell[5] for cell in document["situations"]["cells"] if cell[0] == "defence"
+            )
+            for document in scoped_maps
+        ),
         **{f"cube_{index}_{label}": value
            for index, pair in enumerate(cube_checks, 1)
            for label, value in zip(("rounds", "cells"), pair)},

@@ -2041,6 +2041,8 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   .today-extra-evidence { order: 8; margin: 4px 0 0; color: var(--ink-2); font-size: 12px; }
   .situations-page, .pool-page { min-width: 0; }
   .situations-page h1, .pool-page h1 { margin: 18px 0; }
+  .situations-page .scope-meta, .operator-summary .scope-meta { color: var(--ink-2); font-size: 12px; }
+  .situations-page .scope-meta { margin: -10px 0 16px; }
   .saved-situations, .filter-row > div { display: flex; flex-wrap: wrap; gap: 6px; }
   .saved-situations { margin-bottom: 16px; }
   .situation-filters { display: grid; gap: 8px; margin-bottom: 20px; }

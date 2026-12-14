@@ -13,6 +13,26 @@ from tools.make_fake_export import _write_callouts, build_fake_export
 from tools.make_fake_series import make_fake_series
 
 
+def test_fake_export_scopes_match_cube_and_operator_denominators(tmp_path: Path) -> None:
+    """Export coverage for the selected cube and the full Operator population."""
+    build_fake_export(tmp_path)
+    index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
+    team = next(entry for entry in index["groups"]["vct"] if entry["team"] == "Fake Bravo")
+    payload = json.loads((tmp_path / "teams" / team["slug"] / "fakemapa.json").read_text(encoding="utf-8"))
+    scope = payload["situations"]["scope"]
+    cells = payload["situations"]["cells"]
+    assert scope["matches"] == 1
+    assert scope["start"] == scope["end"] == "2026-01-01"
+    assert scope["defence"] == sum(cell[5] for cell in cells if cell[0] == "defence")
+    assert scope["attack"] == sum(cell[5] for cell in cells if cell[0] == "attack")
+    assert scope["defence"] > 0 and scope["attack"] > 0
+    operator_scope = payload["operator_scope"]
+    assert operator_scope["matches"] == 1
+    assert operator_scope["start"] == operator_scope["end"] == "2026-01-01"
+    assert operator_scope["rounds"] == payload["operator"]["defence_rounds"]["operator_n"]
+    assert operator_scope["rounds"] > 0
+
+
 def test_fake_export_includes_both_cloud9_rosters(tmp_path: Path) -> None:
     build_fake_export(tmp_path)
     index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))

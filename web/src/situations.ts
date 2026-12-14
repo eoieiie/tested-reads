@@ -1,3 +1,5 @@
+import type { MatchScope } from "./data";
+
 export type SituationFilter = {
   side: "attack" | "defence";
   round: "any" | "pistol" | "second" | "gun";
@@ -13,7 +15,7 @@ export const situationOptions = {
 } as const;
 
 export type SituationCell = [string, string, string, string, string, number, number, number, number, number, number[], number[], number[], number[]];
-export interface SituationCube { dims: string[]; fields: string[]; sites: string[]; cells: SituationCell[] }
+export interface SituationCube { dims: string[]; fields: string[]; sites: string[]; cells: SituationCell[]; scope?: MatchScope & { defence: number; attack: number } }
 export interface SiteSum { site: string; plants: number; plant_won: number; defuse_begun: number; defused: number }
 export interface SituationSum { n: number; won: number; op: number; fk: number; fk_won: number; sites: SiteSum[] }
 

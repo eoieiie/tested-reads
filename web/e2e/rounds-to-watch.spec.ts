@@ -848,7 +848,7 @@ test("Operator view shows holders, timed layers, and its descriptive note", asyn
   await expect(page.getByRole("button", { name: "Show 0–20 s holder layer" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show 20–40 s holder layer" })).toBeVisible();
   await expect(page.locator(".operator-window-grid section h4")).toHaveText(["0–20 s", "20–40 s"]);
-  await expect(page.locator(".operator-summary")).toContainText("Operator in 30/90 defence rounds");
+  await expect(page.locator(".operator-summary")).toContainText("Operator in 30 of 90 defence rounds");
   await expect(page.locator(".operator-summary")).toContainText("Main holder Player09 (Sova) 9/30 rounds · someone else 21/30");
   await expect(page.locator(".operator-summary h4").filter({ hasText: "Holders" }).locator("+ ul")).toContainText(
     "Player09 · Sova · 9/30 Operator rounds",
