@@ -20,6 +20,7 @@ def make_fake_series(
     maps: tuple[str, ...] = ("fakemapa", "fakemapb"),
     rollback_game: bool = False,
     player_card_bias: bool = False,
+    include_context: bool = False,
 ) -> None:
     """Write a deterministic fake event stream as zstd-compressed JSON Lines."""
     if games < 1 or rounds_per_game < 1:
@@ -203,6 +204,15 @@ def make_fake_series(
         if rollback_game and game_index == 0:
             game_start += timedelta(milliseconds=2)
 
+        if include_context:
+            for action, actor in (("banned", teams[0]), ("picked", teams[1])):
+                emit(game_number, 0, game_start, {**actor, "type": "team"}, action,
+                     {"id": selected_map["id"], "name": selected_map["name"], "type": "map"},
+                     make_full_state(game_history), True)
+            emit(game_number, 0, game_start, {"id": series_id, "type": "series"}, "picked",
+                 {"id": selected_map["id"], "name": selected_map["name"], "type": "map"},
+                 make_full_state(game_history), True)
+
         for round_number in range(1, rounds_per_game + 1):
             start_at = game_start + timedelta(seconds=(round_number - 1) * 85)
             switched = round_number > rounds_per_game / 2
@@ -259,6 +269,8 @@ def make_fake_series(
                                 "name": agent_for_player[player_index],
                             },
                             "inventory": {"items": items},
+                            **({"abilities": [{"name": "fake-ultimate", "ready": player_index % 2 == 0},
+                                               {"name": "fake-other", "ready": True}]} if include_context else {}),
                             "loadoutValue": loadouts[player_index],
                             "money": max(
                                 0,
@@ -313,6 +325,10 @@ def make_fake_series(
                 starting_state,
                 True,
             )
+            if include_context and round_number % 2 == 1:
+                emit(game_number, round_number, start_at + timedelta(seconds=5),
+                     {"id": "freezetime", "type": "freezetime"}, "started",
+                     {"id": "fake-timeout", "type": "timeout"}, starting_state, True)
             buy_state = state_for(15)
             emit(
                 game_number,
@@ -391,6 +407,11 @@ def make_fake_series(
                         plant_state,
                         True,
                     )
+                    if include_context:
+                        emit(game_number, round_number, start_at + timedelta(seconds=46),
+                             {"id": str(players[victim_index]["id"]), "type": "player"},
+                             "completed", {"id": "fake-defuse-start", "type": "beginDefuseBomb"},
+                             plant_state, True)
             end_elapsed = 80
             end_state = state_for(end_elapsed)
             round_state = {"id": series_id, "games": [end_state["games"][-1]]}
@@ -449,6 +470,7 @@ def make_fake_supplement(
     series_path: str | Path,
     out_path: str | Path,
     seed: int = 0,
+    include_context: bool = False,
 ) -> None:
     """Write deterministic fake ability casts for rounds in a generated series."""
     rng = random.Random(seed)
@@ -508,6 +530,8 @@ def make_fake_supplement(
                     separators=(",", ":"),
                 )
             )
+    if include_context:
+        records.append(json.dumps({**json.loads(records[0]), "_fake": "fake-grid-v1", "ability": "fake-ultimate", "slot": "ULTIMATE"}))
     destination = Path(out_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(compress(("\n".join(records) + "\n").encode("utf-8")))
