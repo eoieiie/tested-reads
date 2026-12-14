@@ -3,6 +3,10 @@ import type { MapData } from "./data";
 import { briefArrowGeometry, briefClampBox, briefMapPoint, briefMarkerPlacement, densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, observeMap, placeMarkers, routeCallout, routeGeometry } from "./map";
 import haven from "../public/data/maps/haven.json";
 
+vi.mock("./silhouette", () => ({
+  silhouetteGeometry: (data: MapData) => ({ outline: { kind: "outline" }, regions: data.sites.map(() => ({ kind: "region" })) }),
+}));
+
 describe("map canvas", () => {
   it.each([{ u: 0, v: 0.5 }, { u: 1, v: 0.5 }, { u: 0.5, v: 0 }, { u: 0.5, v: 1 }, { u: 0, v: 0 }, { u: 1, v: 1 }])("keeps brief marker and icon inside at $u, $v", (point) => {
     const width = 216;
@@ -274,6 +278,7 @@ describe("map canvas", () => {
       arc: vi.fn(),
       beginPath: vi.fn(),
       clearRect: vi.fn(),
+      clip: vi.fn(),
       closePath: vi.fn(),
       fill: vi.fn(),
       fillRect: vi.fn(),
@@ -290,6 +295,8 @@ describe("map canvas", () => {
       translate: vi.fn(),
       filter: "none",
     } as unknown as CanvasRenderingContext2D;
+    const strokeStyles: (string | CanvasGradient | CanvasPattern)[] = [];
+    vi.mocked(context.stroke).mockImplementation(() => { strokeStyles.push(context.strokeStyle); });
     const offscreen = {
       width: 0,
       height: 0,
@@ -327,11 +334,13 @@ describe("map canvas", () => {
       },
     });
 
-    expect(context.fillRect).toHaveBeenCalledTimes(12);
+    expect(context.fillRect).toHaveBeenCalledTimes(11);
     expect(context.filter).toBe("blur(3.75px)");
     expect(context.drawImage).toHaveBeenCalledWith(offscreen, 0, 0, 320, 200);
     expect(context.fillText).toHaveBeenCalledWith("A", 64, 60);
-    expect(context.stroke).toHaveBeenCalledTimes(2);
+    expect(context.stroke).toHaveBeenCalledTimes(3);
+    expect(context.clip).toHaveBeenCalledWith({ kind: "outline" }, "evenodd");
+    expect(strokeStyles[0]).toBe("rgba(244,244,246,.35)");
     drawMap(canvas, data, {
       feature: "c",
       layer: { grid: 64, cells: [], spot: { u: 0.25, v: 0.35, name: "A Main" }, site: null },
@@ -420,7 +429,7 @@ describe("map canvas", () => {
     vi.stubGlobal("window", { devicePixelRatio: 1 });
     vi.stubGlobal("Path2D", class {});
     const context = {
-      arc: vi.fn(), beginPath: vi.fn(), clearRect: vi.fn(), fill: vi.fn(), fillRect: vi.fn(),
+      arc: vi.fn(), beginPath: vi.fn(), clearRect: vi.fn(), clip: vi.fn(), fill: vi.fn(), fillRect: vi.fn(),
       fillText: vi.fn(), measureText: vi.fn(() => ({ width: 30 })), moveTo: vi.fn(), lineTo: vi.fn(),
       save: vi.fn(), restore: vi.fn(), scale: vi.fn(), setTransform: vi.fn(), stroke: vi.fn(), translate: vi.fn(),
     } as unknown as CanvasRenderingContext2D;
@@ -438,15 +447,16 @@ describe("map canvas", () => {
       layer: { grid: 10, cells: [], spot: { name: "Test", u: 0.5, v: 0.5 }, site: null },
     }, [{ number: 1, u: 0.5, v: 0.5 }, { number: 2, u: 0.5, v: 0.5 }], print);
     const arcs = vi.mocked(context.arc);
-    const discIndex = arcs.mock.calls.findIndex((call) => call[2] === 13);
+    const strokes = vi.mocked(context.stroke);
+    const iconIndex = strokes.mock.calls.findIndex((call) => call[0] instanceof Path2D);
+    const iconOrder = strokes.mock.invocationCallOrder[iconIndex];
+    const discIndex = arcs.mock.calls.findIndex((call, index) => call[2] === 13 && arcs.mock.invocationCallOrder[index] < iconOrder
+      && !arcs.mock.calls.slice(index + 1).some((next, offset) => next[2] === 13 && arcs.mock.invocationCallOrder[index + offset + 1] < iconOrder));
     const dotIndex = arcs.mock.calls.findIndex((call) => call[2] === 5);
     const markerIndices = arcs.mock.calls.flatMap((call, index) => call[2] === 11 ? [index] : []);
     const discOrder = arcs.mock.invocationCallOrder[discIndex];
     const dotOrder = arcs.mock.invocationCallOrder[dotIndex];
     const leaderOrders = vi.mocked(context.lineTo).mock.invocationCallOrder;
-    const strokes = vi.mocked(context.stroke);
-    const iconIndex = strokes.mock.calls.findIndex((call) => call.length > 0);
-    const iconOrder = strokes.mock.invocationCallOrder[iconIndex];
     expect(discIndex).toBeGreaterThanOrEqual(0);
     expect(dotIndex).toBeGreaterThanOrEqual(0);
     expect(iconIndex).toBeGreaterThanOrEqual(0);
@@ -471,12 +481,15 @@ describe("map canvas", () => {
       arc: vi.fn(),
       beginPath: vi.fn(),
       clearRect: vi.fn(),
+      clip: vi.fn(),
       fill: vi.fn(),
       fillRect: vi.fn(),
       fillText: vi.fn(),
       measureText: vi.fn((text: string) => ({ width: text.startsWith("Cast from:") ? 80 : 30 })),
       moveTo: vi.fn(),
       lineTo: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
       setTransform: vi.fn(),
       stroke: vi.fn(),
     } as unknown as CanvasRenderingContext2D;
@@ -536,6 +549,7 @@ describe("map canvas", () => {
       arc,
       beginPath: vi.fn(),
       clearRect: vi.fn(),
+      clip: vi.fn(),
       fill: vi.fn(),
       fillRect: vi.fn(),
       fillText: vi.fn(),

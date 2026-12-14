@@ -165,7 +165,7 @@ test("FlyQuest Red Haven shows the comparison and measured route on the map and 
       if (state && radius === 8 && !state.ring) state.ring = { x, y };
       if (state && radius === 13 && !state.disc) state.disc = { x, y };
       if (state && radius === 11) state.markers.push({ x, y });
-      if (state && radius === 10) state.sites.push({ x, y });
+      if (state && radius === 14) state.sites.push({ x, y });
       return arc.call(this, x, y, radius, ...rest);
     };
     prototype.fillText = function (value, x, y, maxWidth) {

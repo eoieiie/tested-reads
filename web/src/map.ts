@@ -1,5 +1,6 @@
 import type { MapData, MapLayer } from "./data";
 import { abilityColors, abilityIconKind, abilityPaths } from "./icons";
+import { silhouetteGeometry } from "./silhouette";
 
 export interface MapHighlight {
   siteShares?: Record<string, number>;
@@ -261,7 +262,7 @@ export function observeMap(canvas: HTMLCanvasElement, data: MapData, selected?: 
 export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight, markers: { number: number; u: number; v: number }[] = [], print = false, printDrawSize?: number): void {
   const colors = print ? {
     background: "#F2F3EF", cells: "#D1D4CD", label: "rgb(17,17,20)", muted: "#6B6B73", accent: "#4D7C0F",
-    site: "#E3E5DF", siteText: "rgb(17,17,20)", marker: "#FFFFFF", arrow: "rgb(17,17,20)",
+    site: "#2C2C31", siteText: "#F4F4F6", marker: "#FFFFFF", arrow: "rgb(17,17,20)",
     density: ["rgba(77,124,15,.35)", "rgba(77,124,15,.475)", "rgba(77,124,15,.6)", "rgba(77,124,15,.725)", "rgba(77,124,15,.85)"],
   } : {
     background: "rgb(16, 16, 18)", cells: "#3A3A40", label: "rgba(244,244,246,.75)", muted: "rgba(244,244,246,.4)", accent: "#D4FF3F",
@@ -299,7 +300,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   context.fillStyle = colors.background;
   context.fillRect(0, 0, width, height);
   const labelBoxes: { left: number; right: number; top: number; bottom: number }[] = [];
-  const siteBadges = data.sites.map((site) => ({ ...mapPoint(site), radius: 13 }));
+  const siteBadges = data.sites.map((site) => ({ ...mapPoint(site), radius: 14 }));
   const targetText = `${selected?.text ?? ""} ${selected?.zone ?? ""}`.toLowerCase();
   const selectedSiteLetters = new Set<string>();
   if (selected?.layer?.site) selectedSiteLetters.add(selected.layer.site.toUpperCase());
@@ -351,13 +352,22 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   const siteBoxes = siteBadges.map(({ x, y }) => ({ left: x - 16, right: x + 16, top: y - 16, bottom: y + 16 }));
   let drawBriefAbility: (() => void) | undefined;
 
-  const grid = Math.max(1, data.grid);
-  const cellSizeX = mapWidth / grid;
-  const cellSizeY = mapHeight / grid;
-  for (const [x, y] of data.cells) {
-    context.fillStyle = colors.cells;
-    context.fillRect(insetX + x * cellSizeX, insetY + y * cellSizeY, Math.max(1, cellSizeX), Math.max(1, cellSizeY));
-  }
+  const geometry = silhouetteGeometry(data, mapWidth, mapHeight, insetX, insetY);
+  context.fillStyle = colors.cells;
+  context.fill(geometry.outline, "evenodd");
+  context.save();
+  context.clip(geometry.outline, "evenodd");
+  const siteColors = print ? ["77,124,15", "23,98,142", "135,80,0"] : ["212,255,63", "91,184,210", "222,153,95"];
+  geometry.regions.forEach((region, index) => {
+    const share = selected?.siteShares?.[data.sites[index].letter ?? ""];
+    const alpha = share === undefined ? 0.1 : 0.15 + 0.4 * Math.max(0, Math.min(1, share));
+    context.fillStyle = `rgba(${share === undefined ? siteColors[index % siteColors.length] : print ? "77,124,15" : "212,255,63"},${alpha})`;
+    context.fill(region);
+  });
+  context.restore();
+  context.strokeStyle = print ? "rgba(17,17,20,.35)" : "rgba(244,244,246,.35)";
+  context.lineWidth = 1.5;
+  context.stroke(geometry.outline);
 
   if (selected?.layer) {
     const layer = selected.layer;
@@ -524,7 +534,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     const highlighted = highlightAllZones || selectedSiteLetters.has(letter);
     const point = mapPoint(site);
     context.beginPath();
-    context.arc(point.x, point.y, 10, 0, Math.PI * 2);
+    context.arc(point.x, point.y, 14, 0, Math.PI * 2);
     context.fillStyle = colors.site;
     context.fill();
     if (highlighted) {
@@ -543,7 +553,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.fillText(label, labelX, labelY);
     }
     context.fillStyle = colors.siteText;
-    context.font = "600 13px Barlow, sans-serif";
+    context.font = "700 22px Barlow, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(letter, point.x, point.y);
