@@ -323,6 +323,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   }
   for (const zone of data.zones) {
     if (!zone.name) continue;
+    if (selected?.siteShares && data.sites.some((site) => zone.name?.toLowerCase() === `site ${site.letter?.toLowerCase()}`)) continue;
     const point = mapPoint(zone);
     const x = point.x;
     const y = Math.min(height - 15, point.y + 14);
@@ -532,6 +533,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   for (const site of data.sites) {
     const letter = site.letter ?? "";
     const highlighted = highlightAllZones || selectedSiteLetters.has(letter);
+    const hasShare = selected?.siteShares && letter in selected.siteShares;
     const point = mapPoint(site);
     context.beginPath();
     context.arc(point.x, point.y, 14, 0, Math.PI * 2);
@@ -543,24 +545,28 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.strokeStyle = colors.accent;
       context.lineWidth = 3;
       context.stroke();
-      context.font = "600 13px Barlow, sans-serif";
-      context.textAlign = "left";
-      context.textBaseline = "middle";
-      context.fillStyle = colors.label;
-      const label = `Site ${letter}`;
-      const labelX = Math.min(width - 42, point.x + 17);
-      const labelY = point.y;
-      context.fillText(label, labelX, labelY);
     }
     context.fillStyle = colors.siteText;
     context.font = "700 22px Barlow, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(letter, point.x, point.y);
-    if (selected?.siteShares && letter in selected.siteShares) {
-      context.font = "600 12px Barlow, sans-serif";
+    if (highlighted || selected?.siteShares) {
+      context.font = "600 13px Barlow, sans-serif";
+      context.textAlign = "left";
+      context.textBaseline = "middle";
       context.fillStyle = colors.label;
-      context.fillText(`${Math.round(selected.siteShares[letter] * 100)}% of plants`, point.x, Math.min(height - 8, point.y + 22));
+      const label = `Site ${letter}`;
+      const share = hasShare ? `${Math.round(selected!.siteShares![letter] * 100)}% of plants` : "";
+      const labelWidth = Math.max(context.measureText(label).width, share ? context.measureText(share).width : 0);
+      const labelX = !hasShare ? Math.min(width - 42, point.x + 17)
+        : point.x + 18 + labelWidth <= width ? point.x + 18 : Math.max(0, point.x - 18 - labelWidth);
+      const labelY = hasShare ? Math.min(point.y, height - 30) : point.y;
+      context.fillText(label, labelX, labelY);
+      if (hasShare) {
+        context.font = "600 12px Barlow, sans-serif";
+        context.fillText(share, labelX, labelY + 20);
+      }
     }
   }
 
@@ -568,6 +574,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     if (!zone.name) {
       continue;
     }
+    if (selected?.siteShares && data.sites.some((site) => zone.name?.toLowerCase() === `site ${site.letter?.toLowerCase()}`)) continue;
     context.font = "600 13px Barlow, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "top";

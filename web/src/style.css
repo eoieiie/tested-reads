@@ -2063,11 +2063,16 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   .top-site .site-row-head { color: var(--hot); }
   .situation-map { height: min(65vw, 720px); min-height: 400px; }
   .pool-list, .composition-list { display: grid; gap: 8px; }
-  .pool-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(130px, 2fr) minmax(100px, 1fr); align-items: center; gap: 14px; padding: 16px; border: 0; border-radius: 12px; background: var(--face); color: var(--ink); text-align: left; }
+  .pool-page { max-width: 1100px; }
+  .pool-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 10px 16px; border: 0; border-radius: 12px; background: var(--face); color: var(--ink); text-align: left; }
   .pool-row.selected { background: var(--face-sel); }
   .pool-name { text-transform: capitalize; font-size: 20px; }
-  .pool-row small { display: table; margin-top: 4px; padding: 4px 8px; border-radius: 12px; background: var(--face-2); color: var(--ink-2); }
-  .pool-rate { color: var(--hot); font: 700 32px 'Barlow Condensed', sans-serif; }
+  .pool-details { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
+  .pool-record, .pool-veto { color: var(--ink-2); font-size: 13px; }
+  .pool-veto { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .pool-row small { padding: 4px 8px; border-radius: 12px; background: var(--face-2); color: var(--ink-2); }
+  .pool-rate { display: flex; align-items: center; flex: 0 0 220px; gap: 12px; color: var(--hot); font: 700 32px 'Barlow Condensed', sans-serif; }
+  .pool-rate .comparison-bar { flex: 1; }
   .composition-list .agent-badge { margin: 3px; }
   .composition-list p { color: var(--ink-2); margin: 8px 0 0; }
   .brief-situations { color: var(--ink-2); font-size: 12px; }
@@ -2080,8 +2085,7 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
     .situation-layout { grid-template-columns: minmax(0, 1fr); }
     .filter-row { grid-template-columns: minmax(0, 1fr); }
     .situation-map { height: 380px; }
-    .pool-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .pool-rate { grid-column: 1 / -1; }
+    .pool-rate { flex-basis: 110px; }
   }
 }
 @media print {

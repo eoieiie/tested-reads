@@ -65,3 +65,30 @@ for (const [team, map] of [["flyquest-red", "haven"], ["g2-esports", "abyss"]]) 
     }
   });
 }
+
+test("desktop pool rows stay compact with names, results and VCT veto pills", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/?team=flyquest-red&map=haven&view=pool");
+  await expect(page.getByRole("heading", { name: "Compositions on Haven" })).toBeVisible();
+  expect((await page.locator(".pool-page").boundingBox())!.width).toBeLessThanOrEqual(1100);
+  for (const row of await page.locator(".pool-row").all()) {
+    const rowBox = (await row.boundingBox())!;
+    const name = (await row.locator(".pool-name").boundingBox())!;
+    const record = (await row.locator(".pool-record").boundingBox())!;
+    const rate = (await row.locator(".pool-rate").boundingBox())!;
+    const bar = (await row.locator(".comparison-bar").boundingBox())!;
+    expect(rowBox.height).toBeLessThanOrEqual(72);
+    expect(Math.abs(name.y - record.y)).toBeLessThan(12);
+    expect(rate.x).toBeGreaterThan(record.x);
+    expect(bar.x).toBeGreaterThan(rate.x);
+  }
+  await page.goto("/?team=g2-esports&map=abyss&view=pool");
+  for (const row of await page.locator(".pool-row").all()) {
+    await expect(row.locator(".pool-veto small")).toHaveCount(2);
+    await expect(row.locator(".pool-veto")).toContainText("banned");
+    await expect(row.locator(".pool-veto")).toContainText("picked");
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(72);
+  }
+  await page.goto("/?team=flyquest-red&map=haven&tab=overview");
+  await expect(page.locator(".side-nav")).toBeVisible();
+});

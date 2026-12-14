@@ -141,3 +141,76 @@ test("site shares tint the clipped shape and cached redraws remain fast", async 
   expect(result.printHigh[0]).toBeLessThan(result.printLow[0] - 20);
   expect(result.printMiddleHigh).toEqual(result.printMiddle);
 });
+
+test("Haven site labels do not overlap and drawn islands have anchors", async ({ page }) => {
+  await page.route("**/__silhouette_test__.js", (route) => route.fulfill({ contentType: "text/javascript", body: moduleCode }));
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/?team=flyquest-red&map=haven&view=situations");
+  await expect(page.locator(".situation-map h2")).toHaveText("Haven");
+  const result = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const moduleUrl = "/__silhouette_test__.js";
+    const { drawMap, silhouetteMask } = await import(/* @vite-ignore */ moduleUrl);
+    const data = await (await fetch("/data/maps/haven.json")).json();
+    const { mask, size, padding } = silhouetteMask(data);
+    const remaining = mask.slice();
+    const components: number[][] = [];
+    for (let start = 0; start < remaining.length; start++) {
+      if (!remaining[start]) continue;
+      const component = [start];
+      remaining[start] = 0;
+      for (let i = 0; i < component.length; i++) {
+        const x = component[i] % size, y = Math.floor(component[i] / size);
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const nx = x + dx, ny = y + dy, next = ny * size + nx;
+          if (nx >= 0 && nx < size && ny >= 0 && ny < size && remaining[next]) {
+            remaining[next] = 0;
+            component.push(next);
+          }
+        }
+      }
+      components.push(component);
+    }
+    components.sort((a, b) => b.length - a.length);
+    const anchors = [...data.sites, ...data.callouts].map(({ u, v }: { u: number; v: number }) =>
+      Math.floor(padding + v * data.grid * 2) * size + Math.floor(padding + u * data.grid * 2));
+    const canvas = document.querySelector<HTMLCanvasElement>("#map-canvas")!;
+    const context = canvas.getContext("2d")!;
+    const original = context.fillText;
+    const boxes: { text: string; left: number; right: number; top: number; bottom: number }[] = [];
+    context.fillText = function (text, x, y, maxWidth) {
+      const metrics = this.measureText(text);
+      boxes.push({ text, left: x - metrics.actualBoundingBoxLeft, right: x + metrics.actualBoundingBoxRight,
+        top: y - metrics.actualBoundingBoxAscent, bottom: y + metrics.actualBoundingBoxDescent });
+      if (maxWidth === undefined) original.call(this, text, x, y);
+      else original.call(this, text, x, y, maxWidth);
+    };
+    const groups = [];
+    for (const pixelRatio of [1, 2]) {
+      Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: pixelRatio });
+      boxes.length = 0;
+      drawMap(canvas, data, { siteShares: { A: 0.35, B: 0.30, C: 0.35 } });
+      groups.push(["A", "B", "C"].map((letter) => {
+        const index = boxes.findIndex((box) => box.text === letter);
+        return boxes.slice(index, index + 3);
+      }));
+    }
+    boxes.length = 0;
+    drawMap(canvas, data, { siteShares: {} });
+    const emptyNames = boxes.filter((box) => /^Site [ABC]$/.test(box.text)).map((box) => box.text);
+    context.fillText = original;
+    return { groups, emptyNames, unanchored: components.slice(1).filter((component) => !component.some((index) => anchors.includes(index))).length };
+  });
+  expect(result.unanchored).toBe(0);
+  expect(result.emptyNames.sort()).toEqual(["Site A", "Site B", "Site C"]);
+  for (const groups of result.groups) for (const [index, letter] of ["A", "B", "C"].entries()) {
+    const [disc, name, share] = groups[index];
+    expect(disc.text).toBe(letter);
+    expect(name.text).toBe(`Site ${letter}`);
+    expect(share.text).toMatch(/^\d+% of plants$/);
+    for (const [a, b] of [[disc, name], [disc, share], [name, share]]) {
+      expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+    }
+    expect(share.top).toBeGreaterThan(name.bottom);
+  }
+});

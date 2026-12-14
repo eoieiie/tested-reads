@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { removeSmallComponents, silhouetteGeometry, silhouetteMask, simplifyOutline, siteForPoint, traceOutline } from "./silhouette";
 import type { MapData } from "./data";
+import haven from "../public/data/maps/haven.json";
 
 describe("map silhouette geometry", () => {
   it("keeps two substantial blobs and removes an isolated cell", () => {
@@ -14,6 +15,81 @@ describe("map silhouette geometry", () => {
     expect(cleaned.reduce((sum, value) => sum + value, 0)).toBe(288);
     expect(mask[2 * width + 29]).toBe(1);
     expect(removeSmallComponents(new Uint8Array(4), 2, 2)).toEqual(new Uint8Array(4));
+  });
+
+  it("drops components under three percent of the main shape except protected locations", () => {
+    const width = 60;
+    const mask = new Uint8Array(width * width);
+    for (let y = 1; y <= 20; y++) for (let x = 1; x <= 20; x++) mask[y * width + x] = 1;
+    for (let y = 2; y < 5; y++) for (let x = 30; x < 33; x++) mask[y * width + x] = 1;
+    for (let y = 10; y < 13; y++) for (let x = 30; x < 33; x++) mask[y * width + x] = 1;
+    for (let y = 20; y < 24; y++) for (let x = 30; x < 33; x++) mask[y * width + x] = 1;
+    const cleaned = removeSmallComponents(mask, width, width, [{ x: 31, y: 11 }]);
+    expect(cleaned[3 * width + 31]).toBe(0);
+    expect(cleaned[11 * width + 31]).toBe(1);
+    expect(cleaned[21 * width + 31]).toBe(1);
+    expect(cleaned.reduce((sum, value) => sum + value, 0)).toBe(421);
+  });
+
+  it("draws only anchored detached components of the real Haven map", () => {
+    const width = haven.grid * 2 + 16;
+    const pixels = new Uint8ClampedArray(width * width * 4);
+    const context = {
+      clearRect: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), fill: vi.fn(),
+      drawImage: () => {
+        const source = pixels.slice();
+        let weightSum = 0;
+        for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) weightSum += Math.exp(-(dx * dx + dy * dy) / 8);
+        for (let y = 0; y < width; y++) for (let x = 0; x < width; x++) {
+          let alpha = 0;
+          for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+            if (x + dx >= 0 && x + dx < width && y + dy >= 0 && y + dy < width) {
+              alpha += source[((y + dy) * width + x + dx) * 4 + 3] * Math.exp(-(dx * dx + dy * dy) / 8);
+            }
+          }
+          pixels[(y * width + x) * 4 + 3] = alpha / weightSum;
+        }
+      },
+      arc: (centerX: number, centerY: number, radius: number) => {
+        for (let y = Math.max(0, Math.floor(centerY - radius)); y <= Math.min(width - 1, Math.ceil(centerY + radius)); y++) {
+          for (let x = Math.max(0, Math.floor(centerX - radius)); x <= Math.min(width - 1, Math.ceil(centerX + radius)); x++) {
+            if (Math.hypot(x - centerX, y - centerY) <= radius) pixels[(y * width + x) * 4 + 3] = 255;
+          }
+        }
+      },
+      getImageData: () => ({ data: pixels }),
+    };
+    vi.stubGlobal("document", { createElement: () => ({ width, height: width, getContext: () => context }) });
+    const anchors = [...haven.sites, ...haven.callouts].map(({ u, v }) => ({ x: Math.floor(8 + u * haven.grid * 2), y: Math.floor(8 + v * haven.grid * 2) }));
+    const { mask: cleaned } = silhouetteMask(haven as unknown as MapData);
+    const outlines = traceOutline(cleaned, width, width);
+    const mainArea = cleaned.reduce((sum, value) => sum + value, 0);
+    const remaining = cleaned.slice();
+    const components: number[][] = [];
+    for (let start = 0; start < remaining.length; start++) {
+      if (!remaining[start]) continue;
+      const component = [start];
+      remaining[start] = 0;
+      for (let i = 0; i < component.length; i++) {
+        const x = component[i] % width;
+        const y = Math.floor(component[i] / width);
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const nx = x + dx, ny = y + dy, next = ny * width + nx;
+          if (nx >= 0 && nx < width && ny >= 0 && ny < width && remaining[next]) {
+            remaining[next] = 0;
+            component.push(next);
+          }
+        }
+      }
+      components.push(component);
+    }
+    components.sort((a, b) => b.length - a.length);
+    const anchorIndices = anchors.map(({ x, y }) => y * width + x);
+    expect(mainArea).toBeGreaterThan(0);
+    expect(outlines.length).toBeGreaterThan(0);
+    expect(cleaned.reduce((sum, value) => sum + value, 0)).toBeLessThan(pixels.reduce((sum, value, index) => sum + (index % 4 === 3 && value >= 64 ? 1 : 0), 0));
+    expect(components.slice(1).every((component) => component.some((index) => anchorIndices.includes(index)))).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it("traces closed boundaries and simplifies a one-cell staircase", () => {
@@ -66,7 +142,8 @@ describe("map silhouette geometry", () => {
     expect(silhouetteGeometry(data, 100, 100, 0, 0)).not.toBe(geometry);
     expect(getImageData).toHaveBeenCalledTimes(1);
     expect((geometry.outline as unknown as TestPath).quadraticCurveTo).toHaveBeenCalled();
-    expect((geometry.regions[0] as unknown as TestPath).rect).toHaveBeenCalled();
+    expect((geometry.regions[0] as unknown as TestPath).quadraticCurveTo).toHaveBeenCalled();
+    expect((geometry.regions[0] as unknown as TestPath).rect).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 });

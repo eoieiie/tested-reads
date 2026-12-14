@@ -4,11 +4,13 @@ type Point = { x: number; y: number };
 type Site = { u: number; v: number };
 type Geometry = { outline: Path2D; regions: Path2D[] };
 
-/** Remove disconnected regions below 0.6% of the total filled area. */
-export function removeSmallComponents(mask: Uint8Array, width: number, height: number): Uint8Array {
+/** Remove regions below 3% of the largest component unless they contain an anchor. */
+export function removeSmallComponents(mask: Uint8Array, width: number, height: number, anchors: Point[] = []): Uint8Array {
   const result = mask.slice();
   const visited = new Uint8Array(mask.length);
-  const minimum = mask.reduce((sum, value) => sum + (value ? 1 : 0), 0) * 0.006;
+  const protectedIndices = new Set(anchors.filter(({ x, y }) => x >= 0 && x < width && y >= 0 && y < height)
+    .map(({ x, y }) => Math.floor(y) * width + Math.floor(x)));
+  const components: number[][] = [];
   for (let start = 0; start < mask.length; start++) {
     if (!mask[start] || visited[start]) continue;
     const component = [start];
@@ -27,7 +29,13 @@ export function removeSmallComponents(mask: Uint8Array, width: number, height: n
         }
       }
     }
-    if (component.length < minimum) for (const index of component) result[index] = 0;
+    components.push(component);
+  }
+  const minimum = Math.max(0, ...components.map((component) => component.length)) * 0.03;
+  for (const component of components) {
+    if (component.length < minimum && !component.some((index) => protectedIndices.has(index))) {
+      for (const index of component) result[index] = 0;
+    }
   }
   return result;
 }
@@ -138,7 +146,8 @@ export function silhouetteMask(data: MapData) {
   const pixels = blur.getImageData(0, 0, size, size).data;
   const alpha = new Uint8Array(size * size);
   for (let i = 0; i < alpha.length; i++) alpha[i] = pixels[i * 4 + 3] >= 64 ? 1 : 0;
-  const mask = removeSmallComponents(alpha, size, size);
+  const anchors = [...data.sites, ...data.callouts].map(({ u, v }) => ({ x: padding + u * data.grid * scale, y: padding + v * data.grid * scale }));
+  const mask = removeSmallComponents(alpha, size, size, anchors);
   const outlines = traceOutline(mask, size, size).map((outline) => simplifyOutline(outline, 0.6 * scale));
   const result = { mask, size, padding, outlines };
   masks.set(data, result);
@@ -155,32 +164,32 @@ export function silhouetteGeometry(data: MapData, width: number, height: number,
   const { outlines, padding } = silhouetteMask(data);
   const scale = Math.max(1, data.grid) * 2;
   const point = (p: Point) => ({ x: insetX + (p.x - padding) * width / scale, y: insetY + (p.y - padding) * height / scale });
-  const outline = new Path2D();
-  for (const contour of outlines) {
-    if (contour.length < 3) continue;
-    const vertices = contour.map(point);
-    const last = vertices[vertices.length - 1];
-    outline.moveTo((last.x + vertices[0].x) / 2, (last.y + vertices[0].y) / 2);
-    for (let i = 0; i < vertices.length; i++) {
-      const p = vertices[i];
-      const next = vertices[(i + 1) % vertices.length];
-      outline.quadraticCurveTo(p.x, p.y, (p.x + next.x) / 2, (p.y + next.y) / 2);
-    }
-    outline.closePath();
-  }
-  const regions = data.sites.map(() => new Path2D());
-  for (let y = 0; y < scale; y++) {
-    let previous = -1;
-    let start = 0;
-    for (let x = 0; x <= scale; x++) {
-      const site = x < scale ? siteForPoint((x + 0.5) / scale, (y + 0.5) / scale, data.sites) : -1;
-      if (site !== previous) {
-        if (previous >= 0) regions[previous].rect(insetX + start * width / scale, insetY + y * height / scale, (x - start) * width / scale, height / scale + 0.01);
-        previous = site;
-        start = x;
+  const curvedPath = (contours: Point[][], transform: (p: Point) => Point) => {
+    const path = new Path2D();
+    for (const contour of contours) {
+      if (contour.length < 3) continue;
+      const vertices = contour.map(transform);
+      const last = vertices[vertices.length - 1];
+      path.moveTo((last.x + vertices[0].x) / 2, (last.y + vertices[0].y) / 2);
+      for (let i = 0; i < vertices.length; i++) {
+        const p = vertices[i];
+        const next = vertices[(i + 1) % vertices.length];
+        path.quadraticCurveTo(p.x, p.y, (p.x + next.x) / 2, (p.y + next.y) / 2);
       }
+      path.closePath();
     }
+    return path;
+  };
+  const outline = curvedPath(outlines, point);
+  const regionMasks = data.sites.map(() => new Uint8Array(scale * scale));
+  for (let y = 0; y < scale; y++) for (let x = 0; x < scale; x++) {
+    const site = siteForPoint((x + 0.5) / scale, (y + 0.5) / scale, data.sites);
+    if (site >= 0) regionMasks[site][y * scale + x] = 1;
   }
+  const regions = regionMasks.map((mask) => curvedPath(
+    traceOutline(mask, scale, scale).map((contour) => simplifyOutline(contour, 1.2)),
+    (p) => ({ x: insetX + p.x * width / scale, y: insetY + p.y * height / scale }),
+  ));
   const result = { outline, regions };
   sizes.set(key, result);
   return result;
