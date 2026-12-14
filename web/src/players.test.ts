@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RecommendationItem, RosterPlayer, TeamMapData } from "./data";
-import { formatHabitLine, habitDataThrough, playerBrief, playerStatus, nextGoalDate, playerLines, playerMap, spotSite, visibleHabits } from "./players";
+import { formatHabitLine, habitDataThrough, playerBrief, playerRisk, playerStatus, nextGoalDate, playerLines, playerMap, spotSite, visibleHabits } from "./players";
 
 const player: RosterPlayer = {
   player: "Fake Player", agents: ["Sova"],
@@ -24,6 +24,13 @@ const opponent = (map: string, utility: RecommendationItem[], today: Recommendat
 });
 
 describe("player cards", () => {
+  it("selects the same measured risk as the brief, only for a matching lane and map", () => {
+    const risk = item("A Main", 5);
+    expect(playerRisk(player, "haven", opponent("haven", [risk]))).toBe(risk);
+    expect(playerRisk(player, "haven", opponent("abyss", [risk]))).toBeUndefined();
+    expect(playerRisk(player, "missing", opponent("haven", [risk]))).toBeUndefined();
+    expect(playerRisk(player, "haven", opponent("haven", [item("B Main", 9)]))).toBeUndefined();
+  });
   it("builds ordered selected-map lane, matched risk, plan and evidence lines", () => {
     const risk = item("A Main", 5, { title: "Fake A setup", plan: "Expect a setup. Watch the entry. Clear A Main.", watch: [
       { opponent: "Fake Rival", event: "Fake Event", date: "2025-01-01", map_number: 2, round_number: 4 },
@@ -46,10 +53,10 @@ describe("player cards", () => {
   });
 
   it("explains missing selected-map lane and risk independently of habits", () => {
-    expect(playerStatus(player, "lotus", [])).toBe("Attack-lane samples on Lotus: —.");
-    expect(playerStatus({ ...player, lanes: { haven: { site: "A", n: 0, share: 0 } } }, "haven", [])).toBe("Attack-lane samples on Haven: 0.");
+    expect(playerStatus(player, "lotus", [])).toBe("");
+    expect(playerStatus({ ...player, lanes: { haven: { site: "A", n: 0, share: 0 } } }, "haven", [])).toBe("");
     expect(playerStatus({ ...player, lanes: { haven: { site: "A", n: 10, share: 0.29 } } }, "haven", [])).toBe("Lane varies on Haven: each lane appears in less than 30% of attack rounds.");
-    expect(playerStatus(player, "haven", playerBrief(player, "haven"))).toBe("Repeated opponent utility casts on lane A: 0 identified.");
+    expect(playerStatus(player, "haven", playerBrief(player, "haven"))).toBe("");
     expect(playerStatus(player, "haven", playerBrief(player, "haven", opponent("haven", [item("A Main", 1)])))).toBe("");
   });
 

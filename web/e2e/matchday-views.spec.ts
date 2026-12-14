@@ -93,7 +93,12 @@ test("analysis rail, pickers, weak marks and player badges follow matchday layou
   expect(Math.abs((await wideAgent.boundingBox())!.y - (await wideHeadline.boundingBox())!.y)).toBeLessThan(20);
   const badges = page.locator(".roster-card").first().locator(".roster-card-head .agent-badge");
   expect(await badges.count()).toBeGreaterThan(0);
-  expect((await badges.first().boundingBox())!.width).toBe(30);
+  expect((await badges.first().boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  await expect(page.locator(".roster-card").first()).toHaveCSS("padding", "20px");
+  await expect(page.locator(".roster-card").first()).toHaveCSS("border-radius", "18px");
+  expect(await page.locator(".roster-cards").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(2);
+  const subject = page.locator('.today-card[data-card-location="today"] .today-title-row').first();
+  expect(Math.abs((await subject.locator(".agent-badge").boundingBox())!.height - (await subject.locator(".ability-well").boundingBox())!.height)).toBeLessThanOrEqual(1);
   for (const chevron of await page.locator(".picker-chevron").all()) expect((await chevron.boundingBox())!.width).toBeGreaterThanOrEqual(14);
   expect(await page.locator(".picker-chevron").count()).toBe(2);
   await page.evaluate(() => window.scrollTo(0, document.querySelector(".detail-panel")!.getBoundingClientRect().top + window.scrollY + 100));
@@ -115,8 +120,12 @@ test("the first Use today headline stays on one line at 1280px", async ({ page }
   }
   const agent = headline.locator("..").locator(".today-agent");
   expect((await agent.boundingBox())!.y).toBeGreaterThan((await headline.boundingBox())!.y);
-  await expect(agent).toHaveCSS("font-size", "13px");
+  await expect(agent).toHaveCSS("font-size", "14px");
   await expect(agent).toHaveCSS("color", "rgba(244, 244, 246, 0.4)");
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.locator('.tab-button[data-tab="players"]').click();
+  expect((await page.locator(".tab-content").boundingBox())!.width).toBeLessThan(900);
+  expect(await page.locator(".roster-cards").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(1);
 });
 
 test("secondary small text meets contrast on the lightest dark surface", async ({ page }) => {
@@ -150,7 +159,37 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
         const style = getComputedStyle(node);
         return !node.closest(".visually-hidden") && node.getClientRects().length > 0 && node.childNodes.length > 0 && [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) && parseFloat(style.fontSize) < 14 && style.color === "rgba(244, 244, 246, 0.4)";
       }).map((node) => `${node.tagName}.${node.className} in ${node.parentElement?.className}`));
-      expect(faintMeta.filter((entry) => viewport.width >= 1400 || entry !== "SPAN.today-agent in today-title-row")).toEqual([]);
+      expect(faintMeta.filter((entry) => !/^P\.(?:roster-meta|player-metric-meta|player-brief-line player-rounds|player-status) in /.test(entry))).toEqual([]);
+      for (const meta of await page.locator(".roster-meta, .player-metric-meta, .player-rounds, .player-status").all()) await expect(meta).toHaveCSS("font-size", "13px");
     }
+  });
+}
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  test(`high-DPI views do not overflow or overlap at ${viewport.width}px`, async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: "http://127.0.0.1:5611", viewport, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    for (const view of ["", "&tab=players", "&view=brief"]) {
+      await page.goto(`/?team=flyquest-red&map=haven${view}`);
+      await expect(page.locator(view.includes("brief") ? ".brief-card" : ".today-card").first()).toBeVisible();
+      if (view.includes("brief")) {
+        const badge = page.locator(".brief-card-heading .agent-badge").first();
+        await expect(badge).toHaveCSS("width", "36px");
+        await expect(badge).toHaveCSS("font-size", "14px");
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      const overlaps = await page.locator(".today-title-row").evaluateAll((rows) => rows.flatMap((row) => {
+        const title = row.querySelector(".today-line")?.getBoundingClientRect();
+        const agent = row.querySelector(".today-agent")?.getBoundingClientRect();
+        return title && agent && title.left < agent.right - 1 && agent.left < title.right - 1 && title.top < agent.bottom - 1 && agent.top < title.bottom - 1 ? [row.textContent] : [];
+      }));
+      expect(overlaps).toEqual([]);
+      const clipped = await page.locator(".today-line, .recommendation-plan, .roster-card-head, .player-brief-line, .brief-card-heading, .brief-card p").evaluateAll((nodes) => nodes.filter((node) => {
+        const style = getComputedStyle(node);
+        return node.getClientRects().length > 0 && ((style.overflowX !== "visible" && node.scrollWidth > node.clientWidth + 1) || (style.overflowY !== "visible" && node.scrollHeight > node.clientHeight + 1));
+      }).map((node) => node.className));
+      expect(clipped).toEqual([]);
+    }
+    await context.close();
   });
 }

@@ -69,7 +69,7 @@ import {
   type PrepFirst,
 } from "./coach";
 import { COACH_PRESETS } from "./coachPresets";
-import { formatHabitLine, habitDataThrough, nextGoalDate, playerBrief, playerLines, playerMap, playerStatus, visibleHabits } from "./players";
+import { formatHabitLine, habitDataThrough, nextGoalDate, playerBrief, playerLines, playerMap, playerRisk, playerStatus, visibleHabits } from "./players";
 import { recomputeUntil, sortEventsByDate, splitAtGoal } from "./habits";
 import { abilityColors, abilityIcon, abilityMention, agentBadge, appLogo, pictureIcon, readIconKind } from "./icons";
 import "./style.css";
@@ -156,7 +156,7 @@ if (mount) {
     const groups = (["vct", "gc"] as const).map((name) => {
       const label = name === "vct" ? "VCT" : "Game Changers";
       const dates = formatGroupCoverage(label, index!.coverage[name]);
-      return `<p class="event-coverage">${escapeHtml(dates)}</p>`;
+      return dates ? `<p class="event-coverage">${escapeHtml(dates)}</p>` : "";
     }).join("");
     const teamSpecificText = formatTeamSpecificHeadline(index.team_specific_headline);
     const teamSpecific = teamSpecificText ? `<p>${escapeHtml(teamSpecificText)}</p>` : "";
@@ -170,7 +170,7 @@ if (mount) {
     return `<dialog id="about-dialog" aria-labelledby="about-title">
       <div class="dialog-head"><h2 id="about-title">About the numbers</h2><button class="quiet-button" data-action="close-about" aria-label="Close dialog">Close</button></div>
       <section><h3>Data</h3>${groups}</section>
-      <section><h3>Headline result · Prediction test of the utility-read method</h3><p>${headlineResult}</p>${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>Public-card test</h3><p>Cards selected from earlier matches are tested on eligible casts in the latest match against a pre-match league baseline. Differences use a series-cluster bootstrap 95% interval; cards are counted when they have an eligible test cast.</p>${publicCards}${firstScreen}${scope}<h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card. For utility, it counts the player's defence rounds on that map in which they used the ability before or within 20 s after barriers drop. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
+      <section><h3>Headline result · Prediction test of the utility-read method</h3>${headlineResult ? `<p>${headlineResult}</p>` : ""}${teamSpecific}<p>${escapeHtml(index.method)}</p><h3>Public-card test</h3><p>Cards selected from earlier matches are tested on eligible casts in the latest match against a pre-match league baseline. Differences use a series-cluster bootstrap 95% interval; cards are counted when they have an eligible test cast.</p>${publicCards}${firstScreen}${scope}<h3>How to read a card</h3><p>Time zero is the end of the buy phase, when barriers drop; times are elapsed from then. Each denominator counts the eligible rounds described on that card. For utility, it counts the player's defence rounds on that map in which they used the ability before or within 20 s after barriers drop. The league rate compares the same agent and ability on that map, excluding the opponent team.</p></section>
       <p>Cast from means where the player stood when casting. An attacker move is one attacker changing callout between the 20, 30 and 40 s samples after barriers drop; a route is shown with at least 10 moves and a 40% share, from this opponent's defence rounds first, league-wide otherwise.</p>
       <p>Your coach profile stays in your browser.</p>
       <p class="legal-notice">Match data is the official GRID esports data provided for this hackathon and is shown only as aggregates. The repository and the app contain aggregates of this data only. Match data loads from the GRID starter repository through STL_DATA_DIR.</p>
@@ -385,8 +385,7 @@ if (mount) {
     return `<section class="player-habit" data-habit-index="${habitIndex}">
       <h4>on ${agentBadge(habit.agent)}${escapeHtml(featureLabel(habit.agent))} · ${abilityMention(habit.zone) ? abilityIcon(abilityMention(habit.zone), 18) : ""}${escapeHtml(formatHabitLine(habit, state?.map ?? ""))}</h4>
       <div class="habit-events">${events.map((entry) => `<div class="habit-event"><span class="habit-event-name">${escapeHtml(entry.event)}</span><div class="habit-event-row"><span class="habit-bar"><span style="width:${entry.n ? Math.max(0, Math.min(100, 100 * entry.k / entry.n)) : 0}%"></span></span><span>${formatKn(entry.k, entry.n)}</span></div></div>`).join("")}</div>
-      ${dates.length ? `<label class="habit-date-label">Through <output class="habit-date">${escapeHtml(date)}</output><input type="range" data-action="habit-date" min="0" max="${dates.length - 1}" value="${dates.indexOf(date)}" aria-label="History date for ${escapeHtml(habit.label)} ${escapeHtml(habit.zone)}"></label>` : "<p>Dated history entries: 0</p>"}
-      <p class="habit-total">${habitMetric(recomputeUntil(habit.series, date))}</p>
+      ${dates.length ? `<label class="habit-date-label">Through <output class="habit-date">${escapeHtml(date)}</output><input type="range" data-action="habit-date" min="0" max="${dates.length - 1}" value="${dates.indexOf(date)}" aria-label="History date for ${escapeHtml(habit.label)} ${escapeHtml(habit.zone)}"></label><p class="habit-total">${habitMetric(recomputeUntil(habit.series, date))}</p>` : ""}
       ${goal ? `<div class="habit-comparison">${goalComparison(habit, goal.target_date, date)}</div><button class="outline-button" data-action="remove-goal">Remove goal</button>` : `<div class="habit-goal"><label>Goal start <input type="date" data-action="goal-date" value="${escapeHtml(goalDate)}" required></label>${dataThrough ? `<span>Data through ${escapeHtml(dataThrough)}</span>` : ""}<button class="outline-button" data-action="set-goal">Change this habit</button></div>`}
     </section>`;
   };
@@ -411,18 +410,20 @@ if (mount) {
     return `${shared.length ? `<p class="shared-operator">${pictureIcon("scope", 16)}<strong>Their Operator</strong> · ${shared.map(({ line, players }) => `${escapeHtml(line.site)} side in ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often ${escapeHtml(line.spot)} · ${escapeHtml(players.join(", "))}`).join("; ")}</p>` : ""}<div class="roster-cards">${cards.map(({ player, index, chosenMap, lines }) => {
     const lane = chosenMap ? player.lanes[chosenMap] : null;
     const status = playerStatus(player, map, playerBrief(player, map, opponentMaps[map]));
-    const currentHabits = visibleHabits(player, map);
     const allHabits = visibleHabits(player, map, true);
     const otherHabits = allHabits.some((habit) => habit.map.toLowerCase() !== map.toLowerCase());
-    const sampled = player.defence_samples?.[map];
+    const risk = chosenMap ? playerRisk(player, chosenMap, opponentMaps[chosenMap]) : undefined;
     return `<article class="roster-card" data-player-card="${index}">
-      <div class="roster-card-head">${player.agents.map((agent) => agentBadge(agent)).join("")}<h3>${escapeHtml(player.player)}</h3></div>
-      <p class="roster-meta">${escapeHtml(roster.team)}${player.agents.length ? ` · ${player.agents.map((agent) => escapeHtml(agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent))).join(", ")}` : ""} · ${escapeHtml(chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : featureLabel(map))}</p>
-      ${lines.map((line) => `<p class="player-brief-line${line.label === "Today" ? " player-today" : ""}${line.label === "Your lane" && lane && lane.share < 0.5 ? " changes-often" : ""}" title="${escapeHtml(line.text)}">${line.label === "Your lane" ? pictureIcon("route", 16) : ""}<strong>${escapeHtml(line.label)}</strong> · ${escapeHtml(line.text)}${chosenMap !== map ? ` · ${escapeHtml(featureLabel(chosenMap!))}` : ""}</p>`).join("")}
-      ${!currentHabits.length ? `<p class="player-status">Repeated defence habits on ${escapeHtml(featureLabel(map))}: 0 · ${sampled === undefined ? "sampled-round count: —" : `${sampled} sampled rounds`}</p>` : ""}
+      <div class="roster-card-head">${player.agents.map((agent) => agentBadge(agent)).join("")}<div class="roster-identity"><h3>${escapeHtml(player.player)}</h3><p class="roster-meta">${escapeHtml(roster.team)}${player.agents.length ? ` · ${player.agents.map((agent) => escapeHtml(agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent))).join(", ")}` : ""} · ${escapeHtml(chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : featureLabel(map))}</p></div></div>
+      ${lines.map((line) => {
+        const original = `${line.label} · ${line.text}${chosenMap !== map ? ` · ${featureLabel(chosenMap!)}` : ""}`;
+        if (line.label === "Your lane" && lane) return `<div class="player-brief-line player-lane${lane.share < 0.5 ? " changes-often" : ""}" title="${escapeHtml(original)}"><span class="visually-hidden">${escapeHtml(original)}</span><div class="player-visual" aria-hidden="true"><div class="player-metric"><span class="player-rate">${formatPercent(lane.share)}</span><span class="player-lane-name">lane ${escapeHtml(lane.site)}</span></div><div class="player-bar"><i style="width:${Math.max(0, Math.min(100, lane.share * 100))}%"></i></div><p class="player-metric-meta">${pictureIcon("route", 16)}${Math.round(lane.share * lane.n)} of ${lane.n} attack rounds${lane.share < 0.5 ? " · most used lane" : ""}</p></div></div>`;
+        if (line.label === "Their risk" && risk) return `<div class="player-brief-line player-risk" title="${escapeHtml(original)}"><span class="visually-hidden">${escapeHtml(original)}</span><div class="player-visual" aria-hidden="true"><div class="player-risk-subject"><span class="ability-well" style="background:${abilityColors[readIconKind(risk)]}24">${pictureIcon(readIconKind(risk), 18)}</span><strong>${escapeHtml(risk.title)}</strong></div><div class="player-metric"><span class="player-rate">${formatPercent(risk.k / risk.n)}</span></div><div class="player-bar"><i style="width:${Math.max(0, Math.min(100, 100 * risk.k / risk.n))}%"></i></div><p class="player-metric-meta">${risk.k} of ${risk.n} rounds</p></div></div>`;
+        return `<p class="player-brief-line${line.label === "Today" ? " player-today" : " player-rounds"}" title="${escapeHtml(original)}"><span class="visually-hidden">${escapeHtml(line.label)} · </span>${escapeHtml(line.text)}</p>`;
+      }).join("")}
       ${status ? `<p class="player-status">${escapeHtml(status)}</p>` : ""}
       <div class="player-habit-actions"><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button>${allHabits.length ? `<button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>${openPlayerHabits.has(player.player) && otherHabits ? `<button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>` : ""}` : ""}</div>
-      ${allHabits.length && openPlayerHabits.has(player.player) ? `<div class="player-habits">${!currentHabits.length && !allMapPlayerHabits.has(player.player) ? `<p>Repeated defence habits on ${escapeHtml(featureLabel(map))}: 0; select All maps to see other habits.</p>` : ""}${visibleHabits(player, map, allMapPlayerHabits.has(player.player)).map((habit) => playerHabit(player, habit, player.habits.indexOf(habit))).join("")}</div>` : ""}
+      ${allHabits.length && openPlayerHabits.has(player.player) ? `<div class="player-habits">${visibleHabits(player, map, allMapPlayerHabits.has(player.player)).map((habit) => playerHabit(player, habit, player.habits.indexOf(habit))).join("")}</div>` : ""}
     </article>`;
     }).join("")}</div>`;
   };
@@ -642,7 +643,7 @@ if (mount) {
           ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
           ${plan ? `<p class="brief-plan">${planParts ? `<span class="plan-condition">${escapeHtml(planParts[1])}</span><span class="plan-action">${escapeHtml(planParts[2])}</span>` : `<span class="plan-action">${escapeHtml(plan)}</span>`}</p>` : ""}
           ${also.map((entry) => `<p class="brief-also">${abilityIcon(entry.ability, 14)}${escapeHtml(formatAlsoItem(entry, isSelfScout))}</p>`).join("")}
-          <p class="brief-evidence">Evidence: ${escapeHtml(evidence.length ? evidence.join("; ") : "0 round references")}</p>
+          ${evidence.length ? `<p class="brief-evidence">Evidence: ${escapeHtml(evidence.join("; "))}</p>` : ""}
           ${note ? `<p class="brief-coach-note">Note · ${escapeHtml(note)}</p>` : ""}
         </article>`;
       }).join("");
@@ -701,7 +702,7 @@ if (mount) {
         <label><span class="visually-hidden">Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select><svg class="picker-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></label>
       </div>${matchPeriod ? `<p class="selection-period">${escapeHtml(matchPeriod)}</p>` : ""}</div>
       <div class="section-heading">
-        <p class="eyebrow">${escapeHtml(teamData.team)}${teamData.self_scout ? ` <span class="self-scout-tag">Self-scout</span>` : ""} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p>
+        <p class="visually-hidden">${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p>${teamData.self_scout ? `<span class="self-scout-tag">Self-scout</span>` : ""}
       </div>
       <div class="first-screen-grid">
       ${today.length ? `<section class="today-section" aria-labelledby="today-title">
@@ -908,7 +909,10 @@ if (mount) {
       const player = selectedPlayer(button);
       if (!player) return;
       if (openPlayerHabits.has(player.player)) openPlayerHabits.delete(player.player);
-      else openPlayerHabits.add(player.player);
+      else {
+        openPlayerHabits.add(player.player);
+        if (!visibleHabits(player, state.map).length && visibleHabits(player, state.map, true).length) allMapPlayerHabits.add(player.player);
+      }
       render();
     } else if (action === "toggle-all-maps") {
       const player = selectedPlayer(button);

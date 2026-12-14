@@ -47,18 +47,25 @@ export function habitDataThrough(habit: RosterHabit, lastMatch?: string | null):
     .sort().at(-1) ?? lastMatch ?? null;
 }
 
+/** Find the same selected-map opponent risk used in a player's brief. */
+export function playerRisk(player: RosterPlayer, map: string, data?: TeamMapData): RecommendationItem | undefined {
+  const lane = player.lanes[map];
+  if (!lane || lane.n <= 0 || lane.share < 0.3) return undefined;
+  const laneSite = spotSite(lane.site);
+  if (!data || !laneSite || data.map.toLowerCase() !== map.toLowerCase()) return undefined;
+  const candidates = [...(data.today ?? []), ...(data.utility ?? [])];
+  return candidates.find((item) => item.side === "their_defence" && item.scope !== "other_map"
+    && (!item.map || item.map.toLowerCase() === map.toLowerCase()) && item.n > 0
+    && [item.site, item.spot, item.layer?.spot?.name, item.title].some((spot) => spot && spotSite(spot) === laneSite));
+}
+
 /** Summarize the selected map's lane and its matching opponent risk. */
 export function playerBrief(player: RosterPlayer, map: string, data?: TeamMapData): { label: string; text: string }[] {
   const lane = player.lanes[map];
   if (!lane || lane.n <= 0 || lane.share < 0.3) return [];
   const qualifier = lane.share < 0.5 ? `Most used lane · ${Math.round(lane.share * 100)}% · ` : "";
   const result = [{ label: "Your lane", text: `${qualifier}${lane.site} · ${Math.round(lane.share * lane.n)}/${lane.n} attack rounds` }];
-  const laneSite = spotSite(lane.site);
-  if (!data || !laneSite || data.map.toLowerCase() !== map.toLowerCase()) return result;
-  const candidates = [...(data.today ?? []), ...(data.utility ?? [])];
-  const risk = candidates.find((item) => item.side === "their_defence" && item.scope !== "other_map"
-    && (!item.map || item.map.toLowerCase() === map.toLowerCase()) && item.n > 0
-    && [item.site, item.spot, item.layer?.spot?.name, item.title].some((spot) => spot && spotSite(spot) === laneSite));
+  const risk = playerRisk(player, map, data);
   if (risk) {
     const spot = risk.spot ?? risk.layer?.spot?.name;
     const location = spot && !risk.title.toLowerCase().includes(spot.toLowerCase()) ? ` · ${spot}` : "";
@@ -71,11 +78,11 @@ export function playerBrief(player: RosterPlayer, map: string, data?: TeamMapDat
 }
 
 /** Explain missing selected-map lane or opponent setup independently of habits. */
-export function playerStatus(player: RosterPlayer, map: string, lines: { label: string; text: string }[]): string {
+export function playerStatus(player: RosterPlayer, map: string, _lines: { label: string; text: string }[]): string {
   const lane = player.lanes[map];
-  if (!lane || lane.n <= 0) return `Attack-lane samples on ${featureLabel(map)}: ${lane?.n ?? "—"}.`;
+  if (!lane || lane.n <= 0) return "";
   if (lane.share < 0.3) return `Lane varies on ${featureLabel(map)}: each lane appears in less than 30% of attack rounds.`;
-  return lines.some((line) => line.label === "Their risk") ? "" : `Repeated opponent utility casts on lane ${lane.site}: 0 identified.`;
+  return "";
 }
 
 /** Select up to three numeric lines using the lane map and selected-map habits. */

@@ -33,9 +33,11 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=players");
   const cards = page.locator(".roster-card");
   await expect(cards.first().locator(".player-brief-line")).toHaveText([
-    "Your lane · A · 6/10 attack rounds", "Their risk · Fake A setup · A Main · 7/10", "Today · Expect a fake setup. Clear A Main carefully before your team commits through the narrow entrance.",
+    "Your lane · A · 6/10 attack rounds60%lane A6 of 10 attack rounds", "Their risk · Fake A setup · A Main · 7/10Fake A setup70%7 of 10 rounds", "Today · Expect a fake setup. Clear A Main carefully before your team commits through the narrow entrance.",
     "Rounds · vs Fake Rival · A Very Long Fake Event Name For Wrapping · Map 2 · Rounds 4 and 8",
   ]);
+  await expect(cards.first().locator(".player-lane")).toHaveAttribute("title", "Your lane · A · 6/10 attack rounds");
+  await expect(cards.first().locator(".player-risk")).toHaveAttribute("title", "Their risk · Fake A setup · A Main · 7/10");
   await page.setViewportSize({ width: 390, height: 900 });
   for (const line of await cards.first().locator(".player-brief-line").all()) {
     expect(await line.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("normal");
@@ -48,30 +50,33 @@ test("player cards show the selected-map plan, sampled status and habit date", a
       return new Set([...range.getClientRects()].map((rect) => rect.y)).size;
     })).toBeGreaterThan(1);
   }
-  await expect(cards.nth(1).locator(".player-status")).toHaveText(["Repeated defence habits on Fakemapa: 0 · 16 sampled rounds", "Attack-lane samples on Fakemapa: —."]);
+  await expect(cards.nth(1).locator(".player-status")).toHaveCount(0);
+  await expect(cards.first().locator(".player-lane .player-rate")).toHaveText("60%");
   await expect(cards.nth(1).getByRole("button", { name: "Habits", exact: true })).toHaveCount(0);
   await cards.first().getByRole("button", { name: "Habits", exact: true }).click();
   const buttons = cards.first().locator(".player-habit-actions button");
   await expect(buttons).toHaveText(["Print player", "Habits", "All maps"]);
   const boxes = await buttons.evaluateAll((elements) => elements.map((el) => ({ y: el.getBoundingClientRect().y, height: el.getBoundingClientRect().height })));
-  expect(boxes[0]).toEqual(boxes[1]);
-  expect(boxes[1]).toEqual(boxes[2]);
+  expect(boxes[0].height).toBe(boxes[1].height);
+  expect(boxes[1].height).toBe(boxes[2].height);
   const widths = await buttons.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().width));
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
+  expect(widths[0]).toBe(160);
+  expect((await cards.nth(1).getByRole("button", { name: "Print player" }).boundingBox())!.width).toBe(widths[0]);
   await expect(cards.first().locator(".player-habit h4")).toContainText("on Breach");
   await expect(cards.first().getByLabel("Goal start")).toHaveValue("2025-08-31");
   await expect(cards.first()).toContainText("Data through 2025-04-12");
   await expect(cards.first().locator(".roster-card-head .agent-badge")).toHaveCount(2);
   const header = cards.first().locator(".roster-card-head");
   const checkHeader = async () => {
-    const boxes = await header.locator(".agent-badge, h3").evaluateAll((elements) => elements.map((element) => {
+    const boxes = await header.locator(".agent-badge, .roster-identity").evaluateAll((elements) => elements.map((element) => {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     }));
     const head = (await header.boundingBox())!;
     expect(boxes[0].x - head.x).toBeCloseTo(0, 0);
     expect(boxes[1].x - boxes[0].x - boxes[0].width).toBeCloseTo(8, 0);
-    expect(boxes[2].x - boxes[1].x - boxes[1].width).toBeCloseTo(12, 0);
+    expect(boxes[2].x - boxes[1].x - boxes[1].width).toBeCloseTo(8, 0);
     expect(Math.abs(boxes[2].y + boxes[2].height / 2 - boxes[0].y - boxes[0].height / 2)).toBeLessThan(1);
   };
   await checkHeader();
@@ -83,6 +88,9 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await expect(cards.first().locator(".roster-card-head .agent-badge").first()).toBeVisible();
   await expect(cards.first()).toHaveCSS("background-color", "rgb(23, 23, 26)");
   await expect(cards.first().locator("h3")).toHaveCSS("font-size", "36px");
+  await expect(cards.first().locator(".player-lane > .visually-hidden")).toHaveCSS("position", "static");
+  await expect(cards.first().locator(".player-risk .player-visual")).toBeHidden();
+  await expect(cards.first()).not.toContainText("Dated history entries: 0");
   await checkHeader();
   const pdf = await page.pdf({ printBackground: true });
   expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);

@@ -147,6 +147,9 @@ describe("brief helpers", () => {
     expect(formatGroupCoverage("VCT", coverage)).toBe(
       "VCT: Events VCT Americas Kickoff and Masters Toronto · 1,234 series · 6,835 rounds · Match dates 2025-01-16 to 2025-08-31",
     );
+    expect(formatGroupCoverage("VCT", null)).toBe("");
+    expect(formatGroupCoverage("VCT", { ...coverage, events: [], series: 0, rounds: 0, first_match_date: null, last_match_date: null })).toBe("");
+    expect(formatGroupCoverage("VCT", { ...coverage, events: [], series: 0 })).toBe("VCT: 6,835 rounds · Match dates 2025-01-16 to 2025-08-31");
   });
 
   it("formats the held-out headline from measured deltas and gates team-specific copy", () => {
@@ -157,6 +160,8 @@ describe("brief helpers", () => {
     expect(formatHeadlineResult(headline)).toBe(
       "Utility reads from earlier matches held in each team's latest match more often than a league baseline: +12.0 pp in VCT (95% CI +3.0 pp to +20.0 pp), +15.0 pp in Game Changers (95% CI +4.0 pp to +23.0 pp).",
     );
+    expect(formatHeadlineResult({ ...headline, vct: { ...headline.vct, difference: null } })).toBe("");
+    expect(formatHeadlineResult({ ...headline, gc: { ...headline.gc, difference_interval: [null, 0.2] } })).toBe("");
     expect(formatTeamSpecificHeadline({ vct: true, gc: true })).toContain("They are specific to the team");
     expect(formatTeamSpecificHeadline({ vct: true, gc: false })).toBe("");
   });
@@ -170,6 +175,7 @@ describe("brief helpers", () => {
     expect(text).toContain("+5.0 pp to +30.0 pp");
     expect(text).not.toContain("4 cards");
     expect(formatPublicCardTest({ vct: { ...positive, difference_interval: [0, 0.3] }, gc: negative })).toBe("");
+    expect(formatPublicCardTest({ vct: { ...positive, cards: 0 } })).toBe("");
     expect(formatPublicCardTest(undefined)).toBe("");
   });
 
@@ -190,6 +196,7 @@ describe("brief helpers", () => {
     expect(formatPublicCardScope({ vct: { ...result, use_today: { ...result, use_today_reads: undefined } } })).toBe("");
     expect(formatPublicCardScope({ vct: { ...result, use_today: { ...result, use_today_by_kind: { ...result.use_today_by_kind, attack_plan: undefined } as unknown as typeof result.use_today_by_kind } } })).toBe("");
     expect(formatPublicCardScope({ vct: { ...result, use_today: { ...result, unique_rounds: undefined } } })).toBe("");
+    expect(formatPublicCardScope({ vct: { ...result, use_today: { ...result, cards: 0 } } })).toBe("");
     expect(formatPublicCardScope(undefined)).toBe("");
   });
 
@@ -219,6 +226,7 @@ describe("brief helpers", () => {
     expect(text).toContain("4 of 7 first-screen cards had an eligible cast in the latest match");
     expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, difference_interval: [-0.1, 0.4] } } })).toBe("");
     expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, difference_interval: [0, 0.4] } } })).toBe("");
+    expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, cards: 0 } } })).toBe("");
     expect(formatFirstScreenTest({ vct, gc: { ...gc, use_today: { ...second, difference_interval: [null, null] } } })).not.toContain("Game Changers");
     expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, selected_cards: undefined } } })).toContain("8 of 10 first-screen cards");
     expect(formatFirstScreenTest(undefined)).toBe("");

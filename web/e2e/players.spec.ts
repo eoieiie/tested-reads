@@ -52,9 +52,13 @@ test("player cards use the group roster, fall back by map and print one card", a
   await expect(cards).toHaveCount(2);
   await expect(cards.first().locator(".roster-meta")).toHaveText("Cloud9 · Sova · Fakemapa");
   await expect(cards.first().locator('.roster-card-head .agent-badge[aria-hidden="true"]')).toHaveCount(1);
-  await expect(cards.first().locator(".roster-card-head h3")).toHaveCSS("font-size", "28px");
-  await expect(cards.first()).toContainText("Your lane · A · 6/10 attack rounds");
-  await expect(cards.first()).toContainText("Their risk · Clear A Site · 6/10");
+  await expect(cards.first().locator(".roster-card-head h3")).toHaveCSS("font-size", "30px");
+  await expect(cards.first().locator(".player-lane")).toHaveAttribute("title", "Your lane · A · 6/10 attack rounds");
+  await expect(cards.first().locator(".player-risk")).toHaveAttribute("title", "Their risk · Clear A Site · 6/10");
+  await expect(cards.first().locator(".player-lane .player-rate")).toHaveText("60%");
+  await expect(cards.first().locator(".player-risk .player-rate")).toHaveText("60%");
+  await expect(cards.first().locator(".player-lane .player-bar i")).toHaveAttribute("style", "width:60%");
+  await expect(cards.first().locator(".player-risk .player-bar i")).toHaveAttribute("style", "width:60%");
   await expect(cards.first()).toContainText("Sova casts Recon Bolt from A Site: hold your first peek.");
   await expect(page.locator(".shared-operator")).toContainText("A side in 8 of 10 Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often A Site · Fake One");
   await expect(page.locator(".shared-operator .ability-icon")).toHaveCSS("color", "rgb(255, 181, 71)");
@@ -63,15 +67,20 @@ test("player cards use the group roster, fall back by map and print one card", a
   await cards.first().getByRole("button", { name: "Habits", exact: true }).click();
   await expect(cards.first().locator(".player-habit h4")).toHaveText("on Sova · Holds A Main on defence · 7/10 defence rounds with a position sample");
   await expect(cards.nth(1)).toContainText("Other · other map");
-  await expect(cards.nth(1)).toContainText("Their risk · Clear B Window · 6/10 · Other");
+  await expect(cards.nth(1).locator(".player-risk")).toHaveAttribute("title", "Their risk · Clear B Window · 6/10 · Other");
   await expect(cards.nth(1)).toContainText("Sova casts Recon Bolt from B Window: hold your first peek.");
   await expect(page.locator(".shared-operator")).not.toContainText("B side");
-  await expect(cards.nth(1)).toContainText("Attack-lane samples on Fakemapa: —.");
+  await expect(cards.nth(1)).not.toContainText("Attack-lane samples on Fakemapa: —.");
+  await expect(cards.nth(1).locator(".player-lane .player-rate")).toHaveText("75%");
   await expect(cards.nth(1)).not.toContainText("Your habit · Holds B Main");
   await expect(cards.nth(1)).not.toContainText("league");
   await cards.nth(1).getByRole("button", { name: "Habits", exact: true }).click();
+  await expect(cards.nth(1).locator(".player-habit")).toHaveCount(1);
+  await expect(cards.nth(1).locator(".player-habits")).not.toContainText("select All maps to see other habits");
+  await expect(cards.nth(1).locator(".player-habits")).not.toContainText("Dated history entries: 0");
+  await expect(cards.nth(1).getByRole("button", { name: "All maps" })).toHaveAttribute("aria-pressed", "true");
+  await cards.nth(1).getByRole("button", { name: "All maps" }).click();
   await expect(cards.nth(1).locator(".player-habit")).toHaveCount(0);
-  await expect(cards.nth(1).locator(".player-habits")).toContainText("select All maps to see other habits");
   await cards.nth(1).getByRole("button", { name: "All maps" }).click();
   await expect(cards.nth(1).locator(".player-habit h4")).toHaveText("on Jett · Holds B Main on defence · 8/20 defence rounds with a position sample · Other");
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -127,14 +136,15 @@ test("shared Operator lines appear once while each player's lane has utility", a
   await expect(page.locator(".shared-operator")).not.toContainText("B side");
   await expect(cards).toHaveCount(4);
   await expect(cards.locator("h3")).toHaveText(["Fake One", "Fake Two", "Fake B", "Fake Varies"]);
-  await expect(cards.nth(2)).toContainText("Repeated opponent utility casts on lane B: 0 identified.");
+  await expect(cards.nth(2)).not.toContainText("Repeated opponent utility casts on lane B: 0 identified.");
+  await expect(cards.nth(2).locator(".player-lane .player-rate")).toHaveText("60%");
   await expect(cards.nth(3)).toContainText("Lane varies on Fakemapa: each lane appears in less than 30% of attack rounds.");
   for (const card of await cards.all()) {
     await expect(card).not.toContainText("Their Operator");
     await expect(card).not.toContainText("Operator at A Main");
   }
-  await expect(cards.nth(0)).toContainText("Their risk");
-  await expect(cards.nth(1)).toContainText("Their risk");
+  await expect(cards.nth(0).locator(".player-risk")).toHaveAttribute("title", /^Their risk ·/);
+  await expect(cards.nth(1).locator(".player-risk")).toHaveAttribute("title", /^Their risk ·/);
 });
 
 test("the default team and map show readable measured player lines", async ({ page }) => {
@@ -143,7 +153,7 @@ test("the default team and map show readable measured player lines", async ({ pa
   const cards = page.locator(".roster-card");
   await expect(cards.first()).toBeVisible();
   for (const label of ["Their risk", "Your lane"]) {
-    expect(await cards.locator("p > strong", { hasText: label }).count()).toBeGreaterThan(0);
+    expect(await cards.locator(`[title^="${label} ·"]`).count()).toBeGreaterThan(0);
   }
   await expect(page.locator(".shared-operator")).toHaveCount(1);
   await expect(cards.locator("p > strong", { hasText: "Their Operator" })).toHaveCount(0);
@@ -158,7 +168,7 @@ test("the default team and map show readable measured player lines", async ({ pa
         await expect(line).toContainText(/^on /);
       }
     } else {
-      await expect(card.locator(".player-status").filter({ hasText: "Repeated defence habits" })).toHaveCount(1);
+      await expect(card.locator(".player-status").filter({ hasText: "Repeated defence habits" })).toHaveCount(0);
     }
   }
 });
@@ -181,9 +191,9 @@ test("lane labels reflect the entry share boundaries", async ({ page }) => {
   await expect(cards.locator("h3")).toHaveText(["Fake 0.3", "Fake 0.49", "Fake 0.5", "Fake 0.29"]);
   await expect(cards.nth(3).locator(".player-brief-line")).toHaveCount(0);
   for (const [index, percent] of [[0, 30], [1, 49]]) {
-    await expect(cards.nth(index).locator(".changes-often")).toContainText(`Your lane · Most used lane · ${percent}% · A · ${percent}/100 attack rounds`);
+    await expect(cards.nth(index).locator(".changes-often")).toHaveAttribute("title", `Your lane · Most used lane · ${percent}% · A · ${percent}/100 attack rounds`);
   }
-  await expect(cards.nth(2)).toContainText("Your lane · A · 50/100 attack rounds");
+  await expect(cards.nth(2).locator(".player-lane")).toHaveAttribute("title", "Your lane · A · 50/100 attack rounds");
   await expect(cards.nth(2).locator(".changes-often")).toHaveCount(0);
 });
 
@@ -218,4 +228,19 @@ test("Players is hidden for self-scout and when the roster is unavailable", asyn
   await page.reload();
   await expect(page.locator(".workspace")).toBeVisible();
   await expect(page.locator('.tab-button[data-tab="players"]')).toHaveCount(0);
+});
+
+test("visible tabs contain no zero-result or missing-data lines", async ({ page }) => {
+  for (const url of ["/", "/?team=swimtrek-blue&map=lotus", "/?team=nrg&map=lotus"]) {
+    await page.goto(url);
+    await expect(page.locator(".workspace")).toBeVisible();
+    for (let index = 0; index < await page.locator(".tab-button").count(); index += 1) {
+      await page.locator(".tab-button").nth(index).click();
+      for (const button of await page.getByRole("button", { name: "Habits", exact: true }).all()) {
+        if (await button.isVisible() && await button.getAttribute("data-action") === "toggle-player-habits") await button.click();
+      }
+      const lines = (await page.locator("body").innerText()).split("\n");
+      expect(lines.filter((line) => /:\s*0\b(?!\.\d)|\b0 identified|:\s*—/.test(line)), `${url} tab ${index}`).toEqual([]);
+    }
+  }
 });

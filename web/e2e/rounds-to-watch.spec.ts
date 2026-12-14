@@ -843,7 +843,8 @@ test("default page separates recommendation grids and formats About coverage", a
   expect(defaultTeam).toBeDefined();
   const defaultMap = index.default.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter: string) => letter.toUpperCase());
   await page.goto("/");
-  await expect(page.locator(".section-heading .eyebrow")).toContainText(`${defaultTeam.team} · ${defaultMap}`);
+  await expect(page.locator(".section-heading .visually-hidden")).toContainText(`${defaultTeam.team} · ${defaultMap}`);
+  await expect(page.locator(".section-heading > :not(.visually-hidden):visible").filter({ hasText: `${defaultTeam.team} · ${defaultMap}` })).toHaveCount(0);
   await expect(page.locator(".today-section .today-card")).toHaveCount(2);
   await expect(page.locator(".on-map-grid .today-card")).toHaveCount(2);
   await expect(page.locator(".today-section .today-also")).toContainText("Also from B Site");
@@ -853,7 +854,7 @@ test("default page separates recommendation grids and formats About coverage", a
   const mixedMap = mixedTeam.maps.find((map) => map.map === "corrode").map;
   await page.goto("/?team=nrg&map=corrode");
 
-  const teamMap = page.locator(".section-heading .eyebrow");
+  const teamMap = page.locator(".section-heading .visually-hidden");
   const period = page.locator(".hero .selection-period");
   const todayHeading = page.getByRole("heading", { name: "Use today" });
   const onMapGrid = page.locator(".on-map-grid");
@@ -867,7 +868,7 @@ test("default page separates recommendation grids and formats About coverage", a
   await expect(otherMapGrid).toBeVisible();
 
   const [teamBounds, periodBounds, titleBounds, onMapBounds, otherHeadingBounds, sectionBounds] = await Promise.all([
-    teamMap.boundingBox(),
+    page.locator(".section-heading").boundingBox(),
     period.boundingBox(),
     todayHeading.boundingBox(),
     onMapGrid.boundingBox(),
@@ -881,6 +882,7 @@ test("default page separates recommendation grids and formats About coverage", a
   expect(otherHeadingBounds).not.toBeNull();
   expect(sectionBounds).not.toBeNull();
   expect(teamBounds!.y).toBeGreaterThanOrEqual(periodBounds!.y + periodBounds!.height);
+  await expect(page.locator(".section-heading > :not(.visually-hidden):visible").filter({ hasText: `${mixedTeam.team} · ${mixedMap[0].toUpperCase()}${mixedMap.slice(1)}` })).toHaveCount(0);
   expect(titleBounds!.y).toBeGreaterThanOrEqual(periodBounds!.y + periodBounds!.height);
   expect(Math.abs(titleBounds!.x - onMapBounds!.x)).toBeLessThanOrEqual(4);
   expect(otherHeadingBounds!.width).toBeGreaterThanOrEqual(sectionBounds!.width * 0.9);

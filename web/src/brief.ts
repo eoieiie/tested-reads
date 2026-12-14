@@ -82,20 +82,20 @@ export function formatMatchPeriod(period?: DataPeriod | null): string {
 
 export function formatGroupCoverage(group: string, coverage?: EventCoverage | null): string {
   const events = coverage?.events.filter(Boolean) ?? [];
-  const eventText = events.length === 0
-    ? "—"
-    : events.length === 1
+  const eventText = events.length === 1
       ? events[0]
       : `${events.slice(0, -1).join(", ")} and ${events[events.length - 1]}`;
   const dateRange = coverage?.first_match_date && coverage.last_match_date
     ? coverage.first_match_date === coverage.last_match_date
       ? coverage.first_match_date
       : `${coverage.first_match_date} to ${coverage.last_match_date}`
-    : "—";
-  return `${group}: Events ${eventText} · ${formatCount(coverage?.series ?? 0)} series · ${formatCount(coverage?.rounds ?? 0)} rounds · Match dates ${dateRange}`;
+    : "";
+  const parts = [events.length ? `Events ${eventText}` : "", coverage?.series ? `${formatCount(coverage.series)} series` : "", coverage?.rounds ? `${formatCount(coverage.rounds)} rounds` : "", dateRange ? `Match dates ${dateRange}` : ""].filter(Boolean);
+  return parts.length ? `${group}: ${parts.join(" · ")}` : "";
 }
 
 export function formatHeadlineResult(headline: Record<GroupName, HeadlineResult>): string {
+  if ([headline.vct, headline.gc].some((result) => result.difference === null || result.difference_interval.some((value) => value === null))) return "";
   const difference = (value: number | null): string => formatPp(value === null ? null : value * 100);
   const interval = (result: HeadlineResult): string =>
     `${difference(result.difference_interval[0])} to ${difference(result.difference_interval[1])}`;
@@ -105,7 +105,7 @@ export function formatHeadlineResult(headline: Record<GroupName, HeadlineResult>
 export function formatPublicCardTest(results?: Partial<Record<GroupName, PublicCardTest>>): string {
   return ([ ["vct", "VCT"], ["gc", "Game Changers"] ] as const).flatMap(([group, label]) => {
     const result = results?.[group];
-    if (!result || result.hit_rate === null || result.baseline_rate === null || result.difference === null
+    if (!result || result.cards <= 0 || result.rounds <= 0 || result.hit_rate === null || result.baseline_rate === null || result.difference === null
       || result.hit_rate <= result.baseline_rate || result.difference_interval[0] === null
       || result.difference_interval[0] <= 0 || result.difference_interval[1] === null) return [];
     const selected = result.selected_cards ?? (result.excluded_no_casts === undefined ? undefined : result.cards + result.excluded_no_casts);
@@ -117,7 +117,7 @@ export function formatPublicCardTest(results?: Partial<Record<GroupName, PublicC
 export function formatFirstScreenTest(results?: Partial<Record<GroupName, PublicCardTest>>): string {
   const groups = ([ ["vct", "VCT"], ["gc", "Game Changers"] ] as const).flatMap(([group, label]) => {
     const result = results?.[group]?.use_today;
-    if (!result || result.hit_rate === null || result.baseline_rate === null || result.difference === null
+    if (!result || result.cards <= 0 || result.rounds <= 0 || result.hit_rate === null || result.baseline_rate === null || result.difference === null
       || result.hit_rate <= result.baseline_rate || result.difference_interval[0] === null
       || result.difference_interval[0] <= 0 || result.difference_interval[1] === null) return [];
     const selected = result.selected_cards ?? (result.excluded_no_casts === undefined ? undefined : result.cards + result.excluded_no_casts);
@@ -132,7 +132,7 @@ export function formatPublicCardScope(results?: Partial<Record<GroupName, Public
   const groups = ([ ["vct", "VCT"], ["gc", "Game Changers"] ] as const).flatMap(([group, label]) => {
     const result = results?.[group]?.use_today;
     const kinds = result?.use_today_by_kind;
-    if (!result || !kinds || result.use_today_reads === undefined
+    if (!result || result.cards <= 0 || !kinds || result.use_today_reads === undefined
       || result.card_rounds === undefined || result.unique_rounds === undefined || result.matches === undefined
       || Object.values(kinds).some((value) => typeof value !== "number")
       || [kinds.utility_on_map, kinds.utility_other_map, kinds.attack_plan, kinds.weak_spot, kinds.other].some((value) => typeof value !== "number")) return [];
