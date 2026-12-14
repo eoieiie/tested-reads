@@ -154,22 +154,42 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     }
     const origin = routeCallout(data, selected);
     if (origin && layer.spot) {
-      const startX = origin.u * width;
-      const startY = origin.v * height;
       const endX = layer.spot.u * width;
       const endY = layer.spot.v * height;
-      const angle = Math.atan2(endY - startY, endX - startX);
+      const originX = origin.u * width;
+      const originY = origin.v * height;
+      const distance = Math.hypot(endX - originX, endY - originY);
+      let angle = distance ? Math.atan2(endY - originY, endX - originX) : endX < width / 2 ? Math.PI : 0;
+      if (distance < 54) {
+        const extendedX = endX - Math.cos(angle) * 54;
+        const extendedY = endY - Math.sin(angle) * 54;
+        if (extendedX < 4 || extendedX > width - 4 || extendedY < 4 || extendedY > height - 4) angle += Math.PI;
+      }
       const tipX = endX - Math.cos(angle) * 10;
       const tipY = endY - Math.sin(angle) * 10;
+      const startX = distance >= 54 ? originX : tipX - Math.cos(angle) * 44;
+      const startY = distance >= 54 ? originY : tipY - Math.sin(angle) * 44;
       context.beginPath();
       context.moveTo(startX, startY);
       context.lineTo(tipX, tipY);
-      context.lineTo(tipX - 10 * Math.cos(angle - Math.PI / 6), tipY - 10 * Math.sin(angle - Math.PI / 6));
-      context.moveTo(tipX, tipY);
-      context.lineTo(tipX - 10 * Math.cos(angle + Math.PI / 6), tipY - 10 * Math.sin(angle + Math.PI / 6));
       context.strokeStyle = "#FFFFFF";
-      context.lineWidth = 3;
+      context.lineWidth = 2.5;
+      context.lineCap = "round";
       context.stroke();
+      context.beginPath();
+      context.moveTo(tipX, tipY);
+      context.lineTo(tipX - 12 * Math.cos(angle - Math.PI / 6), tipY - 12 * Math.sin(angle - Math.PI / 6));
+      context.lineTo(tipX - 12 * Math.cos(angle + Math.PI / 6), tipY - 12 * Math.sin(angle + Math.PI / 6));
+      context.closePath();
+      context.fillStyle = "#FFFFFF";
+      context.fill();
+      context.font = "600 13px Barlow, sans-serif";
+      context.textAlign = "left";
+      context.textBaseline = "middle";
+      context.fillStyle = "rgba(244,244,246,.75)";
+      const zone = selected.approach ?? origin.name ?? "";
+      const labelWidth = context.measureText(zone).width;
+      context.fillText(zone, Math.max(4, Math.min(width - labelWidth - 4, startX)), Math.max(9, Math.min(height - 9, startY - 10)));
     }
     if (layer.spot) {
       const spotX = layer.spot.u * width;
@@ -188,8 +208,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
         context.fillStyle = "#0B0B0D";
         context.fill();
         context.save();
-        context.translate(spotX + 14, spotY - 9);
-        context.scale(0.75, 0.75);
+        context.translate(spotX + 15, spotY - 8);
+        context.scale(2 / 3, 2 / 3);
         context.strokeStyle = abilityColors[kind];
         context.lineWidth = 2;
         context.lineCap = "round";
@@ -203,7 +223,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.fillStyle = "rgba(244,244,246,.75)";
       const spotLabel = ["c", "p_util"].includes(selected?.feature ?? "") ? `Cast from: ${layer.spot.name}` : layer.spot.name;
       const labelX = Math.min(width - 4, spotX + 11);
-      const labelY = Math.max(12, spotY - 5);
+      const labelY = selected.ability ? spotY >= 27 ? spotY - 15 : spotY + 28 : Math.max(12, spotY - 5);
       labelBoxes.push({ left: labelX - 3, right: labelX + context.measureText(spotLabel).width + 3, top: labelY - 13, bottom: labelY + 3 });
       context.fillText(spotLabel, labelX, labelY);
     }

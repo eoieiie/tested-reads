@@ -147,6 +147,8 @@ test("FlyQuest Red Haven shows the comparison and measured route on the map and 
   const route = await first.locator(".utility-route").innerText();
   await page.goto("/?view=brief&team=flyquest-red&map=haven");
   await expect(page.locator(".brief-card .utility-route").first()).toHaveText(route);
+  await expect(page.locator("#brief-map")).toHaveAttribute("data-route", "true");
+  await expect(page.locator(".brief-legend")).toContainText("◎ cast from: where the player stood when casting");
 });
 
 test("on-map cards fill the row at desktop widths and stack on mobile", async ({ page }) => {

@@ -61,13 +61,13 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await expect(cards.first().locator(".player-habit h4")).toContainText("on Breach");
   await expect(cards.first().getByLabel("Goal start")).toHaveValue("2025-08-31");
   await expect(cards.first()).toContainText("Data through 2025-04-12");
-  await expect(cards.first().locator(".roster-meta .agent-badge")).toHaveCount(2);
+  await expect(cards.first().locator(".roster-card-head .agent-badge")).toHaveCount(2);
   await page.evaluate(() => {
     document.body.classList.add("printing-player");
     document.querySelector(".roster-card")!.classList.add("print-player-target");
   });
   await page.emulateMedia({ media: "print" });
-  await expect(cards.first().locator(".roster-meta .agent-badge").first()).toBeVisible();
+  await expect(cards.first().locator(".roster-card-head .agent-badge").first()).toBeVisible();
   await expect(cards.first()).toHaveCSS("background-color", "rgb(23, 23, 26)");
   await expect(cards.first().locator("h3")).toHaveCSS("font-size", "36px");
   const pdf = await page.pdf({ printBackground: true });

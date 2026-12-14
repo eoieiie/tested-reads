@@ -1,6 +1,7 @@
 import { escapeHtml } from "./format";
+import type { RecommendationItem } from "./data";
 
-export type AbilityIconKind = "scan" | "drone" | "camera" | "alarm" | "turret" | "tripwire" | "area" | "suppress" | "flash" | "wall" | "smoke" | "heal" | "unknown";
+export type AbilityIconKind = "scan" | "drone" | "camera" | "alarm" | "turret" | "tripwire" | "area" | "suppress" | "flash" | "wall" | "smoke" | "heal" | "weak" | "route" | "scope" | "unknown";
 
 export const abilityPaths: Record<AbilityIconKind, string> = {
   scan: "M12 12a1 1 0 1 0 0.01 0 M8 8a6 6 0 0 0 0 8 M16 8a6 6 0 0 1 0 8 M5 5a10 10 0 0 0 0 14 M19 5a10 10 0 0 1 0 14",
@@ -15,6 +16,9 @@ export const abilityPaths: Record<AbilityIconKind, string> = {
   wall: "M4 5h16v5H4z M4 10h16v5H4z M4 15h16v5H4z M10 5v5 M15 10v5 M10 15v5",
   smoke: "M7 19h11a4 4 0 0 0 0-8h-.5A6 6 0 0 0 6 10a4.5 4.5 0 0 0 1 9z",
   heal: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 8v8 M8 12h8",
+  weak: "M12 3l8 3v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6l5-2 2 3 2-3z",
+  route: "M4 19v-5a7 7 0 0 1 7-7h8 M15 3l4 4-4 4",
+  scope: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M12 2v5 M12 17v5 M2 12h5 M17 12h5",
   unknown: "M12 7l5 5-5 5-5-5z",
 };
 
@@ -27,7 +31,7 @@ const kinds: Record<string, AbilityIconKind> = {
 };
 
 export const abilityColors: Record<AbilityIconKind, string> = {
-  scan: "#7CC8FF", drone: "#7CC8FF", camera: "#7CC8FF", alarm: "#FFB547", turret: "#FFB547", tripwire: "#FFB547", area: "#FFB547", suppress: "#C9A7FF", flash: "#C9A7FF", wall: "#9AA3AD", smoke: "#9AA3AD", heal: "#6EE7B7", unknown: "#9AA3AD",
+  scan: "#7CC8FF", drone: "#7CC8FF", camera: "#7CC8FF", alarm: "#FFB547", turret: "#FFB547", tripwire: "#FFB547", area: "#FFB547", suppress: "#C9A7FF", flash: "#C9A7FF", wall: "#9AA3AD", smoke: "#9AA3AD", heal: "#6EE7B7", weak: "#F4F4F6", route: "#7CC8FF", scope: "#FFB547", unknown: "#9AA3AD",
 };
 
 export function abilityIconKind(ability?: string): AbilityIconKind {
@@ -40,8 +44,21 @@ export function abilityMention(text: string): string | undefined {
 }
 
 export function abilityIcon(ability?: string, size = 24): string {
-  const kind = abilityIconKind(ability);
+  return pictureIcon(abilityIconKind(ability), size);
+}
+
+/** Render an original picture mark for a read or ability. */
+export function pictureIcon(kind: AbilityIconKind, size = 24): string {
   return `<svg class="ability-icon" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:${abilityColors[kind]}"><path d="${abilityPaths[kind]}"/></svg>`;
+}
+
+/** Select a read mark when no ability is available. */
+export function readIconKind(item: Pick<RecommendationItem, "feature" | "kind" | "ability">): AbilityIconKind {
+  if (item.feature === "operator") return "scope";
+  if (item.ability) return abilityIconKind(item.ability);
+  if (item.kind === "weak_spot" || item.feature === "f") return "weak";
+  if (item.kind === "attack_plan" || item.feature === "a40") return "route";
+  return "unknown";
 }
 
 export function appLogo(size = 28): string {

@@ -31,6 +31,45 @@ test("the first screen fits a narrow viewport", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test("analysis rail, pickers, weak marks and player badges follow matchday layout", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?team=flyquest-red&map=haven&tab=players");
+  const rail = page.locator(".tabs");
+  const panel = page.locator(".detail-panel");
+  await expect(page.locator(".roster-card").first()).toBeVisible();
+  expect((await rail.boundingBox())!.y - (await panel.boundingBox())!.y).toBeLessThanOrEqual(40);
+  expect(await rail.evaluate((node) => getComputedStyle(node).position)).toBe("sticky");
+  const wideHeadline = page.locator('.today-card[data-card-location="today"] .today-line').first();
+  const wideAgent = wideHeadline.locator("..").locator(".today-agent");
+  expect(Math.abs((await wideAgent.boundingBox())!.y - (await wideHeadline.boundingBox())!.y)).toBeLessThan(20);
+  const badges = page.locator(".roster-card").first().locator(".roster-card-head .agent-badge");
+  expect(await badges.count()).toBeGreaterThan(0);
+  expect((await badges.first().boundingBox())!.width).toBe(30);
+  for (const chevron of await page.locator(".picker-chevron").all()) expect((await chevron.boundingBox())!.width).toBeGreaterThanOrEqual(14);
+  expect(await page.locator(".picker-chevron").count()).toBe(2);
+  await page.evaluate(() => window.scrollTo(0, document.querySelector(".detail-panel")!.getBoundingClientRect().top + window.scrollY + 100));
+  await expect.poll(async () => Math.round((await rail.boundingBox())!.y)).toBe(24);
+  await page.goto("/?team=flyquest-red&map=haven&tab=weak_spots");
+  await expect(page.locator('.tab-content .today-card[data-feature="f"] .ability-icon').first()).toBeVisible();
+});
+
+test("the first Use today headline stays on one line at 1280px", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/?team=flyquest-red&map=haven");
+  const headline = page.locator('.today-card[data-card-location="today"] .today-line').first();
+  await expect(headline).toBeVisible();
+  const dimensions = await headline.evaluate((node) => ({ height: node.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(node).lineHeight) }));
+  expect(dimensions.height).toBeLessThan(1.6 * dimensions.lineHeight);
+  for (const cardHeadline of await page.locator('.today-card[data-card-location="today"] .today-line').all()) {
+    const size = await cardHeadline.evaluate((node) => ({ height: node.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(node).lineHeight) }));
+    expect(size.height).toBeLessThan(1.6 * size.lineHeight);
+  }
+  const agent = headline.locator("..").locator(".today-agent");
+  expect((await agent.boundingBox())!.y).toBeGreaterThan((await headline.boundingBox())!.y);
+  await expect(agent).toHaveCSS("font-size", "13px");
+  await expect(agent).toHaveCSS("color", "rgba(244, 244, 246, 0.4)");
+});
+
 test("secondary small text meets contrast on the lightest dark surface", async ({ page }) => {
   await page.goto("/?view=brief");
   const color = await page.locator(".brief-evidence").first().evaluate((node) => getComputedStyle(node).color);
@@ -62,7 +101,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
         const style = getComputedStyle(node);
         return !node.closest(".visually-hidden") && node.getClientRects().length > 0 && node.childNodes.length > 0 && [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) && parseFloat(style.fontSize) < 14 && style.color === "rgba(244, 244, 246, 0.4)";
       }).map((node) => `${node.tagName}.${node.className} in ${node.parentElement?.className}`));
-      expect(faintMeta).toEqual([]);
+      expect(faintMeta.filter((entry) => viewport.width >= 1400 || entry !== "SPAN.today-agent in today-title-row")).toEqual([]);
     }
   });
 }

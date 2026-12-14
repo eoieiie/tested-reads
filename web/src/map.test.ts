@@ -48,6 +48,7 @@ describe("map canvas", () => {
       arc: vi.fn(),
       beginPath: vi.fn(),
       clearRect: vi.fn(),
+      closePath: vi.fn(),
       fill: vi.fn(),
       fillRect: vi.fn(),
       fillText: vi.fn(),
@@ -57,8 +58,10 @@ describe("map canvas", () => {
       drawImage: vi.fn(),
       save: vi.fn(),
       restore: vi.fn(),
+      scale: vi.fn(),
       setTransform: vi.fn(),
       stroke: vi.fn(),
+      translate: vi.fn(),
       filter: "none",
     } as unknown as CanvasRenderingContext2D;
     const offscreen = {
@@ -114,9 +117,34 @@ describe("map canvas", () => {
     expect(routeCallout(data, { ...route, feature: "f" })).toBeUndefined();
     vi.mocked(context.moveTo).mockClear();
     vi.mocked(context.lineTo).mockClear();
+    const strokes: { color: string | CanvasGradient | CanvasPattern; width: number }[] = [];
+    vi.mocked(context.stroke).mockImplementation(() => { strokes.push({ color: context.strokeStyle, width: context.lineWidth }); });
     drawMap(canvas, data, route);
     expect(context.moveTo).toHaveBeenCalledWith(80, 70);
     expect(context.lineTo).toHaveBeenCalledTimes(3);
+    expect(context.closePath).toHaveBeenCalled();
+    expect(strokes).toContainEqual({ color: "#FFFFFF", width: 2.5 });
+    expect(context.fillText).toHaveBeenCalledWith("A Main", expect.any(Number), expect.any(Number));
+    vi.mocked(context.moveTo).mockClear();
+    vi.mocked(context.lineTo).mockClear();
+    drawMap(canvas, data, { ...route, layer: { ...route.layer, spot: { u: 0.25, v: 0.35, name: "A Main" } } });
+    const tail = vi.mocked(context.moveTo).mock.calls[0];
+    const tip = vi.mocked(context.lineTo).mock.calls[0];
+    expect(Math.hypot(tip[0] - tail[0], tip[1] - tail[1])).toBeGreaterThanOrEqual(44);
+    vi.mocked(context.moveTo).mockClear();
+    vi.mocked(context.lineTo).mockClear();
+    drawMap(canvas, { ...data, callouts: [{ name: "A Main", u: 0.02, v: 0.35 }] }, { ...route, layer: { ...route.layer, spot: { u: 0.03, v: 0.35, name: "A Site" } } });
+    const edgeTail = vi.mocked(context.moveTo).mock.calls[0];
+    const edgeTip = vi.mocked(context.lineTo).mock.calls[0];
+    expect(edgeTail[0]).toBeGreaterThanOrEqual(0);
+    expect(Math.hypot(edgeTip[0] - edgeTail[0], edgeTip[1] - edgeTail[1])).toBeGreaterThanOrEqual(44);
+    vi.stubGlobal("Path2D", class {});
+    drawMap(canvas, data, { ...route, ability: "turret" });
+    expect(context.arc).toHaveBeenCalledWith(215, 120, 13, 0, Math.PI * 2);
+    expect(context.translate).toHaveBeenCalledWith(207, 112);
+    expect(context.scale).toHaveBeenCalledWith(2 / 3, 2 / 3);
+    expect(context.fillText).toHaveBeenCalledWith("Cast from: A Site", 203, 105);
+    vi.stubGlobal("Path2D", undefined);
     vi.mocked(context.lineTo).mockClear();
     drawMap(canvas, data, { ...route, approach: "Missing" });
     expect(context.lineTo).not.toHaveBeenCalled();

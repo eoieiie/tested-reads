@@ -71,7 +71,7 @@ import {
 import { COACH_PRESETS } from "./coachPresets";
 import { formatHabitLine, habitDataThrough, nextGoalDate, playerBrief, playerLines, playerMap, playerStatus, visibleHabits } from "./players";
 import { recomputeUntil, sortEventsByDate, splitAtGoal } from "./habits";
-import { abilityColors, abilityIcon, abilityIconKind, abilityMention, agentBadge, appLogo } from "./icons";
+import { abilityColors, abilityIcon, abilityMention, agentBadge, appLogo, pictureIcon, readIconKind } from "./icons";
 import "./style.css";
 
 const mount = document.querySelector<HTMLDivElement>("#app");
@@ -206,7 +206,7 @@ if (mount) {
         <button class="text-button" data-action="operator-layer" data-window="20-40" aria-pressed="${operatorLayerActive && state?.t === "20-40"}">Show 20–40 s holder layer</button>
       </div>`;
     return `<section class="operator-summary" aria-label="Operator spots summary">
-      <h3>Operator spots${usesAllMaps ? " · All maps" : ""}</h3>
+      <h3>${pictureIcon("scope", 18)}Operator spots${usesAllMaps ? " · All maps" : ""}</h3>
       <p>Operator in ${formatKn(defence.operator_k, defence.operator_n)} defence rounds.</p>
       ${mainHolder}
       <h4>Holders</h4><ul class="operator-holders">${holders}</ul>
@@ -267,7 +267,7 @@ if (mount) {
     const comparisonSuffix = comparison.startsWith(rate) ? comparison.slice(rate.length) : comparison;
     return `<article class="today-card${selected}" data-card-location="${location}" data-feature="${escapeHtml(item.feature)}" data-layer-name="${escapeHtml(item.layer?.name ?? "")}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
       ${selected ? `<span class="on-map-tag">On map</span>` : ""}
-      <div class="today-title-row"><span class="ability-well" style="background:${abilityColors[abilityIconKind(item.ability)]}24">${abilityIcon(item.ability)}</span><button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>${item.player || item.agent ? `<span class="today-agent">${item.agent ? agentBadge(item.agent) : ""}${escapeHtml([item.player, item.agent ? featureLabel(item.agent) : ""].filter(Boolean).join(", "))}</span>` : ""}</div>
+      <div class="today-title-row"><span class="ability-well" style="background:${abilityColors[readIconKind(item)]}24">${pictureIcon(readIconKind(item))}</span><button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>${item.player || item.agent ? `<span class="today-agent">${item.agent ? agentBadge(item.agent) : ""}${escapeHtml([item.player, item.agent ? featureLabel(item.agent) : ""].filter(Boolean).join(", "))}</span>` : ""}</div>
       <div class="today-metric"><strong><span class="big-rate">${escapeHtml(rate)}</span><span class="comparison-suffix">${escapeHtml(comparisonSuffix)}</span></strong><span class="metric-count"><span class="visually-hidden" aria-hidden="true"> · </span><span class="metric-group"><span class="metric-value">${escapeHtml(count.slice(0, count.lastIndexOf(" ")))}</span> <span class="metric-label">${escapeHtml(count.slice(count.lastIndexOf(" ") + 1))}</span></span>${coverage ? `<span class="visually-hidden" aria-hidden="true"> · </span><span class="metric-group"><span class="metric-value">${escapeHtml(coverage.slice(0, coverage.indexOf(" ")))}</span> <span class="metric-label">${escapeHtml(coverage.slice(coverage.indexOf(" ") + 1))}</span></span>` : ""}</span></div>
       <div class="comparison-bars" aria-hidden="true"><span>${escapeHtml(teamData?.team ?? "")}</span><span class="bar-track"><i style="width:${Math.max(0, Math.min(100, (item.rate || 0) * 100))}%"></i></span><span>League</span><span class="bar-track league"><i style="width:${Math.max(0, Math.min(100, (item.league_rate || 0) * 100))}%"></i></span></div>
       ${shownItem.plan ? `<p class="recommendation-plan">${planParts ? `<span class="plan-condition">${escapeHtml(planParts[1])}</span><span class="plan-action">${escapeHtml(planParts[2])}</span>` : escapeHtml(plan)}</p>` : ""}
@@ -302,7 +302,7 @@ if (mount) {
   ];
 
   const prepButtons = (): string => prepOptions.map(([value, label]) =>
-    `<button class="coach-choice${coachProfile.prep_first === value ? " active" : ""}" data-action="coach-prep" data-prep-first="${value}" aria-pressed="${coachProfile.prep_first === value}">${value === "utility" ? abilityIcon("recon-bolt", 16) : value === "weak_spots" ? abilityIcon("trapwire", 16) : value === "habits" ? abilityIcon("spycam", 16) : value === "operator" ? abilityIcon("trademark", 16) : ""}${label}</button>`,
+    `<button class="coach-choice${coachProfile.prep_first === value ? " active" : ""}" data-action="coach-prep" data-prep-first="${value}" aria-pressed="${coachProfile.prep_first === value}">${value === "utility" ? abilityIcon("recon-bolt", 16) : value === "weak_spots" ? pictureIcon("weak", 16) : value === "attack_plan" ? pictureIcon("route", 16) : value === "habits" ? abilityIcon("spycam", 16) : pictureIcon("scope", 16)}${label}</button>`,
   ).join("");
 
   const firstVisitQuestion = (): string => coachStore.questionDone() ? "" : `<section class="coach-question" aria-labelledby="coach-question-title">
@@ -408,7 +408,7 @@ if (mount) {
       const lines = chosenMap ? playerBrief(player, chosenMap, opponentMaps[chosenMap]) : [];
       return { player, index, chosenMap, lines, priority: lines.some((line) => line.label === "Their risk") ? 0 : lines.some((line) => line.label === "Your lane") ? 1 : 2 };
     }).sort((a, b) => a.priority - b.priority || a.index - b.index);
-    return `${shared.length ? `<p class="shared-operator"><strong>Their Operator</strong> · ${shared.map(({ line, players }) => `${escapeHtml(line.site)} side in ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often ${escapeHtml(line.spot)} · ${escapeHtml(players.join(", "))}`).join("; ")}</p>` : ""}<div class="roster-cards">${cards.map(({ player, index, chosenMap, lines }) => {
+    return `${shared.length ? `<p class="shared-operator">${pictureIcon("scope", 16)}<strong>Their Operator</strong> · ${shared.map(({ line, players }) => `${escapeHtml(line.site)} side in ${line.k} of ${line.n} Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often ${escapeHtml(line.spot)} · ${escapeHtml(players.join(", "))}`).join("; ")}</p>` : ""}<div class="roster-cards">${cards.map(({ player, index, chosenMap, lines }) => {
     const lane = chosenMap ? player.lanes[chosenMap] : null;
     const status = playerStatus(player, map, playerBrief(player, map, opponentMaps[map]));
     const currentHabits = visibleHabits(player, map);
@@ -416,9 +416,9 @@ if (mount) {
     const otherHabits = allHabits.some((habit) => habit.map.toLowerCase() !== map.toLowerCase());
     const sampled = player.defence_samples?.[map];
     return `<article class="roster-card" data-player-card="${index}">
-      <div class="roster-card-head"><h3>${escapeHtml(player.player)}</h3></div>
-      <p class="roster-meta">${escapeHtml(roster.team)}${player.agents.length ? ` · ${player.agents.map((agent) => `${agentBadge(agent)}${escapeHtml(agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent))}`).join(", ")}` : ""} · ${escapeHtml(chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : featureLabel(map))}</p>
-      ${lines.map((line) => `<p class="player-brief-line${line.label === "Today" ? " player-today" : ""}${line.label === "Your lane" && lane && lane.share < 0.5 ? " changes-often" : ""}" title="${escapeHtml(line.text)}"><strong>${escapeHtml(line.label)}</strong> · ${escapeHtml(line.text)}${chosenMap !== map ? ` · ${escapeHtml(featureLabel(chosenMap!))}` : ""}</p>`).join("")}
+      <div class="roster-card-head">${player.agents.map((agent) => agentBadge(agent)).join("")}<h3>${escapeHtml(player.player)}</h3></div>
+      <p class="roster-meta">${escapeHtml(roster.team)}${player.agents.length ? ` · ${player.agents.map((agent) => escapeHtml(agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(agent))).join(", ")}` : ""} · ${escapeHtml(chosenMap ? `${featureLabel(chosenMap)}${chosenMap !== map ? " · other map" : ""}` : featureLabel(map))}</p>
+      ${lines.map((line) => `<p class="player-brief-line${line.label === "Today" ? " player-today" : ""}${line.label === "Your lane" && lane && lane.share < 0.5 ? " changes-often" : ""}" title="${escapeHtml(line.text)}">${line.label === "Your lane" ? pictureIcon("route", 16) : ""}<strong>${escapeHtml(line.label)}</strong> · ${escapeHtml(line.text)}${chosenMap !== map ? ` · ${escapeHtml(featureLabel(chosenMap!))}` : ""}</p>`).join("")}
       ${!currentHabits.length ? `<p class="player-status">Repeated defence habits on ${escapeHtml(featureLabel(map))}: 0 · ${sampled === undefined ? "sampled-round count: —" : `${sampled} sampled rounds`}</p>` : ""}
       ${status ? `<p class="player-status">${escapeHtml(status)}</p>` : ""}
       <div class="player-habit-actions"><button class="outline-button" data-action="print-player" data-player="${index}">Print player</button>${allHabits.length ? `<button class="outline-button" data-action="toggle-player-habits" aria-expanded="${openPlayerHabits.has(player.player)}">Habits</button>${openPlayerHabits.has(player.player) && otherHabits ? `<button class="outline-button" data-action="toggle-all-maps" aria-pressed="${allMapPlayerHabits.has(player.player)}">All maps</button>` : ""}` : ""}</div>
@@ -622,6 +622,7 @@ if (mount) {
       const briefRenderMode = mapRenderMode(topItem?.layer?.cells.length ?? mapData.cells.length);
       const selectedLegend = ["c", "p_util"].includes(topItem?.feature ?? "") ? "◎ cast from: where the player stood when casting" : "◎ selected position";
       const briefMapTitle = topItem && ["c", "p_util"].includes(topItem.feature) ? formatCardHeadline(topItem) : topItem?.layer?.name ?? "All player positions";
+      const briefRoute = Boolean(topItem && routeCallout(mapData, { feature: topItem.feature, layer: topItem.layer, approach: topItem.approach?.zone }));
       const markers = briefItems.flatMap((item, index) => item.scope !== "other_map" && ["c", "p_util"].includes(item.feature) && item.layer?.spot
         ? [{ number: index + 1, u: item.layer.spot.u, v: item.layer.spot.v }] : []);
       const cards = briefGroups.map(({ item, also }, index) => {
@@ -636,7 +637,7 @@ if (mount) {
         const rate = formatPercent(item.rate);
         const planParts = plan.match(/^(If .+?,\s+)(.+)$/i);
         return `<article class="brief-card">
-          <div class="brief-card-heading"><span class="brief-card-number">${index + 1}<span class="visually-hidden">.</span></span> <span class="ability-well" style="background:${abilityColors[abilityIconKind(item.ability)]}24">${abilityIcon(item.ability, 18)}</span><h3>${escapeHtml(headline)}</h3>${item.agent ? agentBadge(item.agent) : ""}</div>
+          <div class="brief-card-heading"><span class="brief-card-number">${index + 1}<span class="visually-hidden">.</span></span> <span class="ability-well" style="background:${abilityColors[readIconKind(item)]}24">${pictureIcon(readIconKind(item), 18)}</span><h3>${escapeHtml(headline)}</h3>${item.agent ? agentBadge(item.agent) : ""}</div>
           <p class="brief-stat"><span class="brief-rate">${escapeHtml(rate)}</span><span class="brief-comparison">${escapeHtml(comparison.slice(rate.length))}</span> <span class="brief-count">· ${escapeHtml(count)}${coverage ? ` · ${escapeHtml(coverage)}` : ""}</span></p>
           <div class="brief-bars" aria-hidden="true"><span>${escapeHtml(teamData!.team)}</span><span class="brief-bar"><i style="width:${Math.max(0, Math.min(100, (item.rate || 0) * 100))}%"></i></span><span>League</span><span class="brief-bar league"><i style="width:${Math.max(0, Math.min(100, (item.league_rate || 0) * 100))}%"></i></span></div>
           ${formatRoute(item, teamData!.team) ? `<p class="utility-route">${escapeHtml(formatRoute(item, teamData!.team))}</p>` : ""}
@@ -650,7 +651,7 @@ if (mount) {
       mount.innerHTML = `<main class="brief-page">
         <header class="brief-header">${appLogo()}<div class="brief-title"><span class="brief-brand">Tested Reads</span><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1></div><p class="selection-period">${escapeHtml(matchPeriod)}</p><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}</section>
-          <section class="brief-map"><h2>Use today on the map</h2><canvas id="brief-map" data-render="${briefRenderMode}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
+          <section class="brief-map"><h2>Use today on the map</h2><canvas id="brief-map" data-render="${briefRenderMode}" data-route="${briefRoute}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
         </div>
         <footer class="brief-notice">Official GRID esports data is provided for this hackathon and shown only as aggregates. The repository and the app contain aggregates of this data only. Callout names and the minimap coordinate transform come from the community API valorant-api.com, which is not affiliated with Riot Games. This project isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</footer>
       </main>`;
@@ -658,6 +659,8 @@ if (mount) {
       if (briefCanvas) {
         drawMap(briefCanvas, mapData, topItem?.layer ? {
           feature: topItem.feature,
+          ability: topItem.ability,
+          approach: topItem.approach?.zone,
           text: formatCardHeadline(topItem),
           site: topItem.site,
           layer: topItem.layer,
@@ -695,8 +698,8 @@ if (mount) {
     ${state.notice ? `<p class="notice" role="status">${escapeHtml(state.notice)}</p>` : ""}
     <main>
       <div class="hero"><div class="controls">
-        <label><span class="visually-hidden">Team</span>${teamSelect()}</label>
-        <label><span class="visually-hidden">Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select></label>
+        <label><span class="visually-hidden">Team</span>${teamSelect()}<svg class="picker-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></label>
+        <label><span class="visually-hidden">Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select><svg class="picker-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></label>
       </div>${matchPeriod ? `<p class="selection-period">${escapeHtml(matchPeriod)}</p>` : ""}</div>
       <div class="section-heading">
         <p class="eyebrow">${escapeHtml(teamData.team)}${teamData.self_scout ? ` <span class="self-scout-tag">Self-scout</span>` : ""} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p>
@@ -710,7 +713,7 @@ if (mount) {
         ${todayPanelItem ? watchPanel(todayPanelItem, "today") : ""}
       </section>` : ""}
         <div class="map-panel panel">
-          <div class="panel-heading"><h2>${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h2><span>Defence tendencies</span>${mapRead ? `<span class="map-read">${abilityIcon(mapRead.ability, 18)}${escapeHtml(formatCardHeadline(mapRead))}</span>` : ""}</div>
+          <div class="panel-heading"><h2>${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h2><span>Defence tendencies</span>${mapRead ? `<span class="map-read">${pictureIcon(readIconKind(mapRead), 18)}${escapeHtml(formatCardHeadline(mapRead))}</span>` : ""}</div>
           <canvas id="map-canvas" data-layer="${escapeHtml(mapLayerName)}" data-ring="${escapeHtml(ringLabel)}" data-render="${renderMode}" data-route="${hasRoute ? "true" : "false"}" aria-label="Map density with sites and zones" role="img"></canvas>
           ${mapLegend}
         </div>

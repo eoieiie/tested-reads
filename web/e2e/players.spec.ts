@@ -51,12 +51,14 @@ test("player cards use the group roster, fall back by map and print one card", a
   const cards = page.locator(".roster-card");
   await expect(cards).toHaveCount(2);
   await expect(cards.first().locator(".roster-meta")).toHaveText("Cloud9 · Sova · Fakemapa");
-  await expect(cards.first().locator('.roster-meta .agent-badge[aria-hidden="true"]')).toHaveCount(1);
+  await expect(cards.first().locator('.roster-card-head .agent-badge[aria-hidden="true"]')).toHaveCount(1);
   await expect(cards.first().locator(".roster-card-head h3")).toHaveCSS("font-size", "28px");
   await expect(cards.first()).toContainText("Your lane · A · 6/10 attack rounds");
   await expect(cards.first()).toContainText("Their risk · Clear A Site · 6/10");
   await expect(cards.first()).toContainText("Sova casts Recon Bolt from A Site: hold your first peek.");
   await expect(page.locator(".shared-operator")).toContainText("A side in 8 of 10 Operator defence rounds where the holder was alive at 10 or 15 s after barriers drop · most often A Site · Fake One");
+  await expect(page.locator(".shared-operator .ability-icon")).toHaveCSS("color", "rgb(255, 181, 71)");
+  await expect(cards.first().locator(".player-brief-line .ability-icon").first()).toHaveCSS("color", "rgb(124, 200, 255)");
   await expect(cards.first()).not.toContainText("B Main");
   await cards.first().getByRole("button", { name: "Habits", exact: true }).click();
   await expect(cards.first().locator(".player-habit h4")).toHaveText("on Sova · Holds A Main on defence · 7/10 defence rounds with a position sample");

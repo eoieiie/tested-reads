@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { abilityClass } from "./abilities";
-import { abilityIcon, abilityIconKind, abilityMention, abilityPaths, agentBadge, agentRole, appLogo } from "./icons";
+import { abilityColors, abilityIcon, abilityIconKind, abilityMention, abilityPaths, agentBadge, agentRole, appLogo, pictureIcon, readIconKind } from "./icons";
 
 describe("picture marks", () => {
+  it("draws distinct read marks with their specified colors", () => {
+    for (const [kind, color] of [["weak", "#F4F4F6"], ["route", "#7CC8FF"], ["scope", "#FFB547"]] as const) {
+      expect(abilityColors[kind]).toBe(color);
+      expect(pictureIcon(kind, 18)).toContain(abilityPaths[kind]);
+      expect(pictureIcon(kind, 18)).toContain(`color:${color}`);
+      expect(pictureIcon(kind, 18)).toContain('width="18"');
+    }
+    expect(new Set([abilityPaths.weak, abilityPaths.route, abilityPaths.scope]).size).toBe(3);
+    expect(readIconKind({ feature: "f" })).toBe("weak");
+    expect(readIconKind({ feature: "a40", kind: "attack_plan" })).toBe("route");
+    expect(readIconKind({ feature: "operator" })).toBe("scope");
+    expect(readIconKind({ feature: "operator", ability: "Operator" })).toBe("scope");
+    expect(readIconKind({ feature: "c", ability: "turret" })).toBe("turret");
+    expect(readIconKind({ feature: "c" })).toBe("unknown");
+  });
   it("recognizes named abilities in habit text without matching partial words", () => {
     expect(abilityMention("Holds Recon Bolt near A")).toBe("recon-bolt");
     expect(abilityMention("TRAPWIRE at B")).toBe("trapwire");
