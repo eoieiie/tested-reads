@@ -45,7 +45,8 @@ test("desktop card details, controls, pickers and analysis panel follow the matc
     context.font = getComputedStyle(el).font;
     return el.getBoundingClientRect().width - context.measureText(el.selectedOptions[0].textContent || "").width;
   })).toBeLessThan(50);
-  const tabs = page.locator(".tabs");
+  await page.locator('[data-action="view"][data-view="operator"]').click();
+  const tabs = page.locator(".side-nav");
   const content = page.locator(".tab-content");
   expect((await tabs.boundingBox())!.x + (await tabs.boundingBox())!.width).toBeLessThanOrEqual((await content.boundingBox())!.x);
   expect(await tabs.evaluate((el) => getComputedStyle(el).flexDirection)).toBe("column");
@@ -107,7 +108,7 @@ test("three cards show their evidence in the new desktop grid", async ({ page })
   expect(await page.locator(".today-section .today-card, .topbar-actions button, .today-actions button, .today-actions summary").evaluateAll((nodes) => nodes.every((node) => getComputedStyle(node).borderTopWidth === "0px"))).toBe(true);
   await cards.first().getByRole("button", { name: "Rounds to watch" }).click();
   await expect(page.locator(".today-section > .watch-panel .watch-row")).toHaveCount(2);
-  await page.locator('.tab-button[data-tab="weak_spots"]').click();
+  await page.locator('[data-action="view"][data-view="habits"]').click();
   const weak = page.locator('.tab-content .today-card').filter({ hasText: "Fake weak spot" });
   await expect(weak.locator(".big-rate")).toHaveCSS("font-size", "72px");
   await expect(weak.locator(".big-rate")).toHaveCSS("color", "rgb(244, 244, 246)");

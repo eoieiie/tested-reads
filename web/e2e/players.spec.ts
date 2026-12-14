@@ -45,9 +45,9 @@ test("player cards use the group roster, fall back by map and print one card", a
   });
   await page.goto("/?data=fake&team=fake-bravo");
   await expect(page.getByRole("heading", { name: "Use today" })).toBeVisible();
-  await expect(page.locator('.tab-button[data-tab="players"]')).toBeVisible();
-  await expect(page.locator('.tab-button[data-tab="players"]')).not.toHaveClass(/active/);
-  await page.getByRole("navigation", { name: "Analysis tabs" }).getByRole("button", { name: "Players", exact: true }).click();
+  await expect(page.locator('[data-action="view"][data-view="players"]')).toBeVisible();
+  await expect(page.locator('[data-action="view"][data-view="players"]')).not.toHaveClass(/active/);
+  await page.locator('[data-action="view"][data-view="players"]').click();
   const cards = page.locator(".roster-card");
   await expect(cards).toHaveCount(2);
   await expect(cards.first().locator(".roster-meta")).toHaveText("Cloud9 · Sova · Fakemapa");
@@ -136,7 +136,7 @@ test("shared Operator lines appear once while each player's lane has utility", a
   for (const [width, height] of [[390, 844], [768, 800], [1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width, height });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    const tab = (await page.locator(".tab-button.active").boundingBox())!;
+    const tab = (await page.locator('[data-action="view"].active').boundingBox())!;
     const content = (await page.locator(".shared-operator").boundingBox())!;
     expect(tab.y + tab.height <= content.y || content.y + content.height <= tab.y || tab.x + tab.width <= content.x || content.x + content.width <= tab.x).toBe(true);
     for (const card of (await cards.all()).slice(0, 2)) {
@@ -160,7 +160,7 @@ test("shared Operator lines appear once while each player's lane has utility", a
 
 test("the default team and map show readable measured player lines", async ({ page }) => {
   await page.goto("/");
-  await page.locator('.tab-button[data-tab="players"]').click();
+  await page.locator('[data-action="view"][data-view="players"]').click();
   const cards = page.locator(".roster-card");
   await expect(cards.first()).toBeVisible();
   for (const label of ["Their risk", "Your lane"]) {
@@ -211,8 +211,8 @@ test("lane labels reflect the entry share boundaries", async ({ page }) => {
 test("Players is hidden for each Cloud9 roster team", async ({ page }) => {
   for (const team of ["cloud9", "cloud9-gc"]) {
     await page.goto(`/?data=fake&team=${team}&tab=players`);
-    await expect(page.locator(".workspace")).toBeVisible();
-    await expect(page.locator('.tab-button[data-tab="players"]')).toHaveCount(0);
+    await expect(page.locator(".first-screen-grid, main > .detail-panel").first()).toBeVisible();
+    await expect(page.locator('[data-action="view"][data-view="players"]')).toHaveCount(0);
   }
 });
 
@@ -231,22 +231,22 @@ test("Players is hidden for self-scout and when the roster is unavailable", asyn
     await route.fulfill({ response, json: data });
   });
   await page.goto("/?data=fake&team=fake-bravo&tab=players");
-  await expect(page.locator(".workspace")).toBeVisible();
-  await expect(page.locator('.tab-button[data-tab="players"]')).toHaveCount(0);
+  await expect(page.locator(".first-screen-grid, main > .detail-panel").first()).toBeVisible();
+  await expect(page.locator('[data-action="view"][data-view="players"]')).toHaveCount(0);
   await page.unroute("**/data-fake/players/vct.json");
   await page.route("**/data-fake/players/vct.json", (route) => route.fulfill({ status: 404 }));
   await page.unroute("**/data-fake/teams/fake-bravo/fakemapa.json");
   await page.reload();
-  await expect(page.locator(".workspace")).toBeVisible();
-  await expect(page.locator('.tab-button[data-tab="players"]')).toHaveCount(0);
+  await expect(page.locator(".first-screen-grid, main > .detail-panel").first()).toBeVisible();
+  await expect(page.locator('[data-action="view"][data-view="players"]')).toHaveCount(0);
 });
 
 test("visible tabs contain no zero-result or missing-data lines", async ({ page }) => {
   for (const url of ["/", "/?team=swimtrek-blue&map=lotus", "/?team=nrg&map=lotus"]) {
     await page.goto(url);
-    await expect(page.locator(".workspace")).toBeVisible();
-    for (let index = 0; index < await page.locator(".tab-button").count(); index += 1) {
-      await page.locator(".tab-button").nth(index).click();
+    await expect(page.locator(".first-screen-grid, main > .detail-panel").first()).toBeVisible();
+    for (let index = 0; index < await page.locator('[data-action="view"]').count(); index += 1) {
+      await page.locator('[data-action="view"]').nth(index).click();
       for (const button of await page.getByRole("button", { name: "Habits", exact: true }).all()) {
         if (await button.isVisible() && await button.getAttribute("data-action") === "toggle-player-habits") await button.click();
       }

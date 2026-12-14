@@ -6,6 +6,43 @@
 @font-face { font-family: 'Barlow Condensed'; src: url('/fonts/BarlowCondensed-600-normal.woff2') format('woff2'); font-weight: 600; font-display: swap; }
 @font-face { font-family: 'Barlow Condensed'; src: url('/fonts/BarlowCondensed-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
 
+/* Apply the normal-width family to every screen and print component. */
+html body, html body *, html body *::before, html body *::after { font-family: Barlow, sans-serif !important; }
+.big-rate, .player-rate, .habit-rate, .shared-operator-count strong, .headline-number, .brief-rate { letter-spacing: -.5px !important; }
+
+@media screen {
+  .hero { flex-wrap: wrap; align-items: end; }
+  .hero .controls { flex: 1 1 420px; min-width: 0; }
+  .hero .controls select { max-width: min(45vw, 450px); }
+  .kpi-strip { display: flex; flex: 1 1 520px; justify-content: space-between; gap: 16px; }
+  .kpi-strip > div { min-width: 0; }
+  .kpi-strip strong { display: block; color: var(--ink); font-size: 40px; line-height: 1; letter-spacing: -.5px; }
+  .kpi-strip .kpi-highlight { color: var(--hot); }
+  .kpi-strip span { display: block; color: var(--ink-3); font-size: 12px; }
+  .feature-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 24px 0; }
+  .feature-tile { position: relative; display: flex; min-width: 0; min-height: 145px; flex-direction: column; align-items: flex-start; gap: 5px; padding: 14px; border-radius: 12px; background: var(--face); color: var(--ink); text-align: left; }
+  .feature-tile.active { background: var(--face-sel); }
+  .feature-tile.active::after { position: absolute; right: 14px; bottom: 0; left: 14px; height: 3px; border-radius: 3px; background: var(--hot); content: ''; }
+  .feature-tile strong { font-size: 32px; line-height: 1; }
+  .tile-title { font-weight: 700; }
+  .tile-caption { color: var(--ink-3); font-size: 12px; }
+  .first-screen-grid { align-items: start !important; }
+  .first-screen-grid > .detail-panel, .workspace .detail-panel, main > .detail-panel { display: block; }
+  .detail-panel .operator-summary h4 { color: var(--ink-2); font-size: 14px; }
+  .detail-panel .operator-window-grid > section { padding: 12px; border-radius: 12px; background: var(--face-2); }
+  .today-grid { align-items: start !important; }
+  .today-actions { margin-top: 0 !important; }
+  .hidden-reads { margin-top: 12px; color: var(--ink-3); }
+  .hidden-reads ul { padding-left: 20px; }
+  @media (max-width: 700px) {
+    .hero .controls { flex-basis: 100%; gap: 12px; }
+    .hero .controls select { max-width: 42vw; font-size: 27px; }
+    .kpi-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-strip strong { font-size: 32px; }
+    .feature-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
+
 :root {
   --bg: #0B0B0D;
   --face: #17171A;
@@ -111,7 +148,7 @@
   .recommendation-detail { color: var(--ink-2); }
   .coach-card-actions, .coach-note, .coach-note-input, .coach-reason { order: 10; color: var(--ink-2); }
   .panel, .coach-question, .coach-panel, .watch-panel, dialog { border-radius: 18px; background: var(--face); color: var(--ink); }
-  .map-panel { height: calc(100% - 39px); min-height: 500px; padding: 20px 22px; margin-top: 39px; }
+  .map-panel { height: clamp(500px, 60vh, 660px); min-height: 500px; padding: 20px 22px; margin-top: 39px; }
   .panel-heading { flex-wrap: wrap; gap: 8px; }
   .panel-heading h2 { font: 700 18px 'Barlow Condensed', sans-serif; }
   .panel-heading .map-read { display: flex; align-items: center; gap: 6px; color: var(--hot); font: 600 13px Barlow, sans-serif; }
@@ -1807,7 +1844,8 @@ dialog p {
   }
 
   body.printing-player #app > :not(main),
-  body.printing-player main > :not(.workspace),
+  body.printing-player main > :not(.workspace):not(.first-screen-grid),
+  body.printing-player .first-screen-grid > :not(.detail-panel),
   body.printing-player .workspace > :not(.detail-panel),
   body.printing-player .detail-panel > :not(.tab-content),
   body.printing-player .shared-operator,
@@ -1958,4 +1996,36 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   body.printing-player .player-metric-meta { color: var(--ink-3); font-size: 13px; }
   body.printing-player .player-brief-line > .visually-hidden, body.printing-player .player-habit h4.visually-hidden { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
   body.printing-player .player-today > [aria-hidden="true"], body.printing-player .habit-headline { display: none; }
+}
+
+@media screen {
+  .side-nav-items { display: flex; gap: 4px; }
+  .side-nav-item { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; background: transparent; color: var(--ink-2); white-space: nowrap; text-align: left; font-weight: 600; }
+  .side-nav-item .ability-icon { color: currentColor !important; }
+  .side-nav-item strong { margin-left: auto; font-size: 13px; }
+  .side-nav-item.active { background: #27300f; color: var(--hot); }
+  .side-nav-summary { color: var(--ink-2); font-size: 12px; }
+  .side-nav-summary span { display: block; }
+  .kpi-strip { margin: 20px 0; }
+  .kpi-strip strong { font-size: 44px; font-weight: 700; }
+  .kpi-strip span { font-size: 13px; }
+  .today-also { grid-template-columns: 18px 78px minmax(0, 1fr); }
+  @media (min-width: 1024px) {
+    #app:has(.side-nav) { position: relative; width: 100%; max-width: none; min-height: 100vh; padding: 0 28px 20px 248px; }
+    .topbar:has(+ *) .brand { position: absolute; top: 13px; left: 18px; z-index: 1; }
+    .topbar-actions { margin-left: auto; }
+    .side-nav { position: absolute; top: 0; bottom: 0; left: 0; display: flex; flex-direction: column; width: 220px; padding: 82px 12px 20px; background: #08080a; }
+    .side-nav-items { flex-direction: column; }
+    .side-nav-item { width: 100%; }
+    .side-nav-summary { margin-top: auto; padding: 16px 8px 0; }
+  }
+  @container (min-width: 540px) { .tab-content .roster-cards:not(:has(.roster-card:nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1023px) {
+    .side-nav { max-width: 100%; margin: 12px 0; overflow-x: auto; }
+    .side-nav-items { width: max-content; }
+    .side-nav-summary { display: none; }
+    .side-nav-item strong { margin-left: 4px; }
+    .kpi-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-strip strong { font-size: 40px; }
+  }
 }

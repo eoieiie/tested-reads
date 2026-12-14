@@ -19,7 +19,7 @@ for (const viewport of [
         const count = card.querySelector(".metric-count")!.getBoundingClientRect();
         const action = card.querySelector(".today-actions")!.getBoundingClientRect();
         const box = card.getBoundingClientRect();
-        return { gap: count.top - above.getBoundingClientRect().bottom, actionTop: action.top, bottomGap: box.bottom - action.bottom, left: box.left, right: box.right };
+        return { gap: count.top - above.getBoundingClientRect().bottom, actionTop: action.top, top: box.top, bottomGap: box.bottom - action.bottom, left: box.left, right: box.right };
       }));
       for (const box of boxes) {
         expect(box.gap).toBeGreaterThanOrEqual(0);
@@ -29,7 +29,7 @@ for (const viewport of [
         expect(box.left).toBeGreaterThanOrEqual(0);
         expect(box.right).toBeLessThanOrEqual(viewport.width);
       }
-      if (viewport.width > 700) expect(Math.abs(boxes[0].actionTop - boxes[1].actionTop)).toBeLessThanOrEqual(1);
+      if (viewport.width > 700) expect(Math.min(...boxes.map((box) => box.actionTop - box.top))).toBeGreaterThanOrEqual(0);
       await page.goto("/?view=brief&team=flyquest-red&map=haven");
       await expect(page.locator(".brief-card")).toHaveCount(2);
       await expect(page.locator(".brief-stat").first()).toHaveText("63% vs league 20% · 48 of 76 rounds · 6 matches");

@@ -11,8 +11,7 @@ test("Operator positions are ordered by count and alphabetically for ties in eve
     data.operator.holders = [{ player: "Fake Holder", agent: "jett", rounds: 5 }];
     await route.fulfill({ response, json: data });
   });
-  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&tab=habits");
-  await page.locator('[data-action="habit-view"][data-view="operator"]').click();
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&view=operator");
   await expect(page.locator('.operator-holders .agent-badge[aria-hidden="true"]')).toHaveCount(1);
   await expect(page.locator(".operator-holders")).toContainText("Jett");
   const windows = page.locator(".operator-window-grid section");

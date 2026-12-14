@@ -17,6 +17,7 @@ import {
   setNote,
   setPrepFirst,
   togglePin,
+  toggleHidden,
   type CoachFacets,
   type CoachProfile,
   type CoachStorageLike,
@@ -37,6 +38,7 @@ const emptyProfile = (): CoachProfile => ({
   prep_first: null,
   events: [],
   pins: [],
+  hidden: [],
   notes: {},
   goals: [],
 });
@@ -75,6 +77,27 @@ class MemoryStorage implements CoachStorageLike {
 }
 
 describe("coach profile", () => {
+  it("hides and unpins reads, replaces them, and preserves them across profile storage", () => {
+    const cards = [item("One", 4), item("Two", 3), item("Three", 2), item("Four", 1)];
+    const key = cardKey("Fake Team", "fakemapa", cards[0]);
+    const profile = toggleHidden(togglePin(emptyProfile(), key), key);
+    expect(profile.pins).toEqual([]);
+    expect(profile.hidden).toEqual([key]);
+    expect(togglePin(profile, key).pins).toEqual([]);
+    expect(parseCoachProfile(JSON.stringify({ ...profile, pins: [key] })).pins).toEqual([]);
+    expect(selectUseToday(cards.slice(0, 3), "Fake Team", "fakemapa", profile, cards.slice(3)).map((card) => card.title)).toEqual(["Two", "Three", "Four"]);
+    expect(parseCoachProfile(exportCoachProfile(profile)).hidden).toEqual([key]);
+    const storage = new MemoryStorage();
+    createCoachStore(storage).save(profile);
+    const store = createCoachStore(storage);
+    expect(store.get().hidden).toEqual([key]);
+    store.reset();
+    expect(store.get().hidden).toEqual([]);
+    expect(toggleHidden(profile, key).hidden).toEqual([]);
+    const { hidden: _hidden, ...oldProfile } = emptyProfile();
+    expect(parseCoachProfile(JSON.stringify(oldProfile)).hidden).toEqual([]);
+    expect(() => parseCoachProfile(JSON.stringify({ ...emptyProfile(), hidden: [4] }))).toThrow();
+  });
   it("diversifies a one-player top three at the weighted score threshold without displacing pins", () => {
     const same = [item("One", 10, { player: "A" }), item("Two", 9, { player: "A" }), item("Three", 8, { player: "A" })];
     const other = item("Other", 6, { player: "B" });

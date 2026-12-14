@@ -68,7 +68,7 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await expect(cards.first().locator(".player-today .plan-action")).toHaveText("clear A Main carefully before your team commits through the narrow entrance.");
   await expect(cards.first().locator(".player-today .plan-action")).toHaveCSS("font-size", "18px");
   await page.setViewportSize({ width: 390, height: 844 });
-  const activeTab = (await page.locator('.tab-button.active').boundingBox())!;
+  const activeTab = (await page.locator('.side-nav-item.active').boundingBox())!;
   const firstContent = (await page.locator('.shared-operator, .roster-card').first().boundingBox())!;
   expect(activeTab.y + activeTab.height <= firstContent.y || firstContent.y + firstContent.height <= activeTab.y || activeTab.x + activeTab.width <= firstContent.x || firstContent.x + firstContent.width <= activeTab.x).toBe(true);
   for (const card of await cards.all()) {
@@ -116,7 +116,7 @@ test("player cards show the selected-map plan, sampled status and habit date", a
     for (const card of await cards.all()) {
       expect(await card.evaluate((element) => [...element.querySelectorAll('*')].every((child) => child.getBoundingClientRect().right <= element.getBoundingClientRect().right + 1))).toBe(true);
     }
-    const tab = (await page.locator('.tab-button.active').boundingBox())!;
+    const tab = (await page.locator('.side-nav-item.active').boundingBox())!;
     const content = (await page.locator('.shared-operator, .roster-card').first().boundingBox())!;
     expect(tab.y + tab.height <= content.y || content.y + content.height <= tab.y || tab.x + tab.width <= content.x || content.x + content.width <= tab.x).toBe(true);
   }

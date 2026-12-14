@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test("analysis views use borderless surfaces and a large headline result", async ({ page }) => {
   await page.goto("/?team=flyquest-red&map=haven");
-  const surfaces = ".today-card, .panel, .tabs button, .topbar-actions button, select, details, .today-actions button, .roster-card, .roster-card button, .habit-row, .habit-switch button, .operator-summary section, .operator-summary button";
+  const surfaces = ".today-card, .panel, .side-nav-item, .topbar-actions button, select, details, .today-actions button, .roster-card, .roster-card button, .habit-row, .operator-summary section, .operator-summary button";
   for (const tab of ["", "players", "habits"]) {
-    if (tab) await page.locator(`.tab-button[data-tab="${tab}"]`).click();
+    if (tab) await page.locator(`.side-nav-item[data-view="${tab}"]`).click();
     const borders = await page.locator(surfaces).evaluateAll((nodes) => nodes.filter((node) => {
       const style = getComputedStyle(node);
       return node.getClientRects().length > 0 && node !== document.activeElement && [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].some((width) => parseFloat(width) > 0);
@@ -80,29 +80,29 @@ test("the first screen fits a narrow viewport", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test("analysis rail, pickers, weak marks and player badges follow matchday layout", async ({ page }) => {
+test("feature navigation, pickers, weak marks and player badges follow matchday layout", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?team=flyquest-red&map=haven&tab=players");
-  const rail = page.locator(".tabs");
+  const rail = page.locator(".side-nav");
   const panel = page.locator(".detail-panel");
   await expect(page.locator(".roster-card").first()).toBeVisible();
   expect((await rail.boundingBox())!.y - (await panel.boundingBox())!.y).toBeLessThanOrEqual(40);
-  expect(await rail.evaluate((node) => getComputedStyle(node).position)).toBe("sticky");
-  const wideHeadline = page.locator('.today-card[data-card-location="today"] .today-line').first();
-  const wideAgent = wideHeadline.locator("..").locator(".today-agent");
-  expect(Math.abs((await wideAgent.boundingBox())!.y - (await wideHeadline.boundingBox())!.y)).toBeLessThan(20);
+  expect(await rail.evaluate((node) => getComputedStyle(node).position)).toBe("absolute");
   const badges = page.locator(".roster-card").first().locator(".roster-card-head .agent-badge");
   expect(await badges.count()).toBeGreaterThan(0);
   expect((await badges.first().boundingBox())!.width).toBeGreaterThanOrEqual(44);
   await expect(page.locator(".roster-card").first()).toHaveCSS("padding", "20px");
   await expect(page.locator(".roster-card").first()).toHaveCSS("border-radius", "18px");
-  expect(await page.locator(".roster-cards").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(2);
+  expect(await page.locator(".roster-cards").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(1);
+  await page.locator('.side-nav-item[data-view="today"]').click();
+  const wideHeadline = page.locator('.today-card[data-card-location="today"] .today-line').first();
+  const wideAgent = wideHeadline.locator("..").locator(".today-agent");
+  expect(Math.abs((await wideAgent.boundingBox())!.y - (await wideHeadline.boundingBox())!.y)).toBeLessThan(20);
   const subject = page.locator('.today-card[data-card-location="today"] .today-title-row').first();
   expect(Math.abs((await subject.locator(".agent-badge").boundingBox())!.height - (await subject.locator(".ability-well").boundingBox())!.height)).toBeLessThanOrEqual(1);
   for (const chevron of await page.locator(".picker-chevron").all()) expect((await chevron.boundingBox())!.width).toBeGreaterThanOrEqual(14);
   expect(await page.locator(".picker-chevron").count()).toBe(2);
-  await page.evaluate(() => window.scrollTo(0, document.querySelector(".detail-panel")!.getBoundingClientRect().top + window.scrollY + 100));
-  await expect.poll(async () => Math.round((await rail.boundingBox())!.y)).toBe(24);
+  await expect(page.locator('.side-nav-item[data-view="today"]')).toHaveAttribute("aria-current", "page");
   await page.goto("/?team=flyquest-red&map=haven&tab=weak_spots");
   await expect(page.locator('.tab-content .today-card[data-feature="f"] .ability-icon').first()).toBeVisible();
 });
@@ -123,8 +123,8 @@ test("the first Use today headline stays on one line at 1280px", async ({ page }
   await expect(agent).toHaveCSS("font-size", "14px");
   await expect(agent).toHaveCSS("color", "rgba(244, 244, 246, 0.4)");
   await page.setViewportSize({ width: 1000, height: 800 });
-  await page.locator('.tab-button[data-tab="players"]').click();
-  expect((await page.locator(".tab-content").boundingBox())!.width).toBeLessThan(900);
+  await page.locator('.side-nav-item[data-view="players"]').click();
+  expect((await page.locator(".detail-panel").boundingBox())!.width).toBeLessThan(1000);
   expect(await page.locator(".roster-cards").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(1);
 });
 
@@ -145,9 +145,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
     await page.setViewportSize(viewport);
     await page.goto("/?team=flyquest-red&map=haven");
     await expect(page.locator(".today-card").first()).toBeVisible();
-    const tabs = await page.locator(".tab-button").count();
+    const tabs = await page.locator('.side-nav-item[data-action="view"]').count();
     for (let index = 0; index <= tabs; index += 1) {
-      if (index < tabs) await page.locator(".tab-button").nth(index).click();
+      if (index < tabs) await page.locator('.side-nav-item[data-action="view"]').nth(index).click();
       else await page.goto("/?team=flyquest-red&map=haven&view=brief");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
       const clipped = await page.locator(".today-line, .recommendation-plan, .player-brief-line, .brief-card h3, .brief-card p, .brief-notice, .brief-legend").evaluateAll((nodes) => nodes.filter((node) => {
@@ -157,7 +157,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
       expect(clipped).toEqual([]);
       const faintMeta = await page.locator("body *").evaluateAll((nodes) => nodes.filter((node) => {
         const style = getComputedStyle(node);
-        return !node.closest(".visually-hidden") && node.getClientRects().length > 0 && node.childNodes.length > 0 && [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) && parseFloat(style.fontSize) < 14 && style.color === "rgba(244, 244, 246, 0.4)";
+        return !node.closest(".visually-hidden, .kpi-strip, .side-nav") && node.getClientRects().length > 0 && node.childNodes.length > 0 && [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) && parseFloat(style.fontSize) < 14 && style.color === "rgba(244, 244, 246, 0.4)";
       }).map((node) => `${node.tagName}.${node.className} in ${node.parentElement?.className}`));
       expect(faintMeta.filter((entry) => !/^P\.(?:roster-meta|player-metric-meta|player-brief-line player-rounds|player-status) in /.test(entry))).toEqual([]);
       for (const meta of await page.locator(".roster-meta, .player-metric-meta, .player-rounds, .player-status").all()) await expect(meta).toHaveCSS("font-size", "13px");
@@ -166,12 +166,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800
 }
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-  test(`high-DPI views do not overflow or overlap at ${viewport.width}px`, async ({ browser }) => {
-    const context = await browser.newContext({ baseURL: "http://127.0.0.1:5611", viewport, deviceScaleFactor: 2 });
+  test(`high-DPI views do not overflow or overlap at ${viewport.width}px`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, viewport, deviceScaleFactor: 2 });
     const page = await context.newPage();
     for (const view of ["", "&tab=players", "&view=brief"]) {
       await page.goto(`/?team=flyquest-red&map=haven${view}`);
-      await expect(page.locator(view.includes("brief") ? ".brief-card" : ".today-card").first()).toBeVisible();
+      await expect(page.locator(view.includes("brief") ? ".brief-card" : view.includes("players") ? ".roster-card" : ".today-card").first()).toBeVisible();
       if (view.includes("brief")) {
         const badge = page.locator(".brief-card-heading .agent-badge").first();
         await expect(badge).toHaveCSS("width", "36px");

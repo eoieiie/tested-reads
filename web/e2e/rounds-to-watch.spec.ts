@@ -72,7 +72,7 @@ test("watch rounds have one newest-first header per match", async ({ page }) => 
   await expect(groups.first().locator(".watch-row").first()).toContainText("round start 12:00 UTC");
 });
 
-test("default plans are distinct, details expand, and tabs contain actual reads", async ({ page }) => {
+test("default plans are distinct, details expand, and pages contain actual reads", async ({ page }) => {
   await page.goto("/");
   const cards = page.locator(".today-section .today-card");
   await expect(cards).toHaveCount(2);
@@ -87,15 +87,17 @@ test("default plans are distinct, details expand, and tabs contain actual reads"
   await cards.first().locator("summary").click();
   await expect(detail).toBeVisible();
   await expect(detail).toContainText("before or within 20 s after barriers drop");
-  await expect(page.locator('.tab-button[data-tab="utility"]')).toHaveCount(0);
-  const tabs = await page.locator(".tab-button").count();
-  expect(tabs).toBeGreaterThan(0);
-  for (let index = 0; index < tabs; index += 1) {
-    const tab = page.locator(".tab-button").nth(index);
-    await tab.click();
-    const content = page.locator(".tab-content");
-    if (await content.locator(".today-pointer").count()) {
-      expect(await content.locator(".today-card").count()).toBeGreaterThan(0);
+  const todayKeys = await cards.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-item")));
+  await expect(page.locator('.side-nav-item[data-view="utility"]')).toHaveCount(Number(exported.utility.length > 0));
+  const pages = await page.locator('.side-nav-item[data-action="view"]').count();
+  expect(pages).toBeGreaterThan(0);
+  for (let index = 0; index < pages; index += 1) {
+    const menuItem = page.locator('.side-nav-item[data-action="view"]').nth(index);
+    await menuItem.click();
+    const content = page.locator(".page-content");
+    for (const pointer of await content.locator(".today-pointer").all()) {
+      const pointerKey = await pointer.getAttribute("data-item");
+      expect(todayKeys.filter((key) => key === pointerKey).length).toBeGreaterThan(0);
     }
   }
   await page.goto("/?team=flyquest-red&map=haven");
@@ -166,22 +168,31 @@ for (const width of [1280, 390]) {
 }
 
 test("utility pointers avoid duplicate cards and select their map layer", async ({ page }) => {
-  await page.goto("/?team=nrg&map=ascent&tab=utility");
+  await page.goto("/?team=nrg&map=ascent");
   await expect(page.locator(".today-section .today-card")).toHaveCount(2);
-  await expect(page.locator(".tab-content .today-pointer")).toHaveCount(3);
-  await expect(page.locator(".tab-content .today-card")).toHaveCount(1);
+  const firstItem = await page.locator(".today-section .today-card").first().getAttribute("data-item") ?? "";
+  const secondItem = await page.locator(".today-section .today-card").nth(1).getAttribute("data-item") ?? "";
+  const secondLayer = await page.locator(".today-section .today-card").nth(1).getAttribute("data-layer-name") ?? "";
+  await page.goto("/?team=nrg&map=ascent&tab=utility");
+  await expect(page.locator(".page-content .today-pointer")).toHaveCount(3);
+  await expect(page.locator(".page-content .today-card")).toHaveCount(1);
   const groupedPointer = page.locator(".today-pointer").nth(1);
-  await expect(groupedPointer).toHaveAttribute("data-item", await page.locator(".today-section .today-card").first().getAttribute("data-item") ?? "");
+  await expect(groupedPointer).toHaveAttribute("data-item", firstItem);
   await groupedPointer.click();
-  await expect(page.locator(".today-section .today-card").first()).toHaveClass(/selected/);
+  await expect(groupedPointer).toHaveClass(/selected/);
   const pointer = page.locator(".today-pointer").nth(2);
-  await expect(pointer).toContainText("In Use today above");
+  await expect(pointer).toContainText("In Use today");
   await pointer.click();
   await expect(pointer).toHaveClass(/selected/);
   await expect(pointer).toHaveCSS("background-color", "rgb(33, 33, 37)");
   await expect(pointer).toHaveCSS("color", "rgb(244, 244, 246)");
+  await expect(pointer).toHaveAttribute("data-item", secondItem);
+  const selectedUrl = new URL(page.url());
+  expect(selectedUrl.searchParams.get("item")).toBe(secondItem);
+  selectedUrl.searchParams.set("view", "today");
+  await page.goto(selectedUrl.toString());
   await expect(page.locator(".today-section .today-card").nth(1)).toHaveClass(/selected/);
-  await expect(page.locator("#map-canvas")).toHaveAttribute("data-layer", await page.locator(".today-section .today-card").nth(1).getAttribute("data-layer-name") ?? "");
+  await expect(page.locator("#map-canvas")).toHaveAttribute("data-layer", secondLayer);
   await expect(page.getByLabel("Map legend")).toContainText("early defence utility casts");
 });
 
@@ -341,8 +352,11 @@ test("Use today is hidden when a fake team-map has no items", async ({ page }) =
   await expect(page.locator(".today-section")).toHaveCount(0);
   await expect(page.locator(".today-card")).toHaveCount(0);
   await expect(page.getByText(/No supported pattern|No recommendations/i)).toHaveCount(0);
-  await expect(page.locator(".tab-button")).toHaveCount(1);
-  await expect(page.locator('.tab-button[data-tab="players"]')).toBeVisible();
+  const data = await page.evaluate(() => fetch("./data-fake/teams/fake-alpha/fakemapa.json").then((response) => response.json()));
+  const index = await page.evaluate(() => fetch("./data-fake/index.json").then((response) => response.json()));
+  const team = [...index.groups.vct, ...index.groups.gc].find((entry) => entry.slug === "fake-alpha");
+  await expect(page.locator(".side-nav-item")).toHaveCount(2 + Number(Boolean(data.operator?.main_holder)) + Number(Boolean(data.situations?.cells?.length)) + Number(Boolean(team.maps.length)));
+  await expect(page.locator('.side-nav-item[data-view="players"]')).toBeVisible();
 });
 
 test("the fake index default drives selection and user-facing labels", async ({ page }) => {
@@ -396,9 +410,12 @@ test("the fake index default drives selection and user-facing labels", async ({ 
   await expect(teamSelect.locator("optgroup").nth(1)).toHaveAttribute("label", "VCT");
   await expect(teamSelect.locator("optgroup").nth(2)).toHaveAttribute("label", "Game Changers");
   await expect(page.locator(".selection-period")).toHaveText("Matches Jan 2025 – Aug 2025");
-  await expect(page.locator(".tab-button")).toHaveCount(2);
-  await expect(page.locator('.tab-button[data-tab="players"]')).toBeVisible();
-  await expect(page.locator('.tab-button[data-tab="weak_spots"]')).toHaveAttribute("aria-current", "page");
+  const data = await page.evaluate(() => fetch("./data-fake/teams/fake-alpha/fakemapa.json").then((response) => response.json()));
+  const team = [...index.groups.vct, ...index.groups.gc].find((entry) => entry.slug === index.default.team);
+  await expect(page.locator(".side-nav-item")).toHaveCount(3 + Number(Boolean(data.operator?.main_holder)) + Number(Boolean(data.situations?.cells?.length)) + Number(Boolean(team.maps.length)));
+  await expect(page.locator('.side-nav-item[data-view="players"]')).toBeVisible();
+  await expect(page.locator('.side-nav-item[data-view="habits"]')).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/view=habits/);
 
   await page.getByRole("button", { name: "About the numbers" }).click();
   const dialog = page.locator("#about-dialog");
@@ -711,7 +728,7 @@ test("map legend names all player positions when no item is selected", async ({ 
   await expect(page.locator(".legend-title")).toHaveText("All player positions");
 });
 
-test("Attack plan tab displays its items without a separate summary card", async ({ page }) => {
+test("Attack plan page displays its items without a separate summary card", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
     const response = await route.fetch();
@@ -728,17 +745,61 @@ test("Attack plan tab displays its items without a separate summary card", async
   });
   await page.goto("/?data=fake&team=fake-bravo&tab=attack_plan");
 
-  const cards = page.locator('.tab-content .today-card[data-card-location="list"]');
+  const cards = page.locator('.page-content .today-card[data-card-location="list"]');
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText("Synthetic top passing item");
   await expect(cards.nth(0)).toContainText("8 of 12 rounds · 4 matches");
   await expect(cards.nth(0).locator(".today-metric strong")).toHaveText("67% vs league 33%");
   await expect(cards.nth(1)).toContainText("Synthetic second passing item");
   await expect(page.locator(".conclusion, .conclusion-primary")).toHaveCount(0);
-  await expect(page.locator(".tabs small")).toHaveCount(0);
+  await expect(page.locator(".side-nav small")).toHaveCount(0);
+  await expect(page.locator('.side-nav-item[data-view="attack"] strong')).toHaveText("2");
+  await expect(page.getByRole("heading", { name: "Attack plan" })).toBeVisible();
 });
 
-test("empty tabs are hidden and default selection is the first non-empty tab", async ({ page }) => {
+test("Attack plan pointers select the Use today map layer and hidden reads leave the count", async ({ page }) => {
+  await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const shared = {
+      feature: "a40", title: "Synthetic shared attack", headline: "Synthetic shared attack", line: "Fake aggregate",
+      side: "their_defence", plan: "Fake action", use_today: true, passes: true, validated: true,
+      k: 8, n: 10, rate: 0.8, league_k: 2, league_n: 10, league_rate: 0.2, score: 2, watch: [],
+      layer: { name: "Synthetic attack layer", grid: 64, cells: [], spot: null, site: null },
+    };
+    data.today = [shared];
+    data.attack_plan = [shared, { ...shared, title: "Synthetic list attack", headline: "Synthetic list attack", use_today: false, score: 1 }];
+    data.utility = [];
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa");
+  const todayKey = await page.locator('.today-card[data-card-location="today"]').getAttribute("data-item");
+  await page.locator('.side-nav-item[data-view="attack"]').click();
+  await expect(page).toHaveURL(/view=attack/);
+  await expect(page.locator('.side-nav-item[data-view="attack"] strong')).toHaveText("2");
+  await expect(page.locator(".page-content .today-pointer")).toHaveCount(1);
+  await expect(page.locator('.page-content .today-card[data-card-location="list"]')).toHaveCount(1);
+  await expect(page.locator(".page-content .today-pointer")).toHaveAttribute("data-item", todayKey!);
+  await page.locator(".page-content .today-pointer").click();
+  await expect(page.locator(".page-content .today-pointer")).toHaveClass(/selected/);
+  await expect(page.locator("#map-canvas")).toHaveAttribute("data-layer", "Synthetic attack layer");
+  const listCard = page.locator('.page-content .today-card[data-card-location="list"]');
+  await listCard.locator('[data-action="coach-toggle"]').click();
+  await listCard.getByRole("button", { name: "Hide", exact: true }).click();
+  await expect(page.locator('.side-nav-item[data-view="attack"] strong')).toHaveText("1");
+  await expect(page.locator('.page-content .today-card[data-card-location="list"]')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.side-nav-item[data-view="attack"] strong')).toHaveText("1");
+  await expect(page.locator(".page-content .today-pointer")).toHaveCount(1);
+  await page.locator('.side-nav-item[data-view="today"]').click();
+  const todayCard = page.locator('.today-card[data-card-location="today"]');
+  await todayCard.locator('[data-action="coach-toggle"]').click();
+  await todayCard.getByRole("button", { name: "Hide", exact: true }).click();
+  await expect(page.locator('.side-nav-item[data-view="attack"]')).toHaveCount(0);
+  await expect(page.locator('.side-nav-item[data-view="today"]')).toHaveAttribute("aria-current", "page");
+});
+
+test("empty pages are hidden and default selection is the first non-empty page", async ({ page }) => {
   await page.route("**/data-fake/teams/fake-bravo/fakemapa.json", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
@@ -756,14 +817,18 @@ test("empty tabs are hidden and default selection is the first non-empty tab", a
   await page.goto("/?data=fake&team=fake-bravo&tab=attack_plan");
 
   await expect(page.locator(".today-section")).toHaveCount(0);
-  await expect(page.locator(".tab-button")).toHaveCount(3);
-  await expect(page.locator('.tab-button[data-tab="players"]')).toBeVisible();
-  await expect(page.locator('.tab-button[data-tab="attack_plan"]')).toHaveCount(0);
-  await expect(page.locator('.tab-button[data-tab="utility"]')).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".tab-content .today-card")).toHaveCount(1);
-  await expect(page.locator(".tab-content")).toContainText("Synthetic utility read");
-  await page.getByRole("button", { name: "Weak spots" }).click();
-  await expect(page.locator(".tab-content")).toContainText("Synthetic weak spot");
+  const data = await page.evaluate(() => fetch("./data-fake/teams/fake-bravo/fakemapa.json").then((response) => response.json()));
+  const index = await page.evaluate(() => fetch("./data-fake/index.json").then((response) => response.json()));
+  const team = [...index.groups.vct, ...index.groups.gc].find((entry) => entry.slug === "fake-bravo");
+  await expect(page.locator(".side-nav-item")).toHaveCount(4 + Number(Boolean(data.operator?.main_holder)) + Number(Boolean(data.situations?.cells?.length)) + Number(Boolean(team.maps.length)));
+  await expect(page.locator('.side-nav-item[data-view="players"]')).toBeVisible();
+  await expect(page.locator('.side-nav-item[data-view="attack"]')).toHaveCount(0);
+  await expect(page.locator('.side-nav-item[data-view="utility"]')).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/view=utility/);
+  await expect(page.locator(".page-content .today-card")).toHaveCount(1);
+  await expect(page.locator(".page-content")).toContainText("Synthetic utility read");
+  await page.getByRole("button", { name: "Habits", exact: true }).click();
+  await expect(page.locator(".page-content")).toContainText("Synthetic weak spot");
   await expect(page.locator(".conclusion, .today-empty-card")).toHaveCount(0);
 });
 
@@ -772,10 +837,10 @@ test("Operator view shows holders, timed layers, and its descriptive note", asyn
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.goto("/?data=fake&team=fake-bravo&tab=habits");
-  await expect(page.locator('.habit-switch button[data-view="players"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('.side-nav-item[data-view="habits"]')).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Operator", exact: true }).click();
   expect(pageErrors).toEqual([]);
-  await expect(page.locator('.habit-switch button[data-view="operator"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('.side-nav-item[data-view="operator"]')).toHaveAttribute("aria-current", "page");
 
   await expect(page.locator(".operator-summary .method-note")).toHaveText(
     "Holder: player with an Operator at the end of the buy phase. Position and forward counts use Operator defence rounds where the holder was alive at the sample time; samples are 10 or 15 s and 30 s after barriers drop.",
@@ -811,7 +876,7 @@ test("Operator all-map fallback is labeled", async ({ page }) => {
   });
   await page.goto("/?data=fake&team=fake-bravo&tab=habits");
   await page.getByRole("button", { name: "Operator", exact: true }).click();
-  await expect(page.locator('.habit-switch button[data-view="operator"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('.side-nav-item[data-view="operator"]')).toHaveAttribute("aria-current", "page");
 
   await expect(page.locator(".operator-summary h3")).toContainText("All maps");
 });

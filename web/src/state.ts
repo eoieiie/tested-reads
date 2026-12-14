@@ -2,12 +2,14 @@ import type { IndexData } from "./data";
 
 export type TimeWindow = "0-20" | "20-40";
 export type TabId = "attack_plan" | "utility" | "weak_spots" | "habits" | "players";
+export type ViewId = "today" | "attack" | "utility" | "situations" | "pool" | "habits" | "players" | "operator" | "brief";
 
 export interface AppState {
   team: string;
   map: string;
   t: TimeWindow;
   tab: TabId;
+  view?: ViewId;
   item: string;
   notice: string;
 }
@@ -53,11 +55,16 @@ export function parseUrlState(search: string, index: IndexData): AppState {
     notices.push("Invalid tab; showing Attack plan.");
   }
 
+  const views: ViewId[] = ["today", "attack", "utility", "situations", "pool", "habits", "players", "operator", "brief"];
+  const requestedView = params.get("view");
+  const legacyView: Record<TabId, ViewId> = { attack_plan: "attack", utility: "utility", weak_spots: "habits", habits: "habits", players: "players" };
+  const view = views.find((candidate) => candidate === requestedView) ?? (requestedTab ? legacyView[tab] : "today");
   return {
     team: teamEntry?.slug ?? "",
     map: mapEntry?.map ?? "",
     t: time,
     tab,
+    view,
     item: params.get("item") ?? "",
     notice: notices.join(" "),
   };
@@ -69,6 +76,7 @@ export function serializeUrlState(state: AppState, search: string): string {
   params.set("map", state.map);
   params.set("t", state.t);
   params.set("tab", state.tab);
+  if (state.view) params.set("view", state.view);
   if (state.item) {
     params.set("item", state.item);
   } else {

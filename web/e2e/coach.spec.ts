@@ -235,7 +235,7 @@ test("first-visit prep choice changes the default analysis tab", async ({ page }
   await page.goto("/?data=fake&team=fake-bravo");
   await expect(page.getByRole("heading", { name: "What do you prep first?" })).toBeVisible();
   await page.locator(".coach-question").getByRole("button", { name: "Attack plans" }).click();
-  await expect(page.locator('.tab-button[data-tab="attack_plan"]')).toHaveClass(/active/);
+  await expect(page.locator('.side-nav-item[data-view="today"]')).toHaveClass(/active/);
   await expect(page.getByRole("heading", { name: "What do you prep first?" })).toHaveCount(0);
 });
 

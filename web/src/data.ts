@@ -253,6 +253,7 @@ export interface TeamMapData {
   habit_items?: RecommendationItem[];
   players: PlayerCard[];
   operator?: OperatorSummary;
+  situations?: { cells: { n: number }[] };
 }
 
 export interface OperatorSummary {

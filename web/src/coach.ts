@@ -36,6 +36,7 @@ export interface CoachProfile {
   prep_first: PrepFirst | null;
   events: CoachEvent[];
   pins: string[];
+  hidden?: string[];
   notes: Record<string, string>;
   goals: CoachGoal[];
 }
@@ -68,7 +69,7 @@ const facetStrength: Record<keyof CoachFacets, number> = {
 };
 
 function emptyProfile(): CoachProfile {
-  return { version: 1, prep_first: null, events: [], pins: [], notes: {}, goals: [] };
+  return { version: 1, prep_first: null, events: [], pins: [], hidden: [], notes: {}, goals: [] };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -113,6 +114,7 @@ function validateProfile(value: unknown): CoachProfile {
   });
   const goals = (value.goals ?? []) as unknown[];
   if (!value.pins.every((pin) => typeof pin === "string")
+    || (value.hidden !== undefined && (!Array.isArray(value.hidden) || !value.hidden.every((key) => typeof key === "string")))
     || !goals.every((goal) => isRecord(goal) && typeof goal.player === "string" && typeof goal.habit_key === "string"
       && typeof goal.target_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(goal.target_date)
       && typeof goal.created_at === "string" && goal.created_at.length > 0)
@@ -123,7 +125,8 @@ function validateProfile(value: unknown): CoachProfile {
     version: 1,
     prep_first: value.prep_first as PrepFirst | null,
     events,
-    pins: [...value.pins] as string[],
+    pins: (value.pins as string[]).filter((pin) => !(value.hidden as string[] | undefined)?.includes(pin)),
+    hidden: [...(value.hidden as string[] | undefined ?? [])],
     notes: { ...value.notes } as Record<string, string>,
     goals: (goals as CoachGoal[]).map((goal) => ({ ...goal })),
   };
@@ -205,10 +208,20 @@ export function setPrepFirst(profile: CoachProfile, prepFirst: PrepFirst): Coach
 }
 
 export function togglePin(profile: CoachProfile, key: string): CoachProfile {
+  if (profile.hidden?.includes(key)) return { ...profile, pins: profile.pins.filter((pin) => pin !== key) };
   const pins = profile.pins.includes(key)
     ? profile.pins.filter((pin) => pin !== key)
     : [...profile.pins, key];
   return { ...profile, pins };
+}
+
+export function toggleHidden(profile: CoachProfile, key: string): CoachProfile {
+  const hidden = profile.hidden ?? [];
+  return {
+    ...profile,
+    hidden: hidden.includes(key) ? hidden.filter((entry) => entry !== key) : [...hidden, key],
+    pins: profile.pins.filter((pin) => pin !== key),
+  };
 }
 
 export function setNote(profile: CoachProfile, key: string, note: string): CoachProfile {
@@ -261,13 +274,13 @@ export function selectUseToday<T extends RecommendationItem>(
   profile: CoachProfile,
   candidates: T[] = [],
 ): T[] {
-  if (!profile.events.length && !profile.pins.length && !profile.prep_first) return items;
+  if (!profile.events.length && !profile.pins.length && !profile.prep_first && !profile.hidden?.length) return items;
   const selected: T[] = [];
   const seen = new Set<string>();
   let hasOtherMap = false;
   const pool = [...items, ...candidates].filter((card) => {
     const key = cardKey(team, map, card);
-    if (card.use_today !== true || seen.has(key)) return false;
+    if (card.use_today !== true || seen.has(key) || profile.hidden?.includes(key)) return false;
     seen.add(key);
     return true;
   });
@@ -317,7 +330,7 @@ export function selectExportedUseToday<T extends RecommendationItem>(
       : item,
   );
   const selected = selectUseToday(items, team, map, profile, eligible);
-  if (!profile.events.length && !profile.pins.length && !profile.prep_first) return selected;
+  if (!profile.events.length && !profile.pins.length && !profile.prep_first && !profile.hidden?.length) return selected;
   return [...selected.filter((item) => item.layer), ...selected.filter((item) => !item.layer)];
 }
 

@@ -33,6 +33,7 @@ describe("URL state", () => {
       map: "haven",
       t: "0-20",
       tab: "utility",
+      view: "utility",
       item: "turret",
       notice: "",
     });
@@ -45,6 +46,7 @@ describe("URL state", () => {
       map: "haven",
       t: "20-40",
       tab: "attack_plan",
+      view: "attack",
       item: "",
       notice: "Invalid team; showing the default team. Invalid map; showing the default map for this team. Invalid time window; showing 20–40 s. Invalid tab; showing Attack plan.",
     });
@@ -62,6 +64,17 @@ describe("URL state", () => {
     const state = parseUrlState("?tab=players", index);
     expect(state.tab).toBe("players");
     expect(serializeUrlState(state, "")).toContain("tab=players");
+  });
+
+  it("maps legacy tabs and honors explicit page views", () => {
+    expect(parseUrlState("?tab=weak_spots", index).view).toBe("habits");
+    expect(parseUrlState("?tab=players&view=operator", index).view).toBe("operator");
+    expect(serializeUrlState(parseUrlState("?view=pool", index), "")).toContain("view=pool");
+    expect(serializeUrlState(parseUrlState("?view=brief", index), "")).toContain("view=brief");
+    expect(parseUrlState("?tab=attack_plan", index).view).toBe("attack");
+    expect(parseUrlState("?tab=utility", index).view).toBe("utility");
+    expect(parseUrlState("?view=attack&tab=utility", index).view).toBe("attack");
+    expect(serializeUrlState(parseUrlState("?view=utility", index), "")).toContain("view=utility");
   });
 
   it("serializes UI state while preserving the fake-data selector", () => {

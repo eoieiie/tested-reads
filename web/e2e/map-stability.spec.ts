@@ -18,7 +18,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900
       const skip = page.locator('[data-action="coach-skip"]');
       if (await skip.isVisible()) await skip.click();
       if (name === "players" || name === "opponent habits") {
-        await expect(page.locator(`[data-action="tab"][data-tab="${name === "players" ? "players" : "habits"}"]`)).toHaveAttribute("aria-current", "page");
+        await expect(page.locator(`[data-action="view"][data-view="${name === "players" ? "players" : "habits"}"]`)).toHaveAttribute("aria-current", "page");
       }
       await page.evaluate(() => document.fonts.ready);
       const before = await canvas.evaluate((element) => ({
