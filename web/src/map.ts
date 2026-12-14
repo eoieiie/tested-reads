@@ -47,9 +47,50 @@ type Point = { x: number; y: number };
 type Box = { left: number; right: number; top: number; bottom: number };
 type Segment = { start: Point; end: Point; padding: number };
 
+/** Map normalized coordinates into the inset brief minimap. */
+export function briefMapPoint(point: { u: number; v: number }, width: number, height: number): Point {
+  return { x: width * (0.06 + point.u * 0.88), y: height * (0.06 + point.v * 0.88) };
+}
+
+/** Keep a brief marker and its adjacent ability disc within the canvas. */
+export function briefMarkerPlacement(point: Point, width: number, height: number, margin = 3, direction?: Point) {
+  const markerPadding = 12 + margin;
+  const iconPadding = 13 + margin;
+  const marker = { x: Math.max(markerPadding, Math.min(width - markerPadding, point.x)), y: Math.max(markerPadding, Math.min(height - markerPadding, point.y)) };
+  const side = marker.x > width / 2 ? -1 : 1;
+  let icon = { x: Math.max(iconPadding, Math.min(width - iconPadding, marker.x + side * 25)),
+    y: Math.max(iconPadding, Math.min(height - iconPadding, marker.y)) };
+  if (direction && (icon.x - marker.x) * direction.x + (icon.y - marker.y) * direction.y <= 0 && direction.y !== 0) {
+    const y = marker.y + Math.sign(direction.y) * 26;
+    const xOffset = Math.min(12, Math.abs(direction.y) * 13 / Math.max(Math.abs(direction.x), 0.001));
+    const x = marker.x + side * xOffset;
+    if (y >= iconPadding && y <= height - iconPadding && x >= iconPadding && x <= width - iconPadding) icon = { x, y };
+  }
+  return { marker, icon,
+    markerBox: { left: marker.x - 12, right: marker.x + 12, top: marker.y - 12, bottom: marker.y + 12 },
+    iconBox: { left: icon.x - 13, right: icon.x + 13, top: icon.y - 13, bottom: icon.y + 13 } };
+}
+
+/** Clamp a brief label box without changing its size. */
+export function briefClampBox(box: Box, width: number, height: number, margin = 3): Box {
+  const boxWidth = Math.min(box.right - box.left, width - 2 * margin);
+  const boxHeight = Math.min(box.bottom - box.top, height - 2 * margin);
+  const left = Math.max(margin, Math.min(width - margin - boxWidth, box.left));
+  const top = Math.max(margin, Math.min(height - margin - boxHeight, box.top));
+  return { left, right: left + boxWidth, top, bottom: top + boxHeight };
+}
+
+/** Keep all three brief route arrow vertices inside the canvas. */
+export function briefArrowGeometry(tip: Point, angle: number, width: number, height: number, margin = 3): Point[] {
+  return [tip, ...[-1, 1].map((side) => ({ x: tip.x - 12 * Math.cos(angle + side * Math.PI / 6),
+    y: tip.y - 12 * Math.sin(angle + side * Math.PI / 6) }))].map((point) => ({
+    x: Math.max(margin, Math.min(width - margin, point.x)), y: Math.max(margin, Math.min(height - margin, point.y)),
+  }));
+}
+
 /** Lay out a route and its labels in canvas pixels. */
 export function routeGeometry(width: number, height: number, spot: Point, origin: Point, zoneWidth: number, castWidth: number,
-  obstacles: { boxes?: readonly Box[]; segments?: readonly Segment[]; withoutRoute?: boolean } = {}) {
+  obstacles: { boxes?: readonly Box[]; segments?: readonly Segment[]; withoutRoute?: boolean; disc?: Point } = {}) {
   const distance = Math.hypot(spot.x - origin.x, spot.y - origin.y);
   let angle = distance ? Math.atan2(spot.y - origin.y, spot.x - origin.x) : spot.x < width / 2 ? Math.PI : 0;
   if (distance < 54) {
@@ -60,7 +101,7 @@ export function routeGeometry(width: number, height: number, spot: Point, origin
   const direction = { x: Math.cos(angle), y: Math.sin(angle) };
   const tip = { x: spot.x - direction.x * 10, y: spot.y - direction.y * 10 };
   const tail = distance >= 54 ? origin : { x: tip.x - direction.x * 44.01, y: tip.y - direction.y * 44.01 };
-  const disc = obstacles.withoutRoute ? { x: spot.x + 23, y: spot.y } : { x: spot.x + direction.x * 23, y: spot.y + direction.y * 23 };
+  const disc = obstacles.disc ?? (obstacles.withoutRoute ? { x: spot.x + 23, y: spot.y } : { x: spot.x + direction.x * 23, y: spot.y + direction.y * 23 });
   const discBox = { left: disc.x - 13, right: disc.x + 13, top: disc.y - 13, bottom: disc.y + 13 };
   const overlapArea = (a: Box, b: Box) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
     * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
@@ -142,12 +183,13 @@ export function placeMarkers(
   width: number,
   height: number,
   siteBadges: readonly { x: number; y: number; radius: number }[] = [],
+  padding = 11,
 ): ({ x: number; y: number } | null)[] {
   const placed: { x: number; y: number }[] = [];
   const diagonal = Math.SQRT1_2;
   const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [diagonal, diagonal], [-diagonal, -diagonal], [diagonal, -diagonal], [-diagonal, diagonal]];
   return markers.map((marker) => {
-    if (width < 22 || height < 22) return null;
+    if (width < 2 * padding || height < 2 * padding) return null;
     const originX = marker.u * width;
     const originY = marker.v * height;
     const offsets = [[0, 0], ...[26, 40].flatMap((distance) => directions.map(([x, y]) => [x * distance, y * distance]))];
@@ -160,11 +202,11 @@ export function placeMarkers(
         return Math.hypot(x - nearestX, y - nearestY) >= 11;
       });
     let position = offsets.map(([dx, dy]) => ({
-      x: Math.max(11, Math.min(width - 11, originX + dx)),
-      y: Math.max(11, Math.min(height - 11, originY + dy)),
+      x: Math.max(padding, Math.min(width - padding, originX + dx)),
+      y: Math.max(padding, Math.min(height - padding, originY + dy)),
     })).find(free);
-    for (let y = 11; !position && y <= height - 11; y += 1) {
-      for (let x = 11; !position && x <= width - 11; x += 1) {
+    for (let y = padding; !position && y <= height - padding; y += 1) {
+      for (let x = padding; !position && x <= width - padding; x += 1) {
         if (free({ x, y })) position = { x, y };
       }
     }
@@ -231,12 +273,22 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   const bounds = canvas.parentElement!.getBoundingClientRect();
   const width = Math.max(1, printDrawSize ?? bounds.width);
   const height = Math.max(1, printDrawSize ?? bounds.height);
+  const brief = canvas.id === "brief-map" || canvas.id === "brief-map-print";
+  const mapPoint = (point: { u: number; v: number }) => brief ? briefMapPoint(point, width, height) : { x: point.u * width, y: point.v * height };
+  const insetX = brief ? width * 0.06 : 0;
+  const insetY = brief ? height * 0.06 : 0;
+  const mapWidth = width - 2 * insetX;
+  const mapHeight = height - 2 * insetY;
   const pixelRatio = printDrawSize === undefined ? window.devicePixelRatio || 1 : Math.max(3, window.devicePixelRatio || 1);
   if (printDrawSize !== undefined) canvas.dataset.drawSize = String(width);
   canvas.style.width = `${width}px`;
   canvas.style.height = `${height}px`;
   canvas.width = printDrawSize === undefined ? Math.round(width * pixelRatio) : Math.ceil(width * pixelRatio);
   canvas.height = printDrawSize === undefined ? Math.round(height * pixelRatio) : Math.ceil(height * pixelRatio);
+  const canvasBounds = brief ? canvas.getBoundingClientRect() : undefined;
+  const scaleX = canvasBounds?.width ? canvasBounds.width / width : 1;
+  const scaleY = canvasBounds?.height ? canvasBounds.height / height : 1;
+  const margin = 3.5 / Math.min(1, scaleX, scaleY);
   const context = canvas.getContext("2d");
   if (!context) {
     return;
@@ -246,7 +298,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   context.fillStyle = colors.background;
   context.fillRect(0, 0, width, height);
   const labelBoxes: { left: number; right: number; top: number; bottom: number }[] = [];
-  const siteBadges = data.sites.map((site) => ({ x: site.u * width, y: site.v * height, radius: 13 }));
+  const siteBadges = data.sites.map((site) => ({ ...mapPoint(site), radius: 13 }));
   const targetText = `${selected?.text ?? ""} ${selected?.zone ?? ""}`.toLowerCase();
   const selectedSiteLetters = new Set<string>();
   if (selected?.layer?.site) selectedSiteLetters.add(selected.layer.site.toUpperCase());
@@ -261,47 +313,54 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   for (const site of data.sites) {
     const letter = site.letter ?? "";
     if (highlightAllZones || selectedSiteLetters.has(letter)) {
-      const x = Math.min(width - 42, site.u * width + 17);
-      const y = site.v * height;
+      const point = mapPoint(site);
+      const x = Math.min(width - 42, point.x + 17);
+      const y = point.y;
       labelBoxes.push({ left: x - 3, right: x + context.measureText(`Site ${letter}`).width + 3, top: y - 8.5, bottom: y + 8.5 });
     }
   }
   for (const zone of data.zones) {
     if (!zone.name) continue;
-    const x = zone.u * width;
-    const y = Math.min(height - 15, zone.v * height + 14);
+    const point = mapPoint(zone);
+    const x = point.x;
+    const y = Math.min(height - 15, point.y + 14);
     const textWidth = context.measureText(zone.name).width;
     labelBoxes.push({ left: x - textWidth / 2 - 3, right: x + textWidth / 2 + 3, top: y - 3, bottom: y + 16 });
   }
   const spot = selected?.layer?.spot;
   if (spot && !["c", "p_util"].includes(selected?.feature ?? "")) {
     const spotLabel = spot.name;
-    const x = Math.min(width - 4, spot.u * width + 11);
-    const spotY = spot.v * height;
+    const point = mapPoint(spot);
+    const x = Math.min(width - 4, point.x + 11);
+    const spotY = point.y;
     const y = selected?.ability ? spotY >= 27 ? spotY - 15 : spotY + 28 : Math.max(12, spotY - 5);
     labelBoxes.push({ left: x - 3, right: x + context.measureText(spotLabel).width + 3, top: y - 13, bottom: y + 3 });
   }
-  const positions = placeMarkers(markers, labelBoxes, width, height, siteBadges);
+  const mappedMarkers = brief ? markers.map((marker) => {
+    const point = mapPoint(marker);
+    return { u: point.x / width, v: point.y / height };
+  }) : markers;
+  const positions = placeMarkers(mappedMarkers, labelBoxes, width, height, siteBadges, brief ? 12 + margin : 11);
   const markerBoxes = positions.flatMap((position) => position ? [{
     left: position.x - 12, right: position.x + 12, top: position.y - 12, bottom: position.y + 12,
   }] : []);
   const markerSegments = positions.flatMap((position, index) => position ? [{
-    start: position, end: { x: markers[index].u * width, y: markers[index].v * height }, padding: 1,
+    start: position, end: mapPoint(markers[index]), padding: 1,
   }] : []);
   const siteBoxes = siteBadges.map(({ x, y }) => ({ left: x - 16, right: x + 16, top: y - 16, bottom: y + 16 }));
 
   const grid = Math.max(1, data.grid);
-  const cellSizeX = width / grid;
-  const cellSizeY = height / grid;
+  const cellSizeX = mapWidth / grid;
+  const cellSizeY = mapHeight / grid;
   for (const [x, y] of data.cells) {
     context.fillStyle = colors.cells;
-    context.fillRect(x * cellSizeX, y * cellSizeY, Math.max(1, cellSizeX), Math.max(1, cellSizeY));
+    context.fillRect(insetX + x * cellSizeX, insetY + y * cellSizeY, Math.max(1, cellSizeX), Math.max(1, cellSizeY));
   }
 
   if (selected?.layer) {
     const layer = selected.layer;
-    const layerCellX = width / Math.max(1, layer.grid);
-    const layerCellY = height / Math.max(1, layer.grid);
+    const layerCellX = mapWidth / Math.max(1, layer.grid);
+    const layerCellY = mapHeight / Math.max(1, layer.grid);
     const thresholds = densityThresholds(layer.cells);
     if (mapRenderMode(layer.cells.length) === "dots") {
       context.font = "600 13px Barlow, sans-serif";
@@ -309,8 +368,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       for (const [x, y, count] of layer.cells) {
         const thresholdStep = thresholds.findIndex((threshold) => count <= threshold);
         const step = thresholdStep === -1 ? densityColors.length - 1 : thresholdStep;
-        const centerX = (x + 0.5) * layerCellX;
-        const centerY = (y + 0.5) * layerCellY;
+        const centerX = insetX + (x + 0.5) * layerCellX;
+        const centerY = insetY + (y + 0.5) * layerCellY;
         const radius = Math.max(3, Math.min(10, 2 + Math.sqrt(count) * 1.5));
         context.beginPath();
         context.arc(centerX, centerY, radius, 0, Math.PI * 2);
@@ -332,7 +391,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
         const step = thresholdStep === -1 ? densityColors.length - 1 : thresholdStep;
         if (!layerContext) break;
         layerContext.fillStyle = colors.density[step] ?? colors.density[colors.density.length - 1];
-        layerContext.fillRect(x * layerCellX, y * layerCellY, Math.max(1, layerCellX), Math.max(1, layerCellY));
+        layerContext.fillRect(insetX + x * layerCellX, insetY + y * layerCellY, Math.max(1, layerCellX), Math.max(1, layerCellY));
       }
       if (layerContext && layer.cells.length) {
         context.save();
@@ -345,25 +404,36 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     const origin = routeCallout(data, selected);
     const zone = selected.approach ?? origin?.name ?? "";
     const spotLabel = layer.spot && (["c", "p_util"].includes(selected.feature ?? "") ? `Cast from: ${layer.spot.name}` : layer.spot.name);
+    const markerIndex = layer.spot ? markers.findIndex((marker) => marker.u === layer.spot!.u && marker.v === layer.spot!.v) : -1;
+    const spotPoint = layer.spot ? (brief && markerIndex >= 0 ? positions[markerIndex] ?? mapPoint(layer.spot) : mapPoint(layer.spot)) : undefined;
+    const drawnSpot = brief && spotPoint ? briefMarkerPlacement(spotPoint, width, height, margin).marker : spotPoint;
     context.font = "600 13px Barlow, sans-serif";
-    const geometry = layer.spot && spotLabel && (origin || ["c", "p_util"].includes(selected.feature ?? "")) ? routeGeometry(width, height,
-      { x: layer.spot.u * width, y: layer.spot.v * height }, origin ? { x: origin.u * width, y: origin.v * height } : { x: layer.spot.u * width, y: layer.spot.v * height },
+    const initialGeometry = drawnSpot && spotLabel && (origin || ["c", "p_util"].includes(selected.feature ?? "")) ? routeGeometry(width, height,
+      drawnSpot, origin ? mapPoint(origin) : drawnSpot,
       context.measureText(zone).width, context.measureText(spotLabel).width,
       { boxes: [...labelBoxes, ...siteBoxes, ...markerBoxes], segments: markerSegments, withoutRoute: !origin }) : undefined;
+    const placement = brief && drawnSpot ? briefMarkerPlacement(drawnSpot, width, height, margin, origin ? initialGeometry?.direction : undefined) : undefined;
+    const geometry = placement && initialGeometry && drawnSpot && spotLabel ? routeGeometry(width, height,
+      drawnSpot, origin ? mapPoint(origin) : drawnSpot,
+      context.measureText(zone).width, context.measureText(spotLabel).width,
+      { boxes: [...labelBoxes, ...siteBoxes, ...markerBoxes], segments: markerSegments, withoutRoute: !origin, disc: placement.icon }) : initialGeometry;
     if (geometry && origin) {
       const { tail, tip, direction, routeLabel } = geometry;
       const angle = Math.atan2(direction.y, direction.x);
+      const arrow = brief ? briefArrowGeometry(tip, angle, width, height, margin) : [tip,
+        { x: tip.x - 12 * Math.cos(angle - Math.PI / 6), y: tip.y - 12 * Math.sin(angle - Math.PI / 6) },
+        { x: tip.x - 12 * Math.cos(angle + Math.PI / 6), y: tip.y - 12 * Math.sin(angle + Math.PI / 6) }];
       context.beginPath();
       context.moveTo(tail.x, tail.y);
-      context.lineTo(tip.x, tip.y);
+      context.lineTo(arrow[0].x, arrow[0].y);
       context.strokeStyle = colors.arrow;
       context.lineWidth = 2.5;
       context.lineCap = "round";
       context.stroke();
       context.beginPath();
-      context.moveTo(tip.x, tip.y);
-      context.lineTo(tip.x - 12 * Math.cos(angle - Math.PI / 6), tip.y - 12 * Math.sin(angle - Math.PI / 6));
-      context.lineTo(tip.x - 12 * Math.cos(angle + Math.PI / 6), tip.y - 12 * Math.sin(angle + Math.PI / 6));
+      context.moveTo(arrow[0].x, arrow[0].y);
+      context.lineTo(arrow[1].x, arrow[1].y);
+      context.lineTo(arrow[2].x, arrow[2].y);
       context.closePath();
       context.fillStyle = colors.arrow;
       context.fill();
@@ -371,12 +441,13 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.textAlign = "left";
       context.textBaseline = "middle";
       context.fillStyle = colors.label;
-      labelBoxes.push({ left: routeLabel.left - 3, right: routeLabel.right + 3, top: routeLabel.top - 3, bottom: routeLabel.bottom + 3 });
-      context.fillText(zone, routeLabel.left, routeLabel.top + 8, routeLabel.right - routeLabel.left);
+      const label = brief ? briefClampBox(routeLabel, width, height, margin) : routeLabel;
+      labelBoxes.push({ left: label.left - 3, right: label.right + 3, top: label.top - 3, bottom: label.bottom + 3 });
+      context.fillText(zone, label.left, label.top + 8, label.right - label.left);
     }
-    if (layer.spot) {
-      const spotX = layer.spot.u * width;
-      const spotY = layer.spot.v * height;
+    if (drawnSpot) {
+      const spotX = drawnSpot.x;
+      const spotY = drawnSpot.y;
       context.beginPath();
       context.arc(spotX, spotY, 8, 0, Math.PI * 2);
       context.fillStyle = colors.marker;
@@ -386,7 +457,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.stroke();
       if (selected.ability && typeof Path2D !== "undefined") {
         const kind = abilityIconKind(selected.ability);
-        const disc = geometry?.disc ?? { x: spotX + 23, y: spotY };
+        const disc = geometry?.disc ?? placement?.icon ?? { x: spotX + 23, y: spotY };
         context.beginPath();
         context.arc(disc.x, disc.y, 13, 0, Math.PI * 2);
         context.fillStyle = colors.marker;
@@ -400,21 +471,28 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
         context.lineJoin = "round";
         context.stroke(new Path2D(abilityPaths[kind]));
         context.restore();
+        if (placement) markerBoxes.push(placement.iconBox);
       }
       context.font = "600 13px Barlow, sans-serif";
       context.textAlign = "left";
       context.textBaseline = "bottom";
       context.fillStyle = colors.label;
       if (geometry && spotLabel) {
-        const { castLabel } = geometry;
+        const castLabel = brief ? briefClampBox(geometry.castLabel, width, height, margin) : geometry.castLabel;
         labelBoxes.push({ left: castLabel.left - 3, right: castLabel.right + 3, top: castLabel.top - 3, bottom: castLabel.bottom + 3 });
         context.textBaseline = "middle";
         context.fillText(spotLabel, castLabel.left, castLabel.top + 8, castLabel.right - castLabel.left);
       } else if (spotLabel) {
         const labelX = Math.min(width - 4, spotX + 11);
         const labelY = selected.ability ? spotY >= 27 ? spotY - 15 : spotY + 28 : Math.max(12, spotY - 5);
-        labelBoxes.push({ left: labelX - 3, right: labelX + context.measureText(spotLabel).width + 3, top: labelY - 13, bottom: labelY + 3 });
-        context.fillText(spotLabel, labelX, labelY);
+        const label = brief ? briefClampBox({ left: labelX, right: labelX + context.measureText(spotLabel).width, top: labelY - 13, bottom: labelY + 3 }, width, height, margin) : undefined;
+        if (label) {
+          labelBoxes.push({ left: label.left - 3, right: label.right + 3, top: label.top - 3, bottom: label.bottom + 3 });
+          context.fillText(spotLabel, label.left, label.bottom - 3, label.right - label.left);
+        } else {
+          labelBoxes.push({ left: labelX - 3, right: labelX + context.measureText(spotLabel).width + 3, top: labelY - 13, bottom: labelY + 3 });
+          context.fillText(spotLabel, labelX, labelY);
+        }
       }
     }
   }
@@ -428,8 +506,9 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
 
   for (const callout of data.callouts) {
     const highlighted = selectedCallouts.includes(callout);
+    const point = mapPoint(callout);
     context.beginPath();
-    context.arc(callout.u * width, callout.v * height, highlighted ? 5 : 1.8, 0, Math.PI * 2);
+    context.arc(point.x, point.y, highlighted ? 5 : 1.8, 0, Math.PI * 2);
     context.fillStyle = highlighted ? colors.accent : colors.muted;
     context.fill();
   }
@@ -437,13 +516,14 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
   for (const site of data.sites) {
     const letter = site.letter ?? "";
     const highlighted = highlightAllZones || selectedSiteLetters.has(letter);
+    const point = mapPoint(site);
     context.beginPath();
-    context.arc(site.u * width, site.v * height, 10, 0, Math.PI * 2);
+    context.arc(point.x, point.y, 10, 0, Math.PI * 2);
     context.fillStyle = colors.site;
     context.fill();
     if (highlighted) {
       context.beginPath();
-      context.arc(site.u * width, site.v * height, 14, 0, Math.PI * 2);
+      context.arc(point.x, point.y, 14, 0, Math.PI * 2);
       context.strokeStyle = colors.accent;
       context.lineWidth = 3;
       context.stroke();
@@ -452,15 +532,15 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.textBaseline = "middle";
       context.fillStyle = colors.label;
       const label = `Site ${letter}`;
-      const labelX = Math.min(width - 42, site.u * width + 17);
-      const labelY = site.v * height;
+      const labelX = Math.min(width - 42, point.x + 17);
+      const labelY = point.y;
       context.fillText(label, labelX, labelY);
     }
     context.fillStyle = colors.siteText;
     context.font = "600 13px Barlow, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.fillText(letter, site.u * width, site.v * height);
+    context.fillText(letter, point.x, point.y);
   }
 
   for (const zone of data.zones) {
@@ -471,13 +551,13 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     context.textAlign = "center";
     context.textBaseline = "top";
     context.fillStyle = colors.label;
-    const x = zone.u * width;
-    const y = Math.min(height - 15, zone.v * height + 14);
+    const point = mapPoint(zone);
+    const x = point.x;
+    const y = Math.min(height - 15, point.y + 14);
     context.fillText(zone.name, x, y);
   }
   for (const [index, marker] of markers.entries()) {
-    const originX = marker.u * width;
-    const originY = marker.v * height;
+    const { x: originX, y: originY } = mapPoint(marker);
     const position = positions[index];
     if (!position) continue;
     const { x, y } = position;
@@ -502,4 +582,7 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
     context.fillStyle = colors.marker;
     context.fillText(String(marker.number), x, y);
   }
+  if (brief) canvas.dataset.markerBoxes = JSON.stringify(markerBoxes.map((box) => ({
+    left: box.left * scaleX, right: box.right * scaleX, top: box.top * scaleY, bottom: box.bottom * scaleY,
+  })));
 }

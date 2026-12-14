@@ -1,9 +1,60 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapData } from "./data";
-import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, observeMap, placeMarkers, routeCallout, routeGeometry } from "./map";
+import { briefArrowGeometry, briefClampBox, briefMapPoint, briefMarkerPlacement, densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, observeMap, placeMarkers, routeCallout, routeGeometry } from "./map";
 import haven from "../public/data/maps/haven.json";
 
 describe("map canvas", () => {
+  it.each([{ u: 0, v: 0.5 }, { u: 1, v: 0.5 }, { u: 0.5, v: 0 }, { u: 0.5, v: 1 }, { u: 0, v: 0 }, { u: 1, v: 1 }])("keeps brief marker and icon inside at $u, $v", (point) => {
+    const width = 216;
+    const height = 216;
+    const mapped = briefMapPoint(point, width, height);
+    expect(mapped.x).toBeCloseTo(width * (0.06 + point.u * 0.88));
+    expect(mapped.y).toBeCloseTo(height * (0.06 + point.v * 0.88));
+    const placement = briefMarkerPlacement(mapped, width, height);
+    for (const box of [placement.markerBox, placement.iconBox]) {
+      expect(box.left).toBeGreaterThanOrEqual(3);
+      expect(box.top).toBeGreaterThanOrEqual(3);
+      expect(box.right).toBeLessThanOrEqual(width - 3);
+      expect(box.bottom).toBeLessThanOrEqual(height - 3);
+    }
+    expect(placement.icon.x < placement.marker.x).toBe(point.u > 0.5);
+    expect(Math.abs(placement.icon.x - placement.marker.x)).toBeGreaterThanOrEqual(25);
+  });
+
+  it("keeps brief arrow vertices and fallback labels within the margin", () => {
+    for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      for (const tip of [{ x: 0, y: 0 }, { x: 216, y: 216 }]) {
+        for (const point of briefArrowGeometry(tip, angle, 216, 216)) {
+          expect(point.x).toBeGreaterThanOrEqual(3);
+          expect(point.y).toBeGreaterThanOrEqual(3);
+          expect(point.x).toBeLessThanOrEqual(213);
+          expect(point.y).toBeLessThanOrEqual(213);
+        }
+      }
+    }
+    expect(briefClampBox({ left: -20, right: 80, top: 210, bottom: 226 }, 216, 216))
+      .toEqual({ left: 3, right: 103, top: 197, bottom: 213 });
+  });
+
+  it("respects a larger logical margin when the print bitmap is scaled down", () => {
+    const placement = briefMarkerPlacement({ x: 0, y: 0 }, 216, 216, 5);
+    expect(placement.markerBox.left).toBe(5);
+    expect(placement.iconBox.top).toBe(5);
+    expect(placeMarkers([{ u: 0, v: 0 }], [], 216, 216, [], 17)).toEqual([{ x: 17, y: 17 }]);
+    expect(briefClampBox({ left: -10, right: 30, top: 0, bottom: 16 }, 216, 216, 5).left).toBe(5);
+    expect(briefArrowGeometry({ x: 0, y: 0 }, 0, 216, 216, 5)[0]).toEqual({ x: 5, y: 5 });
+  });
+
+  it("keeps a brief icon on its inward side without covering the approaching route", () => {
+    for (const [x, direction] of [[50, { x: -1, y: -0.02 }], [166, { x: 1, y: 0.02 }]] as const) {
+      const { marker, icon, iconBox } = briefMarkerPlacement({ x, y: 108 }, 216, 216, 3, direction);
+      expect(icon.x < marker.x).toBe(x > 108);
+      expect((icon.x - marker.x) * direction.x + (icon.y - marker.y) * direction.y).toBeGreaterThan(0);
+      expect(Math.abs(icon.y - marker.y)).toBeGreaterThanOrEqual(25);
+      expect(iconBox.top).toBeGreaterThanOrEqual(3);
+      expect(iconBox.bottom).toBeLessThanOrEqual(213);
+    }
+  });
   it("moves the cast label to the next candidate when its preferred position is occupied", () => {
     const spot = { x: 200, y: 150 };
     const origin = { x: 300, y: 150 };

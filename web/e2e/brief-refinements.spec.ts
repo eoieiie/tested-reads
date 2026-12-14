@@ -79,6 +79,29 @@ for (const [team, map, reads] of [["flyquest-red", "haven", 2], ["swimtrek-blue"
 }
 
 for (const [team, map, reads] of [["flyquest-red", "haven", 2], ["sen-otters", "pearl", 3]] as const) {
+  for (const media of ["screen", "print"] as const) {
+    test(`brief marker and icon boxes stay inside the ${media} map: ${team} ${map}`, async ({ page }) => {
+      await page.setViewportSize(media === "screen" ? { width: 1440, height: 900 } : { width: 1123, height: 794 });
+      await page.goto(`/?view=brief&team=${team}&map=${map}`);
+      await expect(page.locator(".brief-card")).toHaveCount(reads);
+      if (media === "print") await page.emulateMedia({ media: "print" });
+      const canvas = page.locator(media === "print" ? "#brief-map-print" : "#brief-map");
+      await expect(canvas).toBeVisible();
+      if (media === "print") await expect.poll(() => canvas.getAttribute("data-draw-size")).not.toBeNull();
+      await expect.poll(() => canvas.getAttribute("data-marker-boxes")).not.toBeNull();
+      const { boxes, width, height } = await canvas.evaluate((element: HTMLCanvasElement) => ({
+        boxes: JSON.parse(element.dataset.markerBoxes!) as { left: number; top: number; right: number; bottom: number }[],
+        width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height,
+      }));
+      expect(boxes.length).toBeGreaterThan(reads);
+      for (const box of boxes) {
+        expect(box.left).toBeGreaterThanOrEqual(3);
+        expect(box.top).toBeGreaterThanOrEqual(3);
+        expect(box.right).toBeLessThanOrEqual(width - 3);
+        expect(box.bottom).toBeLessThanOrEqual(height - 3);
+      }
+    });
+  }
   test(`print map drawing matches its column: ${team} ${map}`, async ({ page }) => {
     await page.setViewportSize({ width: 1123, height: 794 });
     await page.goto(`/?view=brief&team=${team}&map=${map}`);
