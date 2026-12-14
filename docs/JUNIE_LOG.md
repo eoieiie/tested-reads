@@ -3,11 +3,11 @@
 This project was built with Junie CLI run headless from task files, following the rules in `.junie/AGENTS.md`.
 Each run must pass build, pytest, Vitest, Playwright and the public-text check before it is committed.
 
-- Junie commits: 84 of 102 repository commits through the last Junie commit
+- Junie commits: 85 of 104 repository commits through the last Junie commit
 - First and last Junie commit dates: 2026-12-06 / 2026-12-15
-- Junie commits with a verify line: 59
+- Junie commits with a verify line: 60
 - pytest passed, first / latest: 176 / 274
-- Vitest passed, first / latest: 37 / 129
+- Vitest passed, first / latest: 37 / 130
 - Playwright passed, first / latest: 17 / 132
 - Latest tests diff: functions 254->254, asserts 1373->1373, deleted files 0
 - Regenerate: `python tools/junie_log.py`
@@ -98,3 +98,4 @@ Each run must pass build, pytest, Vitest, Playwright and the public-text check b
 | 2026-12-15 | ffb4ef3 | Key number and round counts name what they measure and over which matches | 272 | functions 251->252, asserts 1342->1351, deleted files 0 | 127 | 125 | rc 0 |
 | 2026-12-15 | fcc7e43 | Team numbers join by GRID team id, with match scopes for Operator on all maps, map pool and players | 274 | functions 252->254, asserts 1351->1373, deleted files 0 | 128 | 125 | rc 0 |
 | 2026-12-15 | 93920b0 | Each page names the matches behind its numbers and the Operator menu number is labelled main holder | 274 | functions 254->254, asserts 1373->1373, deleted files 0 | 129 | 132 | rc 0 |
+| 2026-12-15 | 3a81fc5 | Read cards show their matches out of the page's matches | 274 | functions 254->254, asserts 1373->1373, deleted files 0 | 130 | 132 | rc 0 |
