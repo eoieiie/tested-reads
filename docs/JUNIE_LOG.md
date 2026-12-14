@@ -3,12 +3,12 @@
 This project was built with Junie CLI run headless from task files, following the rules in `.junie/AGENTS.md`.
 Each run must pass build, pytest, Vitest, Playwright and the public-text check before it is committed.
 
-- Junie commits: 66 of 76 repository commits through the last Junie commit
+- Junie commits: 67 of 78 repository commits through the last Junie commit
 - First and last Junie commit dates: 2026-12-06 / 2026-12-14
-- Junie commits with a verify line: 43
+- Junie commits with a verify line: 44
 - pytest passed, first / latest: 176 / 256
-- Vitest passed, first / latest: 37 / 97
-- Playwright passed, first / latest: 17 / 58
+- Vitest passed, first / latest: 37 / 98
+- Playwright passed, first / latest: 17 / 70
 - Latest tests diff: functions 236->236, asserts 1276->1276, deleted files 0
 - Regenerate: `python tools/junie_log.py`
 
@@ -80,3 +80,4 @@ Each run must pass build, pytest, Vitest, Playwright and the public-text check b
 | 2026-12-14 | 790c8dc | Design polish: sticky tab rail, picker chevrons, narrow-card subject row, map route arrow and marker icon, icons for weak spots, routes and Operator, player badges | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 93 | 58 | rc 0 |
 | 2026-12-14 | 2636f73 | Player header groups agent badges with the name; map marker icon, route arrow and labels no longer overlap | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 94 | 58 | rc 0 |
 | 2026-12-14 | 95b6cf5 | Map labels pick a free spot around the cast-from ring, clear of site labels and brief markers | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 97 | 58 | rc 0 |
+| 2026-12-14 | 37447bd | Map canvas keeps a fixed size on high-density screens (no resize feedback loop) | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 98 | 70 | rc 0 |
