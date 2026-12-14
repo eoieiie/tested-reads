@@ -6,7 +6,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900
   for (const [name, url, selector] of [
     ["Lotus", "/?team=swimtrek-blue&map=lotus", ".map-panel canvas"],
     ["default", "/", ".map-panel canvas"],
-    ["brief", "/?view=brief&team=flyquest-red&map=haven", ".brief-map canvas"],
+    ["brief", "/?view=brief&team=flyquest-red&map=haven", "#brief-map"],
     ["players", "/?team=flyquest-red&map=haven&tab=players", ".map-panel canvas"],
     ["opponent habits", "/?team=flyquest-red&map=haven&tab=habits", ".map-panel canvas"],
   ]) {
@@ -37,7 +37,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900
 
 for (const [url, selector] of [
   ["/?team=swimtrek-blue&map=lotus", ".map-panel canvas"],
-  ["/?view=brief&team=flyquest-red&map=haven", ".brief-map canvas"],
+  ["/?view=brief&team=flyquest-red&map=haven", "#brief-map"],
 ]) {
   test(`map redraws to its independent area after resizing ${url}`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -56,5 +56,9 @@ for (const [url, selector] of [
         && element.height === Math.round(parseFloat(element.style.height) * devicePixelRatio);
     })).toBe(true);
     expect(await canvas.evaluate((element) => element.getBoundingClientRect().width)).toBeGreaterThan(before);
+    if (selector === "#brief-map") {
+      await expect.poll(() => page.locator("#brief-map-print").evaluate((element: HTMLCanvasElement) => [element.width, element.height]))
+        .toEqual(await canvas.evaluate((element: HTMLCanvasElement) => [element.width, element.height]));
+    }
   });
 }

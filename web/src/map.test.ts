@@ -147,6 +147,7 @@ describe("map canvas", () => {
     const area = { getBoundingClientRect: () => bounds };
     const getContext = vi.fn(() => null);
     const canvas = { width: 0, height: 0, style: { width: "", height: "" }, parentElement: area, getContext } as unknown as HTMLCanvasElement;
+    const printCanvas = { width: 0, height: 0, style: { width: "", height: "" }, parentElement: area, getContext: vi.fn(() => null) } as unknown as HTMLCanvasElement;
     const observed = vi.fn();
     let callback: ResizeObserverCallback;
     const windowStub = { devicePixelRatio: 2 };
@@ -156,9 +157,10 @@ describe("map canvas", () => {
       observe = observed;
     });
     const data: MapData = { map: "fake", grid: 1, cells: [], sites: [], zones: [], callouts: [] };
-    const observer = observeMap(canvas, data);
+    const observer = observeMap(canvas, data, undefined, [], printCanvas);
     expect(observed).toHaveBeenCalledWith(area);
     expect([canvas.style.width, canvas.style.height, canvas.width, canvas.height]).toEqual(["320.25px", "200.25px", 641, 401]);
+    expect([printCanvas.style.width, printCanvas.style.height, printCanvas.width, printCanvas.height]).toEqual(["320.25px", "200.25px", 641, 401]);
     callback!([], observer);
     bounds.width = 0;
     bounds.height = 0;
@@ -176,6 +178,7 @@ describe("map canvas", () => {
     windowStub.devicePixelRatio = 1;
     callback!([], observer);
     expect([canvas.width, canvas.height]).toEqual([321, 201]);
+    expect([printCanvas.width, printCanvas.height]).toEqual([321, 201]);
     vi.unstubAllGlobals();
   });
 
@@ -262,6 +265,12 @@ describe("map canvas", () => {
     expect(context.lineTo).toHaveBeenCalledTimes(3);
     expect(context.closePath).toHaveBeenCalled();
     expect(strokes).toContainEqual({ color: "#FFFFFF", width: 2.5 });
+    strokes.length = 0;
+    vi.mocked(context.moveTo).mockClear();
+    drawMap(canvas, data, route, [], true);
+    expect(context.moveTo).toHaveBeenCalledWith(80, 70);
+    expect(strokes).toContainEqual({ color: "rgb(17,17,20)", width: 2.5 });
+    expect(strokes).toContainEqual({ color: "#4D7C0F", width: 3 });
     expect(context.fillText).toHaveBeenCalledWith("A Main", expect.any(Number), expect.any(Number));
     vi.mocked(context.moveTo).mockClear();
     vi.mocked(context.lineTo).mockClear();

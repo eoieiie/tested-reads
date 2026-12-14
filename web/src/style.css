@@ -1876,7 +1876,12 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
 
 @page { size: A4 landscape; margin: 0; }
 @media print {
-  :root { color: var(--ink); background: var(--bg); font: 400 15px/1.4 Barlow, sans-serif; }
+  :root {
+    --bg: #FFFFFF; --face: #F2F3EF; --face-2: #E3E5DF; --face-sel: #E3E5DF;
+    --ink: #111114; --ink-2: #45454C; --ink-3: #6B6B73; --hot: #4D7C0F; --league: #9A9AA1;
+    --accent: var(--hot); --border: transparent; --muted: var(--ink-2); --surface: var(--face); --soft: var(--face-2);
+    color: var(--ink); background: var(--bg); font: 400 15px/1.4 Barlow, sans-serif;
+  }
   body, #app { min-height: 0; background: var(--bg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #app { width: 100%; margin: 0; padding: 0; }
   .brief-page { height: auto; min-height: 100vh; padding: 10mm; gap: 5mm; overflow: visible; }
@@ -1884,8 +1889,24 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   .brief-items { overflow: visible; }
   .brief-map-area { display: contents; }
   .brief-map-area canvas { position: static; width: 100% !important; height: auto !important; min-height: 300px; }
+  .brief-map-area #brief-map { display: none; }
+  .brief-map-area #brief-map-print { display: block !important; background: var(--face); }
   .brief-card { break-inside: avoid; }
   .brief-print { display: none; }
+  .brief-page *, body.printing-player * { border: 0; }
+  .brief-card-number { color: var(--bg); }
+  .brief-page .app-logo rect { fill: var(--hot); }
+  .brief-page .app-logo path { stroke: var(--bg); }
+  .brief-page .ability-icon, body.printing-player .ability-icon { color: #515B65 !important; }
+  .brief-page .ability-icon[style*="#7CC8FF" i], body.printing-player .ability-icon[style*="#7CC8FF" i],
+  .brief-page .agent-badge[style*="#7CC8FF" i], body.printing-player .agent-badge[style*="#7CC8FF" i] { color: #17628E !important; }
+  .brief-page .ability-icon[style*="#FFB547" i], body.printing-player .ability-icon[style*="#FFB547" i] { color: #875000 !important; }
+  .brief-page .ability-icon[style*="#C9A7FF" i], body.printing-player .ability-icon[style*="#C9A7FF" i],
+  .brief-page .agent-badge[style*="#C9A7FF" i], body.printing-player .agent-badge[style*="#C9A7FF" i] { color: #654092 !important; }
+  .brief-page .ability-icon[style*="#6EE7B7" i], body.printing-player .ability-icon[style*="#6EE7B7" i],
+  .brief-page .agent-badge[style*="#6EE7B7" i], body.printing-player .agent-badge[style*="#6EE7B7" i] { color: #176D50 !important; }
+  .brief-page .agent-badge[style*="#FF7A66" i], body.printing-player .agent-badge[style*="#FF7A66" i] { color: #A12F20 !important; }
+  .brief-page .agent-badge[style*="#9AA3AD" i], body.printing-player .agent-badge[style*="#9AA3AD" i] { color: #515B65 !important; }
   body.printing-player, body.printing-player * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body.printing-player #app { padding: 10mm; }
   body.printing-player .print-player-target { padding: 20px; border: 0; border-radius: 14px; background: var(--face); color: var(--ink); font: 400 14px/1.4 Barlow, sans-serif; }
@@ -1894,5 +1915,12 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   body.printing-player .print-player-target .roster-meta, body.printing-player .player-status, body.printing-player .player-brief-line strong { color: var(--ink-2); }
   body.printing-player .player-habit { padding: 12px; border-radius: 12px; background: var(--face-2); }
   body.printing-player .player-visual { display: none; }
+  body.printing-player .player-lane .player-visual { display: block; }
+  body.printing-player .player-metric { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  body.printing-player .player-rate { color: var(--hot); font: 700 56px/.95 'Barlow Condensed', sans-serif; }
+  body.printing-player .player-lane-name { color: var(--ink-3); font: 600 25px/1.1 'Barlow Condensed', sans-serif; }
+  body.printing-player .player-bar { height: 8px; margin-top: 10px; overflow: hidden; border-radius: 4px; background: var(--face-2); }
+  body.printing-player .player-bar i { display: block; height: 100%; border-radius: inherit; background: var(--hot); }
+  body.printing-player .player-metric-meta { color: var(--ink-3); font-size: 13px; }
   body.printing-player .player-brief-line > .visually-hidden { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
 }

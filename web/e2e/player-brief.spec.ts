@@ -86,7 +86,12 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   });
   await page.emulateMedia({ media: "print" });
   await expect(cards.first().locator(".roster-card-head .agent-badge").first()).toBeVisible();
-  await expect(cards.first()).toHaveCSS("background-color", "rgb(23, 23, 26)");
+  await expect(cards.first()).toHaveCSS("background-color", "rgb(242, 243, 239)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(cards.first()).toHaveCSS("color", "rgb(17, 17, 20)");
+  await expect(cards.first().locator(".player-rate").first()).toHaveCSS("color", "rgb(77, 124, 15)");
+  await expect(cards.first().locator(".player-lane .player-rate")).toBeVisible();
+  await expect(cards.first().locator(".player-lane .player-bar i")).toHaveCSS("background-color", "rgb(77, 124, 15)");
   await expect(cards.first().locator("h3")).toHaveCSS("font-size", "36px");
   await expect(cards.first().locator(".player-lane > .visually-hidden")).toHaveCSS("position", "static");
   await expect(cards.first().locator(".player-risk .player-visual")).toBeHidden();
@@ -94,6 +99,9 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await checkHeader();
   const pdf = await page.pdf({ printBackground: true });
   expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
+  await page.emulateMedia({ media: "screen" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(11, 11, 13)");
+  await expect(cards.first().locator(".player-rate").first()).toHaveCSS("color", "rgb(212, 255, 63)");
 });
 
 test("brief shows three numbered cast-from markers matching its list", async ({ page }) => {
@@ -119,7 +127,7 @@ test("brief shows three numbered cast-from markers matching its list", async ({ 
     await expect(card.locator(".brief-rate")).toHaveText("70%");
   }
   await page.emulateMedia({ media: "print" });
-  await expect(page.locator(".brief-page")).toHaveCSS("background-color", "rgb(11, 11, 13)");
+  await expect(page.locator(".brief-page")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   for (const card of await page.locator(".brief-card").all()) {
     await expect(card).toHaveCSS("break-inside", "avoid");
     await expect(card).toHaveCSS("print-color-adjust", "exact");
@@ -134,6 +142,39 @@ test("brief shows three numbered cast-from markers matching its list", async ({ 
     await expect(page.locator("#brief-map")).toHaveAttribute("data-markers", count === 2 ? "1,2" : "1");
     await expect(page.locator(".brief-legend")).toContainText(`${legend}: cast from, numbered as in the list`);
   }
+});
+
+test("brief print uses a light palette and a separately drawn light map", async ({ page }) => {
+  await page.goto("/?view=brief&team=flyquest-red&map=haven");
+  const screenMap = page.locator("#brief-map");
+  const printMap = page.locator("#brief-map-print");
+  const rate = page.locator(".brief-rate").first();
+  await expect(screenMap).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.locator(".brief-page")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.locator(".brief-page")).toHaveCSS("color", "rgb(17, 17, 20)");
+  await expect(rate).toHaveCSS("color", "rgb(77, 124, 15)");
+  await expect(page.locator(".brief-card").first()).toHaveCSS("background-color", "rgb(242, 243, 239)");
+  await expect(page.locator(".brief-card .ability-well").first()).toHaveCSS("background-color", "rgba(255, 181, 71, 0.14)");
+  await expect(page.locator(".brief-card .ability-well .ability-icon").first()).toHaveCSS("color", "rgb(135, 80, 0)");
+  await expect(page.locator(".brief-bar i").first()).toHaveCSS("background-color", "rgb(77, 124, 15)");
+  await expect(page.locator(".brief-bar.league i").first()).toHaveCSS("background-color", "rgb(154, 154, 161)");
+  await expect(screenMap).toBeHidden();
+  await expect(printMap).toBeVisible();
+  const luminance = await printMap.evaluate((canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas;
+    const pixels = canvas.getContext("2d")!.getImageData(Math.floor(width / 4), Math.floor(height / 4), Math.floor(width / 2), Math.floor(height / 2)).data;
+    let sum = 0;
+    for (let i = 0; i < pixels.length; i += 4) sum += 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
+    return sum / (pixels.length / 4);
+  });
+  expect(luminance).toBeGreaterThan(150);
+  await page.emulateMedia({ media: "screen" });
+  await expect(page.locator(".brief-page")).toHaveCSS("background-color", "rgb(11, 11, 13)");
+  await expect(rate).toHaveCSS("color", "rgb(212, 255, 63)");
+  await expect(screenMap).toBeVisible();
+  await expect(printMap).toBeHidden();
 });
 
 test("brief and player cards keep the first two cross-match references", async ({ page }) => {
