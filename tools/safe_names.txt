@@ -1,1 +1,3 @@
 ^(all|vct|gc)\.[a-z0-9_.]+$
+^all\.(context_(series|rounds|join_rate)|veto_series_(vct|gc)|ult_ready_mean)$
+^all\.export\.(profiles|largest_new_file_bytes|plant_violations|cube_[123]_(rounds|cells))$

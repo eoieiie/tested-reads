@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from pipeline.callouts import to_minimap
-from pipeline.candidates import _plant_site, utility_cast_in_window
+from pipeline.candidates import _plant_site, _team_sides, utility_cast_in_window
 from pipeline.candidates2 import _buy_types
 from pipeline.holdout import evaluate
 from pipeline.history import DEFAULT_HISTORY, history_for_group, team_map_history_rounds
@@ -25,6 +25,7 @@ from pipeline.recommend import (
     stands_out,
 )
 from pipeline.selection import _distinguish_utility_plans, build_reads, select_today
+from pipeline.situations import after_timeout, compositions, league_cells, map_pool, round_cells, veto_counts
 from pipeline.roster import attack_lanes, deduplicate_habits, habit_timelines, roster_context, roster_history
 from pipeline.chronology import parse_scheduled_start
 from pipeline.names import ability_name, agent_name, map_name as display_map
@@ -936,6 +937,8 @@ def export_data(
     team_metadata_names: dict[str, str] | None = None,
     validation_data: dict[str, dict[str, Any]] | None = None,
     history_settings: dict[str, str] | None = None,
+    context_data: dict[str, dict[str, Any]] | None = None,
+    preserve_existing: bool = False,
 ) -> dict[str, int | float]:
     """Build and validate all static web JSON exports from aggregate inputs."""
     history_settings = history_settings or dict(DEFAULT_HISTORY)
@@ -969,6 +972,11 @@ def export_data(
     map_slugs = assign_slugs([("map", name) for name in map_names])
     index_groups: dict[str, list[dict[str, Any]]] = {"vct": [], "gc": []}
     documents: dict[str, Any] = {}
+    context_data = context_data or {}
+    context_rounds = [row for value in context_data.values() for row in value.get("rounds", [])]
+    league_cubes: dict[tuple[str, str], dict[str, Any]] = {}
+    cube_checks: list[tuple[int, int]] = []
+    plant_violations = 0
     player_paths: dict[str, str] = {}
     use_today_counts: dict[str, Counter[int]] = {"vct": Counter(), "gc": Counter()}
     today_by_map: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
@@ -1042,6 +1050,18 @@ def export_data(
         for (movement_map, start), rows in movement_rows.items():
             movement_buckets[movement_map][start] = _movement_counts(rows, callouts.get(movement_map, {}))
         movement_cache: dict[tuple[str, str | None], Counter[tuple[str, str]]] = {}
+        league_teams: defaultdict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        for row in group_rounds:
+            map_name = str(row.get("map", "")).lower()
+            for team in _team_sides(row):
+                league_teams[(map_name, team)].append(row)
+        league_timeout = after_timeout([(rows, team) for (_, team), rows in league_teams.items()], context_rounds)
+        for map_name in sorted({map_name for map_name, _ in league_teams}):
+            perspectives = [(rows, team) for (current_map, team), rows in league_teams.items() if current_map == map_name]
+            if perspectives:
+                league_cubes[(group, map_name)] = league_cells(
+                    perspectives, context_rounds, zones.get(map_name, {}).get("sites", [])
+                )
         for team, map_name in group_team_maps:
             reference_time = None
             if group == "gc":
@@ -1125,6 +1145,11 @@ def export_data(
             if callout_data is None:
                 raise ExportError(f"missing callouts for map: {map_name}")
             recommendation_rounds = recommendation_round_cache[(team, map_name)]
+            own_rounds = [row for row in recommendation_rounds if team in _team_sides(row)]
+            situation = round_cells(own_rounds, team, context_rounds, zones.get(map_name, {}).get("sites", []))
+            if len(cube_checks) < 3 and own_rounds:
+                cube_checks.append((len(own_rounds), sum(cell[5] for cell in situation["cells"])))
+            plant_violations += sum(sum(cell[10]) > cell[5] for cell in situation["cells"])
             cached = recommendation_cache[(team, map_name)]
             attacks = cached["attacks"]
             utility = cached["utility"]
@@ -1229,6 +1254,8 @@ def export_data(
                 "habit_items": public_habit_items,
                 "players": cards,
                 "operator": operator,
+                "situations": situation,
+                "comps": compositions(own_rounds, team, map_name),
             }
             if team == cloud_team:
                 player_map_inputs.append((map_name, team, recommendation_rounds, cards, habits))
@@ -1237,6 +1264,20 @@ def export_data(
                 team_entry = {"team": team_display, "slug": slug, "maps": []}
                 index_groups[group].append(team_entry)
             team_entry["maps"].append({"map": map_name, "def_rounds": def_rounds})
+
+        for team in sorted({team for team, _ in group_team_maps}):
+            team_display = display_names[group].get(team, team)
+            slug = team_slugs[(f"{group}:{team}", team_display)]
+            own_history = [row for (member, _), rows in recommendation_round_cache.items() if member == team
+                           for row in rows if team in _team_sides(row)]
+            profile = {
+                "map_pool": map_pool(own_history, team),
+                "after_timeout": after_timeout([(own_history, team)], context_rounds),
+                "league_after_timeout": league_timeout,
+            }
+            if group == "vct":
+                profile["veto"] = veto_counts(own_history, team, context_data)
+            documents[f"teams/{slug}/profile.json"] = profile
 
         for team in index_groups[group]:
             team["maps"].sort(key=lambda entry: entry["map"])
@@ -1328,6 +1369,23 @@ def export_data(
             zones.get(map_name, {}),
             map_info,
         )
+        documents[f"maps/{map_slug}.json"]["league_situations"] = {
+            group: league_cubes.get((group, map_name)) for group in ("vct", "gc")
+        }
+
+    root = Path(output_directory).resolve()
+    if preserve_existing and root.is_dir():
+        for path in root.rglob("*.json"):
+            name = path.relative_to(root).as_posix()
+            if name.endswith("/profile.json"):
+                continue
+            old = json.loads(path.read_text(encoding="utf-8"))
+            if name not in documents:
+                documents[name] = old
+            elif isinstance(old, dict) and isinstance(documents[name], dict):
+                additions = {key: value for key, value in documents[name].items()
+                             if key in {"situations", "comps", "league_situations"}}
+                documents[name] = {**old, **additions}
 
     files = {
         name: json.dumps(
@@ -1340,7 +1398,6 @@ def export_data(
         for name, document in documents.items()
     }
     total_size = validate_files(files)
-    root = Path(output_directory).resolve()
     root.mkdir(parents=True, exist_ok=True)
     _prune_stale_exports(root, files)
     for name, content in files.items():
@@ -1350,12 +1407,22 @@ def export_data(
             destination.unlink()
         destination.write_bytes(content)
     map_files = sum(name.startswith("maps/") for name in files)
-    team_files = sum(name.startswith("teams/") for name in files)
+    team_files = sum(name.startswith("teams/") and not name.endswith("/profile.json") for name in files)
+    profile_sizes = [len(content) for name, content in files.items() if name.endswith("/profile.json")]
+    plant_violations += sum(
+        sum(cell[10]) > cell[5] for cube in league_cubes.values() for cell in cube["cells"]
+    )
     return {
         "files": len(files),
         "total_kb": round(total_size / 1024, 3),
         "teams": team_files,
         "maps": map_files,
+        "profiles": len(profile_sizes),
+        "largest_new_file_bytes": max(profile_sizes, default=0),
+        "plant_violations": plant_violations,
+        **{f"cube_{index}_{label}": value
+           for index, pair in enumerate(cube_checks, 1)
+           for label, value in zip(("rounds", "cells"), pair)},
         **{
             f"{group}_coverage_{subset}_{metric}": value
             for group in ("vct", "gc")

@@ -35,6 +35,7 @@ def main() -> int:
         metrics_path = work_directory / "metrics.json"
         candidates_path = work_directory / "insights" / "candidates.json"
         validation_path = work_directory / "insights" / "validation.json"
+        context_path = work_directory / "context.json"
         metadata_path = data_directory / "val" / "series.csv"
         teams_path = data_directory / "meta" / "teams.csv"
         required = (
@@ -46,6 +47,7 @@ def main() -> int:
             validation_path,
             metadata_path,
             teams_path,
+            context_path,
         )
         if not rounds_directory.is_dir() or any(not path.is_file() for path in required[1:]):
             raise ValueError("rounds, zones, callouts, metrics, candidates, validation, series, and team metadata are required")
@@ -97,6 +99,7 @@ def main() -> int:
         metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
         candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
         validation = json.loads(validation_path.read_text(encoding="utf-8"))
+        context = json.loads(context_path.read_text(encoding="utf-8"))
         placebo_path = work_directory / "insights" / "placebo.json"
         if placebo_path.is_file():
             _apply_team_specific(validation, json.loads(placebo_path.read_text(encoding="utf-8")))
@@ -120,11 +123,18 @@ def main() -> int:
             team_metadata_names=team_names,
             validation_data=validation,
             history_settings=history_settings,
+            context_data=context,
+            preserve_existing=True,
         )
         report("all.export.files", int(result["files"]))
         report("all.export.total_kb", float(result["total_kb"]))
         report("all.export.teams", int(result["teams"]))
         report("all.export.maps", int(result["maps"]))
+        for metric in ("profiles", "largest_new_file_bytes", "plant_violations"):
+            report(f"all.export.{metric}", int(result[metric]))
+        for index in range(1, 4):
+            for label in ("rounds", "cells"):
+                report(f"all.export.cube_{index}_{label}", int(result.get(f"cube_{index}_{label}", 0)))
         for group in ("vct", "gc"):
             for count in range(4):
                 report(f"all.{group}.use_today_{count}", int(result[f"{group}_use_today_{count}"]))

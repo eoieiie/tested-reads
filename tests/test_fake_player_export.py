@@ -79,7 +79,9 @@ def test_fake_export_utility_plans_are_unique_per_team_map(tmp_path: Path) -> No
         {series: {"event": "VCT Fake", "date": "2026-01-01"} for series in ("fake-series-01", "fake-series-02")}, output,
         validation_data={"vct": {"passed": ["c"], "features": {}}, "gc": {}},
     )
-    paths = sorted((output / "teams").glob("*/*.json"))
+    profiles = sorted((output / "teams").glob("*/profile.json"))
+    assert profiles and all("map_pool" in json.loads(path.read_text(encoding="utf-8")) for path in profiles)
+    paths = sorted(path for path in (output / "teams").glob("*/*.json") if path.name != "profile.json")
     assert paths
     card_count = 0
     for path in paths:

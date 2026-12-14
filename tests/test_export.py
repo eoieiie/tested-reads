@@ -552,7 +552,7 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     index = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
     alpha = json.loads((tmp_path / "teams" / "alpha" / "testmap.json").read_text(encoding="utf-8"))
     bravo = json.loads((tmp_path / "teams" / "bravo" / "testmap.json").read_text(encoding="utf-8"))
-    assert result["files"] == 6
+    assert result["files"] == 8
     assert index["players"] == {"vct": "players/cloud9.json", "gc": "players/cloud9-gc.json"}
     assert result["total_kb"] > 0
     assert result["teams"] == 2 and result["maps"] == 1
@@ -592,6 +592,34 @@ def test_export_data_writes_group_validation_and_team_map_aggregates(tmp_path: P
     assert all(card["n"] >= 8 for card in alpha["players"])
     assert all(item["k"] >= 0 and f"{item['k']}/{item['n']}" in item["line"] for item in alpha["attack_plan"])
     assert all(card["player"].startswith("Bravo") for card in bravo["players"])
+
+
+def test_export_adds_situations_profiles_and_preserves_existing_fields(tmp_path: Path) -> None:
+    rounds, zones, callouts, metrics, candidates = _export_inputs()
+    arguments = (rounds, zones, callouts, metrics, candidates, {"fake-series": "vct"}, {}, tmp_path)
+    export_data(*arguments, generated_at="2026-01-01T00:00:00Z")
+    team_path = tmp_path / "teams" / "alpha" / "testmap.json"
+    map_path = tmp_path / "maps" / "testmap.json"
+    before_team = json.loads(team_path.read_text(encoding="utf-8"))
+    before_map = json.loads(map_path.read_text(encoding="utf-8"))
+    before_team.pop("situations")
+    before_team.pop("comps")
+    before_map.pop("league_situations")
+    team_path.write_text(json.dumps(before_team), encoding="utf-8")
+    map_path.write_text(json.dumps(before_map), encoding="utf-8")
+    result = export_data(*arguments, generated_at="2026-02-01T00:00:00Z", preserve_existing=True)
+    team = json.loads(team_path.read_text(encoding="utf-8"))
+    map_data = json.loads(map_path.read_text(encoding="utf-8"))
+    profile = json.loads((team_path.parent / "profile.json").read_text(encoding="utf-8"))
+    assert all(team[key] == value for key, value in before_team.items())
+    assert all(map_data[key] == value for key, value in before_map.items())
+    assert set(team) - set(before_team) == {"situations", "comps"}
+    assert set(map_data) - set(before_map) == {"league_situations"}
+    assert map_data["league_situations"]["gc"] is None
+    assert set(profile) == {"map_pool", "after_timeout", "league_after_timeout", "veto"}
+    assert result["profiles"] == 2
+    assert result["plant_violations"] == 0
+    assert result["largest_new_file_bytes"] > 0
 
 
 def test_na2026_export_uses_only_current_gc_roster_while_all_uses_every_event(
@@ -1009,6 +1037,7 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
     }
     (work / "callouts.json").write_text(json.dumps(grid_callouts), encoding="utf-8")
     (work / "metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
+    (work / "context.json").write_text("{}", encoding="utf-8")
     (insights_directory / "candidates.json").write_text(json.dumps(candidates), encoding="utf-8")
     (data_directory / "val" / "series.csv").write_text(
         "series_id,event,scheduled_start\nfake-series,VCT Fake Event,2026-01-01\n",
@@ -1069,6 +1098,9 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
         "all.export.total_kb",
         "all.export.teams",
         "all.export.maps",
+        "all.export.profiles",
+        "all.export.largest_new_file_bytes",
+        "all.export.plant_violations",
         "all.vct.use_today_0",
         "all.vct.use_today_1",
         "all.vct.use_today_2",
@@ -1078,6 +1110,7 @@ def test_export_job_runs_through_safe_runner_with_only_allowlisted_summaries(tmp
         "all.gc.use_today_2",
         "all.gc.use_today_3",
     }
+    expected_reports |= {f"all.export.cube_{index}_{label}" for index in range(1, 4) for label in ("rounds", "cells")}
     expected_reports |= {
         f"all.{group}.coverage.{subset}.{metric}"
         for group in ("vct", "gc")
@@ -1112,12 +1145,14 @@ def test_fake_export_tool_is_deterministic(tmp_path: Path) -> None:
     recommendations = [
         item
         for path in output.glob("teams/*/*.json")
+        if path.name != "profile.json"
         for section in ("today", "attack_plan", "utility", "weak_spots")
         for item in json.loads(path.read_text(encoding="utf-8"))[section]
     ]
     assert all(stands_out(item) for item in recommendations)
     assert all("validated" not in item and "note" not in item for item in recommendations)
     assert all(item["n"] >= 8 for item in recommendations)
+    assert all("map_pool" in json.loads(path.read_text(encoding="utf-8")) for path in output.glob("teams/*/profile.json"))
     player_cards = json.loads((output / "teams" / "fake-alpha" / "fakemapa.json").read_text(encoding="utf-8"))["players"]
     assert 1 <= len(player_cards) <= 5
     assert all(card["n"] >= 8 for card in player_cards)
