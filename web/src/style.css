@@ -169,7 +169,7 @@
   .roster-cards { gap: 12px; }
   .roster-card { padding: 20px; }
   .roster-card h3 { color: var(--ink); font: 700 28px/1.1 'Barlow Condensed', sans-serif; }
-  .roster-card-head { display: flex; align-items: center; gap: 6px; }
+  .roster-card-head { display: flex; align-items: center; gap: 8px; }
   .roster-card-head .agent-badge { width: 30px; height: 30px; flex-basis: 30px; }
   .shared-operator .ability-icon, .player-brief-line .ability-icon { margin-right: 5px; vertical-align: middle; }
   .roster-card p { margin: 8px 0; }
@@ -1151,8 +1151,12 @@ main {
 .roster-card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
+}
+
+.roster-card-head .agent-badge + h3 {
+  margin-left: 4px;
 }
 
 .roster-card h3,
@@ -1842,6 +1846,7 @@ dialog p {
 .brief-map .legend-title, .brief-legend { margin: 8px 0 0; color: var(--ink-2); font-size: 12.5px; }
 .brief-notice { padding: 0; border: 0; color: var(--ink-2); font-size: 10.5px; }
 .brief-page .agent-badge, body.printing-player .agent-badge { display: inline-flex; width: 26px; height: 26px; flex: 0 0 26px; align-items: center; justify-content: center; border-radius: 50%; font: 700 11px 'Barlow Condensed', sans-serif; vertical-align: middle; }
+body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px; flex-basis: 30px; }
 
 @media screen {
   :root { --muted: var(--ink-2); }
@@ -1868,6 +1873,7 @@ dialog p {
   body.printing-player #app { padding: 10mm; }
   body.printing-player .print-player-target { padding: 20px; border: 0; border-radius: 14px; background: var(--face); color: var(--ink); font: 400 14px/1.4 Barlow, sans-serif; }
   body.printing-player .print-player-target h3 { margin: 0; font: 700 36px 'Barlow Condensed', sans-serif; }
+  body.printing-player .print-player-target .agent-badge + h3 { margin-left: 4px; }
   body.printing-player .print-player-target .roster-meta, body.printing-player .player-status, body.printing-player .player-brief-line strong { color: var(--ink-2); }
   body.printing-player .player-habit { padding: 12px; border-radius: 12px; background: var(--face-2); }
 }

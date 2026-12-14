@@ -133,6 +133,47 @@ test("three cards show their evidence in the new desktop grid", async ({ page })
 
 test("FlyQuest Red Haven shows the comparison and measured route on the map and brief", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    const prototype = CanvasRenderingContext2D.prototype;
+    const paths = new WeakMap<CanvasRenderingContext2D, { x: number; y: number }[]>();
+    const begin = prototype.beginPath;
+    const move = prototype.moveTo;
+    const line = prototype.lineTo;
+    const stroke = prototype.stroke;
+    const fill = prototype.fill;
+    const arc = prototype.arc;
+    const text = prototype.fillText;
+    prototype.beginPath = function () { paths.set(this, []); return begin.call(this); };
+    prototype.moveTo = function (x, y) { paths.get(this)?.push({ x, y }); return move.call(this, x, y); };
+    prototype.lineTo = function (x, y) { paths.get(this)?.push({ x, y }); return line.call(this, x, y); };
+    prototype.stroke = function (...args: Parameters<typeof stroke>) {
+      if (this.strokeStyle === "#ffffff" && this.lineWidth === 2.5) {
+        (this.canvas as any).routeCheck = { arrow: [...paths.get(this)!], markers: [] };
+      }
+      return stroke.apply(this, args);
+    } as typeof stroke;
+    prototype.fill = function (...args: Parameters<typeof fill>) {
+      const state = (this.canvas as any).routeCheck;
+      if (state && this.fillStyle === "#ffffff" && paths.get(this)?.length === 3) state.head = [...paths.get(this)!];
+      return fill.apply(this, args);
+    } as typeof fill;
+    prototype.arc = function (x, y, radius, ...rest) {
+      const state = (this.canvas as any).routeCheck;
+      if (state && radius === 8 && !state.ring) state.ring = { x, y };
+      if (state && radius === 13 && !state.disc) state.disc = { x, y };
+      if (state && radius === 11) state.markers.push({ x, y });
+      return arc.call(this, x, y, radius, ...rest);
+    };
+    prototype.fillText = function (value, x, y, maxWidth) {
+      const state = (this.canvas as any).routeCheck;
+      if (state && this.textBaseline === "middle" && this.textAlign === "left") {
+        const box = { left: x, right: x + Math.min(this.measureText(value).width, maxWidth ?? Infinity), top: y - 8, bottom: y + 8 };
+        if (!state.routeLabel) state.routeLabel = box;
+        else if (value.startsWith("Cast from:")) state.castLabel = box;
+      }
+      return maxWidth === undefined ? text.call(this, value, x, y) : text.call(this, value, x, y, maxWidth);
+    };
+  });
   await page.goto("/?team=flyquest-red&map=haven");
   const first = page.locator(".today-section .today-card").first();
   await expect(first.locator(".today-line")).toContainText("cast from");
@@ -143,11 +184,52 @@ test("FlyQuest Red Haven shows the comparison and measured route on the map and 
   await expect(page.locator(".map-legend")).toContainText("→ route in: most common attacker move into the spot");
   await expect(page.locator(".map-legend .marker-key-symbol")).toHaveCSS("color", "rgb(212, 255, 63)");
   await expect(page.locator(".map-legend .route-key-symbol")).toHaveCSS("color", "rgb(255, 255, 255)");
+  const checkGeometry = async (selector: string) => {
+    const { state, width, height } = await page.locator(selector).evaluate((canvas: HTMLCanvasElement) => ({
+      state: (canvas as any).routeCheck, width: canvas.getBoundingClientRect().width, height: canvas.getBoundingClientRect().height,
+    }));
+    expect(state).toBeTruthy();
+    const [tail, tip] = state.arrow;
+    expect(Math.hypot(tip.x - tail.x, tip.y - tail.y)).toBeGreaterThanOrEqual(44);
+    expect(Math.hypot(tip.x - state.ring.x, tip.y - state.ring.y)).toBeCloseTo(10);
+    expect(state.head).toHaveLength(3);
+    expect(state.head[0]).toEqual(tip);
+    expect((state.disc.x - state.ring.x) * (tip.x - tail.x) + (state.disc.y - state.ring.y) * (tip.y - tail.y)).toBeGreaterThan(0);
+    const dx = tip.x - tail.x;
+    const dy = tip.y - tail.y;
+    expect(Math.max((state.routeLabel.left - tail.x) * dx, (state.routeLabel.right - tail.x) * dx)
+      + Math.max((state.routeLabel.top - tail.y) * dy, (state.routeLabel.bottom - tail.y) * dy)).toBeLessThan(0);
+    const disc = { left: state.disc.x - 13, right: state.disc.x + 13, top: state.disc.y - 13, bottom: state.disc.y + 13 };
+    const boxes = [state.routeLabel, state.castLabel, disc];
+    for (let i = 0; i < boxes.length; i += 1) {
+      const a = boxes[i];
+      expect(a).toBeTruthy();
+      for (const b of boxes.slice(i + 1)) expect(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom).toBe(true);
+      for (let step = 0; step <= 100; step += 1) {
+        const x = tail.x + (tip.x - tail.x) * step / 100;
+        const y = tail.y + (tip.y - tail.y) * step / 100;
+        expect(x < a.left - 1.25 || x > a.right + 1.25 || y < a.top - 1.25 || y > a.bottom + 1.25).toBe(true);
+      }
+    }
+    for (const box of boxes.slice(0, 2)) {
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(width);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(height);
+      for (const marker of state.markers) {
+        const x = Math.max(box.left, Math.min(marker.x, box.right));
+        const y = Math.max(box.top, Math.min(marker.y, box.bottom));
+        expect(Math.hypot(marker.x - x, marker.y - y)).toBeGreaterThanOrEqual(11);
+      }
+    }
+  };
+  await checkGeometry("#map-canvas");
   console.log("FlyQuest Red · Haven:", await first.locator(".today-line").innerText(), "|", await first.locator(".today-metric").innerText(), "|", await first.locator(".utility-route").innerText());
   const route = await first.locator(".utility-route").innerText();
   await page.goto("/?view=brief&team=flyquest-red&map=haven");
   await expect(page.locator(".brief-card .utility-route").first()).toHaveText(route);
   await expect(page.locator("#brief-map")).toHaveAttribute("data-route", "true");
+  await checkGeometry("#brief-map");
   await expect(page.locator(".brief-legend")).toContainText("◎ cast from: where the player stood when casting");
 });
 

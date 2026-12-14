@@ -62,6 +62,19 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await expect(cards.first().getByLabel("Goal start")).toHaveValue("2025-08-31");
   await expect(cards.first()).toContainText("Data through 2025-04-12");
   await expect(cards.first().locator(".roster-card-head .agent-badge")).toHaveCount(2);
+  const header = cards.first().locator(".roster-card-head");
+  const checkHeader = async () => {
+    const boxes = await header.locator(".agent-badge, h3").evaluateAll((elements) => elements.map((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    }));
+    const head = (await header.boundingBox())!;
+    expect(boxes[0].x - head.x).toBeCloseTo(0, 0);
+    expect(boxes[1].x - boxes[0].x - boxes[0].width).toBeCloseTo(8, 0);
+    expect(boxes[2].x - boxes[1].x - boxes[1].width).toBeCloseTo(12, 0);
+    expect(Math.abs(boxes[2].y + boxes[2].height / 2 - boxes[0].y - boxes[0].height / 2)).toBeLessThan(1);
+  };
+  await checkHeader();
   await page.evaluate(() => {
     document.body.classList.add("printing-player");
     document.querySelector(".roster-card")!.classList.add("print-player-target");
@@ -70,6 +83,7 @@ test("player cards show the selected-map plan, sampled status and habit date", a
   await expect(cards.first().locator(".roster-card-head .agent-badge").first()).toBeVisible();
   await expect(cards.first()).toHaveCSS("background-color", "rgb(23, 23, 26)");
   await expect(cards.first().locator("h3")).toHaveCSS("font-size", "36px");
+  await checkHeader();
   const pdf = await page.pdf({ printBackground: true });
   expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).toHaveLength(1);
 });

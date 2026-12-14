@@ -1,8 +1,45 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MapData } from "./data";
-import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, placeMarkers, routeCallout } from "./map";
+import { densityColors, densityLegendLabels, densityThresholds, drawMap, mapRenderMode, placeMarkers, routeCallout, routeGeometry } from "./map";
 
 describe("map canvas", () => {
+  it("keeps route labels, disc and arrow separated in both directions and near edges", () => {
+    const cases = [
+      { spot: { x: 300, y: 180 }, origin: { x: 250, y: 145 } },
+      { spot: { x: 300, y: 180 }, origin: { x: 380, y: 180 } },
+      { spot: { x: 10, y: 90 }, origin: { x: 8, y: 90 } },
+      { spot: { x: 500, y: 10 }, origin: { x: 500, y: 10 } },
+    ];
+    for (const { spot, origin } of cases) {
+      const { direction, tip, tail, disc, discBox, routeLabel, castLabel } = routeGeometry(570, 340, spot, origin, 70, 145);
+      expect((disc.x - spot.x) * direction.x + (disc.y - spot.y) * direction.y).toBeCloseTo(23);
+      expect(Math.hypot(tip.x - tail.x, tip.y - tail.y)).toBeGreaterThanOrEqual(44);
+      expect(Math.hypot(spot.x - tip.x, spot.y - tip.y)).toBeCloseTo(10);
+      if (spot.x === 300) {
+        const furthestAlong = Math.max((routeLabel.left - tail.x) * direction.x, (routeLabel.right - tail.x) * direction.x)
+          + Math.max((routeLabel.top - tail.y) * direction.y, (routeLabel.bottom - tail.y) * direction.y);
+        expect(furthestAlong).toBeLessThan(0);
+      }
+      const boxes = [routeLabel, castLabel, discBox];
+      for (let i = 0; i < boxes.length; i += 1) {
+        const a = boxes[i];
+        for (const b of boxes.slice(i + 1)) {
+          expect(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom).toBe(true);
+        }
+        for (let step = 0; step <= 100; step += 1) {
+          const x = tail.x + (tip.x - tail.x) * step / 100;
+          const y = tail.y + (tip.y - tail.y) * step / 100;
+          expect(x < a.left - 1.25 || x > a.right + 1.25 || y < a.top - 1.25 || y > a.bottom + 1.25).toBe(true);
+        }
+      }
+      for (const box of [routeLabel, castLabel]) {
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(570);
+        expect(box.top).toBeGreaterThanOrEqual(0);
+        expect(box.bottom).toBeLessThanOrEqual(340);
+      }
+    }
+  });
   it("places markers clear of callout labels and each other within the canvas", () => {
     const markers = [{ u: 0.5, v: 0.5 }, { u: 0.5, v: 0.5 }, { u: 0, v: 0 }];
     const boxes = [{ left: 80, right: 120, top: 90, bottom: 110 }];
@@ -140,10 +177,15 @@ describe("map canvas", () => {
     expect(Math.hypot(edgeTip[0] - edgeTail[0], edgeTip[1] - edgeTail[1])).toBeGreaterThanOrEqual(44);
     vi.stubGlobal("Path2D", class {});
     drawMap(canvas, data, { ...route, ability: "turret" });
-    expect(context.arc).toHaveBeenCalledWith(215, 120, 13, 0, Math.PI * 2);
-    expect(context.translate).toHaveBeenCalledWith(207, 112);
+    const layout = routeGeometry(320, 200, { x: 192, y: 120 }, { x: 80, y: 70 }, 30, 30);
+    expect(context.arc).toHaveBeenCalledWith(layout.disc.x, layout.disc.y, 13, 0, Math.PI * 2);
+    expect(context.translate).toHaveBeenCalledWith(layout.disc.x - 8, layout.disc.y - 8);
     expect(context.scale).toHaveBeenCalledWith(2 / 3, 2 / 3);
-    expect(context.fillText).toHaveBeenCalledWith("Cast from: A Site", 203, 105);
+    expect(context.fillText).toHaveBeenCalledWith("Cast from: A Site", layout.castLabel.left, layout.castLabel.top + 8, 30);
+    vi.mocked(context.arc).mockClear();
+    drawMap(canvas, { ...data, callouts: [{ name: "A Main", u: 0.9, v: 0.6 }] }, { ...route, ability: "turret" });
+    const disc = vi.mocked(context.arc).mock.calls.find((call) => call[2] === 13)!;
+    expect(disc[0]).toBeLessThan(192);
     vi.stubGlobal("Path2D", undefined);
     vi.mocked(context.lineTo).mockClear();
     drawMap(canvas, data, { ...route, approach: "Missing" });

@@ -43,6 +43,66 @@ export function densityLegendLabels(thresholds: number[]): string[] {
   });
 }
 
+type Point = { x: number; y: number };
+type Box = { left: number; right: number; top: number; bottom: number };
+
+/** Lay out a route and its labels in canvas pixels. */
+export function routeGeometry(width: number, height: number, spot: Point, origin: Point, zoneWidth: number, castWidth: number) {
+  const distance = Math.hypot(spot.x - origin.x, spot.y - origin.y);
+  let angle = distance ? Math.atan2(spot.y - origin.y, spot.x - origin.x) : spot.x < width / 2 ? Math.PI : 0;
+  if (distance < 54) {
+    const x = spot.x - Math.cos(angle) * 54;
+    const y = spot.y - Math.sin(angle) * 54;
+    if (x < 4 || x > width - 4 || y < 4 || y > height - 4) angle += Math.PI;
+  }
+  const direction = { x: Math.cos(angle), y: Math.sin(angle) };
+  const tip = { x: spot.x - direction.x * 10, y: spot.y - direction.y * 10 };
+  const tail = distance >= 54 ? origin : { x: tip.x - direction.x * 44.01, y: tip.y - direction.y * 44.01 };
+  const disc = { x: spot.x + direction.x * 23, y: spot.y + direction.y * 23 };
+  const discBox = { left: disc.x - 13, right: disc.x + 13, top: disc.y - 13, bottom: disc.y + 13 };
+  const overlaps = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const crossesArrow = (box: Box) => {
+    let low = 0;
+    let high = 1;
+    for (const [start, delta, min, max] of [
+      [tail.x, tip.x - tail.x, box.left - 7, box.right + 7],
+      [tail.y, tip.y - tail.y, box.top - 7, box.bottom + 7],
+    ]) {
+      if (Math.abs(delta) < 1e-9) {
+        if (start < min || start > max) return false;
+      } else {
+        const first = (min - start) / delta;
+        const second = (max - start) / delta;
+        low = Math.max(low, Math.min(first, second));
+        high = Math.min(high, Math.max(first, second));
+      }
+    }
+    return low <= high;
+  };
+  const perpendicular = { x: -direction.y, y: direction.x };
+  const placeLabel = (anchor: Point, textWidth: number, directions: Point[], occupied: Box[]): Box => {
+    const boxWidth = Math.min(textWidth, Math.max(0, width - 8));
+    const boxHeight = 16;
+    const candidates: Box[] = [];
+    for (const extra of [0, 12, 24, 40, 64, 96]) {
+      for (const vector of directions) {
+        const offset = Math.abs(vector.x) * boxWidth / 2 + Math.abs(vector.y) * boxHeight / 2 + 9 + extra;
+        const left = Math.max(4, Math.min(width - 4 - boxWidth, anchor.x + vector.x * offset - boxWidth / 2));
+        const top = Math.max(4, Math.min(height - 4 - boxHeight, anchor.y + vector.y * offset - boxHeight / 2));
+        candidates.push({ left, right: left + boxWidth, top, bottom: top + boxHeight });
+      }
+    }
+    return candidates.find((box) => !crossesArrow(box) && !occupied.some((other) => overlaps(box, other))) ?? candidates[0];
+  };
+  const routeLabel = placeLabel(tail, zoneWidth, [
+    { x: -direction.x, y: -direction.y }, perpendicular, { x: -perpendicular.x, y: -perpendicular.y },
+  ], [discBox]);
+  const castLabel = placeLabel(spot, castWidth, [
+    perpendicular, { x: -perpendicular.x, y: -perpendicular.y },
+  ], [discBox, routeLabel]);
+  return { direction, tip, tail, disc, discBox, routeLabel, castLabel };
+}
+
 /** Place numbered circles without covering labels, site badges, or other circles. */
 export function placeMarkers(
   markers: readonly { u: number; v: number }[],
@@ -153,33 +213,26 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       }
     }
     const origin = routeCallout(data, selected);
-    if (origin && layer.spot) {
-      const endX = layer.spot.u * width;
-      const endY = layer.spot.v * height;
-      const originX = origin.u * width;
-      const originY = origin.v * height;
-      const distance = Math.hypot(endX - originX, endY - originY);
-      let angle = distance ? Math.atan2(endY - originY, endX - originX) : endX < width / 2 ? Math.PI : 0;
-      if (distance < 54) {
-        const extendedX = endX - Math.cos(angle) * 54;
-        const extendedY = endY - Math.sin(angle) * 54;
-        if (extendedX < 4 || extendedX > width - 4 || extendedY < 4 || extendedY > height - 4) angle += Math.PI;
-      }
-      const tipX = endX - Math.cos(angle) * 10;
-      const tipY = endY - Math.sin(angle) * 10;
-      const startX = distance >= 54 ? originX : tipX - Math.cos(angle) * 44;
-      const startY = distance >= 54 ? originY : tipY - Math.sin(angle) * 44;
+    const zone = selected.approach ?? origin?.name ?? "";
+    const spotLabel = layer.spot && (["c", "p_util"].includes(selected.feature ?? "") ? `Cast from: ${layer.spot.name}` : layer.spot.name);
+    context.font = "600 13px Barlow, sans-serif";
+    const geometry = origin && layer.spot && spotLabel ? routeGeometry(width, height,
+      { x: layer.spot.u * width, y: layer.spot.v * height }, { x: origin.u * width, y: origin.v * height },
+      context.measureText(zone).width, context.measureText(spotLabel).width) : undefined;
+    if (geometry) {
+      const { tail, tip, direction, routeLabel } = geometry;
+      const angle = Math.atan2(direction.y, direction.x);
       context.beginPath();
-      context.moveTo(startX, startY);
-      context.lineTo(tipX, tipY);
+      context.moveTo(tail.x, tail.y);
+      context.lineTo(tip.x, tip.y);
       context.strokeStyle = "#FFFFFF";
       context.lineWidth = 2.5;
       context.lineCap = "round";
       context.stroke();
       context.beginPath();
-      context.moveTo(tipX, tipY);
-      context.lineTo(tipX - 12 * Math.cos(angle - Math.PI / 6), tipY - 12 * Math.sin(angle - Math.PI / 6));
-      context.lineTo(tipX - 12 * Math.cos(angle + Math.PI / 6), tipY - 12 * Math.sin(angle + Math.PI / 6));
+      context.moveTo(tip.x, tip.y);
+      context.lineTo(tip.x - 12 * Math.cos(angle - Math.PI / 6), tip.y - 12 * Math.sin(angle - Math.PI / 6));
+      context.lineTo(tip.x - 12 * Math.cos(angle + Math.PI / 6), tip.y - 12 * Math.sin(angle + Math.PI / 6));
       context.closePath();
       context.fillStyle = "#FFFFFF";
       context.fill();
@@ -187,9 +240,8 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.textAlign = "left";
       context.textBaseline = "middle";
       context.fillStyle = "rgba(244,244,246,.75)";
-      const zone = selected.approach ?? origin.name ?? "";
-      const labelWidth = context.measureText(zone).width;
-      context.fillText(zone, Math.max(4, Math.min(width - labelWidth - 4, startX)), Math.max(9, Math.min(height - 9, startY - 10)));
+      labelBoxes.push({ left: routeLabel.left - 3, right: routeLabel.right + 3, top: routeLabel.top - 3, bottom: routeLabel.bottom + 3 });
+      context.fillText(zone, routeLabel.left, routeLabel.top + 8, routeLabel.right - routeLabel.left);
     }
     if (layer.spot) {
       const spotX = layer.spot.u * width;
@@ -203,12 +255,13 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.stroke();
       if (selected.ability && typeof Path2D !== "undefined") {
         const kind = abilityIconKind(selected.ability);
+        const disc = geometry?.disc ?? { x: spotX + 23, y: spotY };
         context.beginPath();
-        context.arc(spotX + 23, spotY, 13, 0, Math.PI * 2);
+        context.arc(disc.x, disc.y, 13, 0, Math.PI * 2);
         context.fillStyle = "#0B0B0D";
         context.fill();
         context.save();
-        context.translate(spotX + 15, spotY - 8);
+        context.translate(disc.x - 8, disc.y - 8);
         context.scale(2 / 3, 2 / 3);
         context.strokeStyle = abilityColors[kind];
         context.lineWidth = 2;
@@ -221,11 +274,17 @@ export function drawMap(canvas: HTMLCanvasElement, data: MapData, selected?: Map
       context.textAlign = "left";
       context.textBaseline = "bottom";
       context.fillStyle = "rgba(244,244,246,.75)";
-      const spotLabel = ["c", "p_util"].includes(selected?.feature ?? "") ? `Cast from: ${layer.spot.name}` : layer.spot.name;
-      const labelX = Math.min(width - 4, spotX + 11);
-      const labelY = selected.ability ? spotY >= 27 ? spotY - 15 : spotY + 28 : Math.max(12, spotY - 5);
-      labelBoxes.push({ left: labelX - 3, right: labelX + context.measureText(spotLabel).width + 3, top: labelY - 13, bottom: labelY + 3 });
-      context.fillText(spotLabel, labelX, labelY);
+      if (geometry && spotLabel) {
+        const { castLabel } = geometry;
+        labelBoxes.push({ left: castLabel.left - 3, right: castLabel.right + 3, top: castLabel.top - 3, bottom: castLabel.bottom + 3 });
+        context.textBaseline = "middle";
+        context.fillText(spotLabel, castLabel.left, castLabel.top + 8, castLabel.right - castLabel.left);
+      } else if (spotLabel) {
+        const labelX = Math.min(width - 4, spotX + 11);
+        const labelY = selected.ability ? spotY >= 27 ? spotY - 15 : spotY + 28 : Math.max(12, spotY - 5);
+        labelBoxes.push({ left: labelX - 3, right: labelX + context.measureText(spotLabel).width + 3, top: labelY - 13, bottom: labelY + 3 });
+        context.fillText(spotLabel, labelX, labelY);
+      }
     }
   }
 
