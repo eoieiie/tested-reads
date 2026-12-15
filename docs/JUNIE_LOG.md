@@ -1,11 +1,13 @@
 # Junie log
 
 This project was built with Junie CLI run headless from task files, following the rules in `.junie/AGENTS.md`.
-Each run must pass build, pytest, Vitest, Playwright and the public-text check before it is committed.
+Runs end on a finish line (build, pytest, test-diff guard, Vitest, Playwright and the public-text check);
+a chain script commits only when every check passes and writes the results into the commit message as a verify line.
 
 - Junie commits: 87 of 110 repository commits through the last Junie commit
 - First and last Junie commit dates: 2026-12-06 / 2026-12-15
-- Junie commits with a verify line: 62
+- Junie commits with a verify line: 64
+- Junie commits whose message notes a step done by hand: 2
 - pytest passed, first / latest: 176 / 279
 - Vitest passed, first / latest: 37 / 132
 - Playwright passed, first / latest: 17 / 136
@@ -90,9 +92,9 @@ Each run must pass build, pytest, Vitest, Playwright and the public-text check b
 | 2026-12-14 | 5526156 | Brief map ability disc drawn above the cast-from leader | 256 | functions 236->236, asserts 1276->1276, deleted files 0 | 113 | 106 | rc 0 |
 | 2026-12-15 | 0e7afbc | Round context extraction, ultimate slots and situation round cells with an additive export check | 262 | functions 236->242, asserts 1276->1305, deleted files 0 | 113 | 106 | rc 0 |
 | 2026-12-15 | 876fb0a | Left page menu with live counts, big key numbers on the first page and an Attack plan page | 262 | functions 242->242, asserts 1305->1305, deleted files 0 | 115 | 113 | rc 0 |
-| 2026-12-15 | 1cd1ed6 | Context job and situation, map pool, veto and composition aggregates exported as new keys | - | - | - | - | - |
+| 2026-12-15 | 1cd1ed6 | Context job and situation, map pool, veto and composition aggregates exported as new keys | 270 | functions 242->250, asserts 1305->1341, deleted files 0 | 115 | 113 | rc 0 |
 | 2026-12-15 | 2e756db | Situations page with live counts by side, round, buy, score and ultimates, saved situations, map pool and compositions | 271 | functions 250->251, asserts 1341->1342, deleted files 0 | 120 | 116 | rc 0 |
-| 2026-12-15 | c0b8c5b | Map drawn as a smooth walkable shape with site zones instead of grid dots | - | - | - | - | - |
+| 2026-12-15 | c0b8c5b | Map drawn as a smooth walkable shape with site zones instead of grid dots | 271 | functions 251->251, asserts 1342->1342, deleted files 0 | 124 | 118 | rc 0 |
 | 2026-12-15 | 3c42508 | Smooth site zones, clear site labels, fewer map islands and a compact map pool | 271 | functions 251->251, asserts 1342->1342, deleted files 0 | 126 | 120 | rc 0 |
 | 2026-12-15 | bdd3963 | Use today keeps titles, rates and buttons on one line at 1440 and 1280 with the map under the cards | 271 | functions 251->251, asserts 1342->1342, deleted files 0 | 126 | 123 | rc 0 |
 | 2026-12-15 | ffb4ef3 | Key number and round counts name what they measure and over which matches | 272 | functions 251->252, asserts 1342->1351, deleted files 0 | 127 | 125 | rc 0 |

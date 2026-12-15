@@ -150,3 +150,18 @@ def test_cli_default_output_and_readme_expectations(tmp_path: Path) -> None:
     assert "tools/check_tests_diff.py" in section and "tests only move forward" in section
     assert "docs/JUNIE_LOG.md" in section and "tools/junie_log.py" in section
     assert "date, title and check results" in section
+
+def test_inline_verify_after_a_hand_note_is_parsed_and_counted(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    commit(tmp_path, "[junie] Chain run", "verify: == pytest rc=0 5 passed in 1s", 1)
+    commit(tmp_path, "[junie] Hand run", (
+        "Run hit the time limit; verify run by hand. verify: == pytest rc=0 7 passed in 1s "
+        "== vitest rc=0 Tests 3 passed == playwright rc=0 2 passed == public_text rc=0"
+    ), 2)
+    commits = read_commits(tmp_path)
+    assert [c.verified for c in commits] == [True, True]
+    assert [c.hand_step for c in commits] == [False, True]
+    assert commits[1].checks == ("7", "-", "3", "2", "rc 0")
+    text = render_log(tmp_path, commits)
+    assert "- Junie commits with a verify line: 2" in text
+    assert "- Junie commits whose message notes a step done by hand: 1" in text

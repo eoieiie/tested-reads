@@ -16,6 +16,7 @@ class Commit(NamedTuple):
     hash: str
     title: str
     verified: bool
+    hand_step: bool
     checks: tuple[str, str, str, str, str]
 
 
@@ -58,11 +59,13 @@ def read_commits(repo: Path) -> list[Commit]:
         date, commit_hash, subject, body = fields[index:index + 4]
         if not subject.startswith("[junie]"):
             continue
-        verify = next((line for line in body.splitlines() if line.startswith("verify:")), None)
+        verify = next((line[line.index("verify:"):] for line in body.splitlines() if "verify:" in line), None)
+        hand_step = re.search(r"\bby hand\b|\bhand fix\b", body, re.IGNORECASE) is not None
         title = subject[len("[junie]"):].removeprefix(" ")
         title = re.sub(r"[^\x20-\x7e·]+", "?", title)
         title = title.replace("\\", "\\\\").replace("|", "\\|")
-        commits.append(Commit(date, commit_hash, title, verify is not None, parse_verify(verify or "")))
+        commits.append(Commit(date, commit_hash, title, verify is not None, hand_step,
+                              parse_verify(verify or "")))
     return commits
 
 
@@ -82,11 +85,13 @@ def render_log(repo: Path, commits: list[Commit]) -> str:
         "# Junie log",
         "",
         "This project was built with Junie CLI run headless from task files, following the rules in `.junie/AGENTS.md`.",
-        "Each run must pass build, pytest, Vitest, Playwright and the public-text check before it is committed.",
+        "Runs end on a finish line (build, pytest, test-diff guard, Vitest, Playwright and the public-text check);",
+        "a chain script commits only when every check passes and writes the results into the commit message as a verify line.",
         "",
         f"- Junie commits: {len(commits)} of {count} repository commits through the last Junie commit",
         f"- First and last Junie commit dates: {dates[0]} / {dates[1]}",
         f"- Junie commits with a verify line: {sum(commit.verified for commit in commits)}",
+        f"- Junie commits whose message notes a step done by hand: {sum(commit.hand_step for commit in commits)}",
         f"- pytest passed, first / latest: {first_latest[0]}",
         f"- Vitest passed, first / latest: {first_latest[2]}",
         f"- Playwright passed, first / latest: {first_latest[3]}",
