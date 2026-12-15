@@ -3,13 +3,13 @@
 This project was built with Junie CLI run headless from task files, following the rules in `.junie/AGENTS.md`.
 Each run must pass build, pytest, Vitest, Playwright and the public-text check before it is committed.
 
-- Junie commits: 86 of 107 repository commits through the last Junie commit
+- Junie commits: 87 of 110 repository commits through the last Junie commit
 - First and last Junie commit dates: 2026-12-06 / 2026-12-15
-- Junie commits with a verify line: 61
-- pytest passed, first / latest: 176 / 274
-- Vitest passed, first / latest: 37 / 130
-- Playwright passed, first / latest: 17 / 133
-- Latest tests diff: functions 254->254, asserts 1373->1373, deleted files 0
+- Junie commits with a verify line: 62
+- pytest passed, first / latest: 176 / 279
+- Vitest passed, first / latest: 37 / 132
+- Playwright passed, first / latest: 17 / 136
+- Latest tests diff: functions 259->259, asserts 1394->1394, deleted files 0
 - Regenerate: `python tools/junie_log.py`
 
 | Date | Hash | Title | pytest passed | tests diff | Vitest passed | Playwright passed | public text |
@@ -100,3 +100,4 @@ Each run must pass build, pytest, Vitest, Playwright and the public-text check b
 | 2026-12-15 | 93920b0 | Each page names the matches behind its numbers and the Operator menu number is labelled main holder | 274 | functions 254->254, asserts 1373->1373, deleted files 0 | 129 | 132 | rc 0 |
 | 2026-12-15 | 3a81fc5 | Read cards show their matches out of the page's matches | 274 | functions 254->254, asserts 1373->1373, deleted files 0 | 130 | 132 | rc 0 |
 | 2026-12-15 | d9986f3 | Reads name the area around the cast spot, habit rate and match test are named apart, and other-map counts name their map | 274 | functions 254->254, asserts 1373->1373, deleted files 0 | 130 | 133 | rc 0 |
+| 2026-12-15 | 48cc706 | Read counts name their rounds, the first page ties its match test to today's cards, and Rounds to watch opens the read in the player brief | 279 | functions 259->259, asserts 1394->1394, deleted files 0 | 132 | 136 | rc 0 |
