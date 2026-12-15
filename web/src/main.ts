@@ -242,7 +242,7 @@ if (mount) {
     const open = noteEditorKey === key;
     const expanded = openCoachActions.has(key);
     const mark = [activeRating ? "Rated" : "", pinned ? "Pinned" : ""].filter(Boolean).join(" and ");
-    return `<div class="coach-controls"><button class="coach-toggle" data-action="coach-toggle" data-card-key="${escapeHtml(key)}" aria-label="Rate, pin or note" aria-expanded="${expanded}">Rate · Pin${mark ? ` <span class="coach-mark" aria-label="${mark}" title="${pinned ? "Pinned" : mark}">●</span>` : ""}</button>
+    return `<div class="coach-controls"><button class="coach-toggle" data-action="coach-toggle" data-card-key="${escapeHtml(key)}" aria-label="Rate, pin or note" aria-expanded="${expanded}">Rate · Pin${mark ? ` <span class="coach-mark" aria-label="${mark}" title="${pinned ? "Pinned" : mark}">✓</span>` : ""}</button>
     <div class="coach-card-actions" aria-label="Coach controls"${expanded ? "" : " hidden"}>
       <button class="coach-icon-button${activeRating === "useful" ? " active" : ""}" data-action="coach-rate" data-verdict="useful" data-card-key="${escapeHtml(key)}" aria-label="Useful" aria-pressed="${activeRating === "useful"}" title="Useful">✓ <span>Useful</span></button>
       <button class="coach-icon-button${activeRating === "not_useful" ? " active" : ""}" data-action="coach-rate" data-verdict="not_useful" data-card-key="${escapeHtml(key)}" aria-label="Not useful" aria-pressed="${activeRating === "not_useful"}" title="Not useful">× <span>Not useful</span></button>
@@ -610,9 +610,9 @@ if (mount) {
       s: "Heat: opponent attack plant locations at this site and buy",
       q: "Heat: selected opponent's positions 10 s after planting at this site",
     };
-    const mapMarkerLegend = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") ? "◎ cast from: where the player stood when casting" : "◎ selected position";
+    const mapMarkerLegend = ["c", "p_util"].includes(activeMapHighlight?.feature ?? "") ? "Cast from: where the player stood when casting" : "Selected position";
     const hasRoute = Boolean(routeCallout(mapData, activeMapHighlight ?? undefined));
-    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><div class="legend-row"><span class="map-key"><span class="marker-key-symbol">◎</span>${mapMarkerLegend.slice(1)}</span>${hasRoute ? '<span class="map-key"><span class="route-key-symbol">→</span> route in: most common attacker move into the spot</span>' : ""}<span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}<span class="legend-unit">${legendUnit}</span></span><span class="map-key">A B C sites</span></div></div>`;
+    const mapLegend = `<div class="map-legend" aria-label="Map legend"><span class="legend-title">${escapeHtml(legendTitle)}</span><div class="legend-row"><span class="map-key">${escapeHtml(mapMarkerLegend)}</span>${hasRoute ? '<span class="map-key">Route in: most common attacker move into the spot</span>' : ""}<span class="map-key">${escapeHtml(heatDescription[activeMapHighlight?.feature ?? ""] ?? "Background: aggregated player positions; select a read for its layer")}</span><span class="legend-steps">${densityLabels.map((label, step) => `<span class="legend-step"><i style="background:${densityColors[step]}"></i>${label}</span>`).join("")}<span class="legend-unit">${legendUnit}</span></span><span class="map-key">A B C sites</span></div></div>`;
     const ringLabel = activeMapHighlight?.layer?.spot?.name
       ?? (activeMapHighlight?.site ? `Site ${activeMapHighlight.site}` : activeMapHighlight?.zone ?? "");
     const mapLayerName = activeMapHighlight?.layer?.name ?? activeMapHighlight?.feature ?? "";
@@ -624,7 +624,7 @@ if (mount) {
       const topItem = briefItems[0];
       const isSelfScout = teamData.self_scout;
       const briefRenderMode = mapRenderMode(topItem?.layer?.cells.length ?? mapData.cells.length);
-      const selectedLegend = ["c", "p_util"].includes(topItem?.feature ?? "") ? "◎ cast from: where the player stood when casting" : "◎ selected position";
+      const selectedLegend = ["c", "p_util"].includes(topItem?.feature ?? "") ? "Cast from: where the player stood when casting" : "Selected position";
       const briefMapTitle = topItem && ["c", "p_util"].includes(topItem.feature) ? formatCardHeadline(topItem) : topItem?.layer?.name ?? "All player positions";
       const briefRoute = Boolean(topItem && routeCallout(mapData, { feature: topItem.feature, layer: topItem.layer, approach: topItem.approach?.zone }));
       const markers = briefItems.flatMap((item, index) => item.scope !== "other_map" && ["c", "p_util"].includes(item.feature) && item.layer?.spot
@@ -656,7 +656,7 @@ if (mount) {
       }).join("");
       mount.innerHTML = `<main class="brief-page">
         ${focusKey ? `<button class="text-button brief-back" data-action="back-to-today" data-item="${escapeHtml(focusKey)}">Back to Use today</button>` : ""}
-        <header class="brief-header">${appLogo()}<div class="brief-title"><span class="brief-brand">Tested Reads</span><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1></div><p class="selection-period">${escapeHtml(matchPeriod)}</p><button class="brief-print" data-action="print-brief">Print</button></header>
+        <header class="brief-header">${appLogo()}<div class="brief-title"><span class="brief-brand">Tested Reads</span><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1></div><p class="selection-period">${escapeHtml(matchPeriod)}</p><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}${coachProfile.situations?.length ? `<div class="brief-situations"><strong>Saved situations</strong>${coachProfile.situations.map(({ name, filter }) => { const sum = sumCells(teamData!.situations, filter); return `<div>${escapeHtml(name)} · ${sum.won} of ${sum.n} rounds${sum.n >= 8 ? ` · ${formatPercent(sum.won / sum.n)}` : ""}</div>`; }).join("")}</div>` : ""}</section>
           <section class="brief-map"><h2>Use today on the map</h2><div class="map-area brief-map-area"><canvas id="brief-map" data-render="${briefRenderMode}" data-route="${briefRoute}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><canvas id="brief-map-print" style="display:none" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas></div><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
         </div>

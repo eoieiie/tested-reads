@@ -32,7 +32,7 @@ for (const viewport of [
       if (viewport.width > 700) expect(Math.min(...boxes.map((box) => box.actionTop - box.top))).toBeGreaterThanOrEqual(0);
       await page.goto("/?view=brief&team=flyquest-red&map=haven");
       await expect(page.locator(".brief-card")).toHaveCount(2);
-      await expect(page.locator(".brief-stat").first()).toHaveText("Habit rate 63% vs league 20% · 48 of 76 rounds with an early Turret · 6 of 7 matches");
+      await expect(page.locator(".brief-stat").first()).toHaveText("Habit rate 63% vs league 20% · 48 of 76 defence rounds with an early Turret · 6 of 7 matches");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
       const layout = await page.locator(".brief-layout").evaluate((element) => ({ columns: getComputedStyle(element).gridTemplateColumns.split(" ").length }));
       if (viewport.width === 390) expect(layout.columns).toBe(1);

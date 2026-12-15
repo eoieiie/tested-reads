@@ -22,7 +22,7 @@ html body, html body *, html body *::before, html body *::after { font-family: B
   .feature-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 24px 0; }
   .feature-tile { position: relative; display: flex; min-width: 0; min-height: 145px; flex-direction: column; align-items: flex-start; gap: 5px; padding: 14px; border-radius: 12px; background: var(--face); color: var(--ink); text-align: left; }
   .feature-tile.active { background: var(--face-sel); }
-  .feature-tile.active::after { position: absolute; right: 14px; bottom: 0; left: 14px; height: 3px; border-radius: 3px; background: var(--hot); content: ''; }
+  .feature-tile.active strong { color: var(--hot); }
   .feature-tile strong { font-size: 32px; line-height: 1; }
   .tile-title { font-weight: 700; }
   .tile-caption { color: var(--ink-3); font-size: 12px; }
@@ -101,7 +101,7 @@ html body, html body *, html body *::before, html body *::after { font-family: B
   .today-card.selected { background: var(--face-sel); outline: none; }
   .today-card.selected .recommendation-plan, .today-card.selected .today-title-row:first-of-type { padding-right: 0; }
   .on-map-tag { top: 5px; right: 20px; padding: 0; background: none; color: var(--hot); font-size: 11px; }
-  .on-map-tag::before { content: '●'; margin-right: 4px; }
+  .on-map-tag { font-weight: 700; }
   .today-title-row { order: 1; flex-wrap: wrap; gap: 8px; }
   .ability-well { display: inline-flex; flex: 0 0 36px; width: 36px; height: 36px; justify-content: center; align-items: center; border-radius: 12px; background: var(--face-2); }
   .ability-icon { flex: 0 0 auto; }
@@ -162,7 +162,7 @@ html body, html body *, html body *::before, html body *::after { font-family: B
   .tabs { position: sticky; top: 24px; align-self: start; display: flex; min-height: 0; padding: 0; flex-direction: column; align-items: start; justify-content: start; gap: 12px; background: transparent; }
   .tab-button { display: block; flex: none; padding: 0; color: var(--ink-3); font: 600 16px Barlow, sans-serif; text-align: left; }
   .tab-button.active { color: var(--ink); }
-  .tab-button.active::after { position: static; display: block; width: 28px; height: 3px; margin-top: 6px; border-radius: 2px; background: var(--ink); }
+  .tab-button.active { font-weight: 800; }
   .tab-content { align-self: start; padding: 0; }
   .tab-content .today-card, .conclusion, .unvalidated-group, .recommendation-row.unvalidated-item { background: var(--face-2); color: var(--ink); }
   .today-pointer { color: var(--ink-2); }
@@ -187,7 +187,8 @@ html body, html body *, html body *::before, html body *::after { font-family: B
   .habit-row { grid-template-columns: minmax(160px, 1.5fr) minmax(64px, auto) auto auto minmax(125px, 1fr); gap: 12px; }
   .habit-select { color: var(--ink); font-size: 14px; }
   .habit-count, .operator-window-grid li strong { color: var(--ink); font: 700 24px/1 'Barlow Condensed', sans-serif; }
-  .status-chip { padding: 4px 8px; border-radius: 8px; background: var(--face); color: var(--ink-2); font-size: 12px; }
+  .status-chip { padding: 0; background: none; color: var(--ink-2); font-size: 13px; }
+  .status-chip.strong { font-weight: 700; }
   .status-chip.strong { color: var(--hot); }
   .status-chip.lean, .status-chip.changing, .changes-often { color: var(--ink-3); }
   .player-cards { gap: 8px; }
@@ -844,8 +845,6 @@ main {
   color: var(--muted);
   font-size: 9px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .rate-track {
@@ -1043,15 +1042,7 @@ main {
   font-weight: 650;
 }
 
-.tab-button.active::after {
-  position: absolute;
-  right: 7px;
-  bottom: -1px;
-  left: 7px;
-  height: 2px;
-  background: var(--accent);
-  content: "";
-}
+.tab-button.active { font-weight: 700; }
 
 .tab-content {
   min-height: 0;
@@ -1907,7 +1898,7 @@ dialog p {
 .brief-items { gap: 10px; }
 .brief-items h2, .brief-map h2 { margin: 0 0 4px; font: 700 20px 'Barlow Condensed', sans-serif; }
 .brief-card, .brief-card:last-child { padding: 16px; border: 0; border-radius: 14px; background: var(--face); break-inside: avoid; }
-.brief-card.brief-card-focus { border-left: 3px solid var(--hot) !important; }
+.brief-card.brief-card-focus { background: var(--face-sel) !important; }
 .brief-focus-tag { display: block; margin-bottom: 6px; color: var(--hot); font-size: 12px; font-weight: 600; }
 .brief-back { align-self: flex-start; }
 .brief-card-heading { display: flex; align-items: center; gap: 8px; }

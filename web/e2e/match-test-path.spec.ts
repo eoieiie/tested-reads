@@ -5,7 +5,7 @@ test("match test and evidence lead to a focused brief and back", async ({ page }
   await page.goto("/?team=flyquest-red&map=haven");
   const first = page.locator(".today-card").first();
   await expect(first.locator(".metric-value").first()).toHaveText("48 of 76");
-  await expect(first.locator(".metric-label").first()).toHaveText("rounds with an early Turret");
+  await expect(first.locator(".metric-label").first()).toHaveText("defence rounds with an early Turret");
   await expect(page.locator(".kpi-strip")).toContainText("match test ·");
   await expect(page.locator(".kpi-strip")).toContainText("2,308 rounds");
   const link = page.locator(".today-test-link");
@@ -24,7 +24,7 @@ test("match test and evidence lead to a focused brief and back", async ({ page }
   await expect(focused).toContainText("C Garage");
   await expect(focused).toContainText("From Rounds to watch");
   await expect(focused.locator(".brief-habit-label")).toHaveText("Habit rate");
-  await expect(focused).toHaveCSS("border-left-width", "3px");
+  await expect(focused).toHaveCSS("border-left-width", "0px");
   await page.getByRole("button", { name: "Back to Use today" }).click();
   await expect(page).not.toHaveURL(/view=brief/);
   await expect(page).toHaveURL(/watch=1/);

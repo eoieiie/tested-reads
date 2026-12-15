@@ -36,7 +36,7 @@ export function formatCardHeadline(item: RecommendationItem): string {
 export function formatRecommendationCount(item: RecommendationItem): { value: string; label: string } {
   return {
     value: `${item.k} of ${item.n}`,
-    label: item.feature === "f" ? "won" : item.feature === "c" && item.ability ? `rounds with an early ${featureLabel(item.ability)}` : "rounds",
+    label: item.feature === "f" ? "won" : item.feature === "c" && item.ability ? `defence rounds with an early ${featureLabel(item.ability)}` : "rounds",
   };
 }
 
