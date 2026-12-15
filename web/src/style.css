@@ -94,6 +94,7 @@ html body, html body *, html body *::before, html body *::after { font-family: B
   .first-screen-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: stretch; margin-top: 14px; }
   .today-section { min-width: 0; margin: 0; }
   .today-section > h1 { margin: 0 0 12px; font: 700 22px 'Barlow Condensed', sans-serif; }
+  .today-test-link { margin: 0 0 12px; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
   .today-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 16px; align-items: stretch; }
   .today-grid > .today-card:only-child { grid-column: 1 / -1; }
   .today-card { container-type: inline-size; gap: 0; padding: 22px 24px 20px; border-radius: 18px; background: var(--face); color: var(--ink); }
@@ -249,6 +250,7 @@ html body, html body *, html body *::before, html body *::after { font-family: B
   .habit-date-label, .habit-goal { color: var(--ink-3); }
   .habit-goal input, .player-habit button { padding: 9px 12px; background: var(--face-2); color: var(--ink); }
   .watch-panel { padding: 18px; border-radius: 12px; background: var(--face-2); }
+  .watch-brief-button { max-width: 100%; margin-top: 16px; padding: 10px 16px; border: 0; border-radius: 10px; background: var(--hot); color: var(--bg); font: 600 14px Barlow, sans-serif; white-space: normal; }
   .watch-head h2, .watch-match-header { color: var(--ink); font: 600 15px Barlow, sans-serif; }
   .watch-head button { background: var(--face); }
   .watch-row { padding: 8px 0; }
@@ -1905,12 +1907,16 @@ dialog p {
 .brief-items { gap: 10px; }
 .brief-items h2, .brief-map h2 { margin: 0 0 4px; font: 700 20px 'Barlow Condensed', sans-serif; }
 .brief-card, .brief-card:last-child { padding: 16px; border: 0; border-radius: 14px; background: var(--face); break-inside: avoid; }
+.brief-card.brief-card-focus { border-left: 3px solid var(--hot) !important; }
+.brief-focus-tag { display: block; margin-bottom: 6px; color: var(--hot); font-size: 12px; font-weight: 600; }
+.brief-back { align-self: flex-start; }
 .brief-card-heading { display: flex; align-items: center; gap: 8px; }
 .brief-card-heading .ability-well { display: inline-flex; width: 36px; height: 36px; flex: 0 0 36px; align-items: center; justify-content: center; border-radius: 12px; }
 .brief-card-number { display: inline-flex; width: 26px; height: 26px; flex: 0 0 26px; align-items: center; justify-content: center; border-radius: 50%; background: var(--hot); color: var(--bg); font: 700 16px 'Barlow Condensed', sans-serif; }
 .brief-card h3 { flex: 1; min-width: 0; margin: 0; color: var(--ink); font: 600 16px/1.25 Barlow, sans-serif; }
 .brief-card p { margin: 6px 0 0; font-size: 14px; line-height: 1.35; }
 .brief-card .brief-stat { color: var(--ink-2); font-weight: 400; }
+.brief-habit-label { display: block; color: var(--ink-2); font-size: 12px; }
 .brief-rate-line { white-space: nowrap; }
 .brief-rate { color: var(--hot); font: 700 48px/1 'Barlow Condensed', sans-serif; }
 .brief-comparison { font: 600 20px 'Barlow Condensed', sans-serif; }
@@ -1982,7 +1988,7 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-rate { font-size: 32pt; }
   .brief-items:has(> .brief-card:nth-of-type(3):last-of-type) .brief-count { font-size: 8.5pt; }
   .brief-notice { margin-top: auto; font-size: 8.5pt; }
-  .brief-print { display: none; }
+  .brief-print, .brief-back { display: none; }
   .brief-page *, body.printing-player * { border: 0; }
   .brief-card-number { color: var(--bg); }
   .brief-page .app-logo rect { fill: var(--hot); }

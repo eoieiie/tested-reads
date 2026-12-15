@@ -147,10 +147,19 @@ export function formatFirstScreenTest(results?: Partial<Record<GroupName, Public
       || result.hit_rate <= result.baseline_rate || result.difference_interval[0] === null
       || result.difference_interval[0] <= 0 || result.difference_interval[1] === null) return [];
     const selected = result.selected_cards ?? (result.excluded_no_casts === undefined ? undefined : result.cards + result.excluded_no_casts);
-    const eligible = selected === undefined ? "" : `; ${formatCount(result.cards)} of ${formatCount(selected)} first-screen cards had an eligible cast in the latest match`;
+    const eligible = selected === undefined ? "" : `; ${formatCount(result.cards)} of ${formatCount(selected)} Use today cards had an eligible cast in the latest match`;
     return [`${label}: ${(result.hit_rate * 100).toFixed(1)}% versus ${(result.baseline_rate * 100).toFixed(1)}% league baseline, ${formatPp(result.difference * 100)} (95% CI ${formatPp(result.difference_interval[0] * 100)} to ${formatPp(result.difference_interval[1] * 100)})${eligible}`];
   });
-  return groups.length ? `First-screen test: Use today cards picked from earlier matches held in the team's latest match: ${groups.join("; ")}.` : "";
+  return groups.length ? `Match test of the Use today reads (picked from earlier matches, scored in each team's latest match): ${groups.join("; ")}.` : "";
+}
+
+/** Link the selected group's on-map cards to their eligible match test. */
+export function formatTodayTestLink(results: Partial<Record<GroupName, PublicCardTest>> | undefined, group: GroupName): string {
+  const result = results?.[group]?.use_today;
+  const onMap = result?.use_today_by_kind?.utility_on_map;
+  if (!result || typeof onMap !== "number" || !Number.isFinite(onMap) || !formatFirstScreenTest({ [group]: results?.[group] })) return "";
+  const label = group === "gc" ? "Game Changers" : "VCT";
+  return `Match test of the Use today reads, ${label}: ${formatPercent(result.hit_rate, 1)} vs league ${formatPercent(result.baseline_rate, 1)}, ${formatCount(result.cards)} of ${formatCount(onMap)} on-map utility cards scored in each team's latest match.`;
 }
 
 /** Describe the denominator and scoring scope even when no rate passes the headline threshold. */

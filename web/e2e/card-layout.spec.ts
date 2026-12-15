@@ -77,7 +77,7 @@ test("desktop card details, controls, pickers and analysis panel follow the matc
   await expect(also.locator(".also-title")).toHaveCSS("font-weight", "600");
   await also.locator(".also-rate").evaluate((element) => { element.textContent = "100%"; });
   expect((await also.locator(".also-rate").boundingBox())!.x + (await also.locator(".also-rate").boundingBox())!.width).toBeLessThanOrEqual((await also.locator(".also-copy").boundingBox())!.x);
-  await expect(card.locator(".metric-count")).toHaveText(" · 8 of 10 rounds · 6 of 7 matches");
+  await expect(card.locator(".metric-count")).toHaveText(" · 8 of 10 rounds with an early Alarmbot · 6 of 7 matches");
   await expect(card.locator(".metric-value")).toHaveText(["8 of 10", "6"]);
   await expect(card.locator(".metric-value").first()).toHaveCSS("font-size", "19px");
   await expect(card.locator('.metric-count [aria-hidden="true"]')).toHaveCount(2);
@@ -238,7 +238,7 @@ test("FlyQuest Red Haven shows the comparison and measured route on the map and 
   const first = page.locator(".today-section .today-card").first();
   await expect(first.locator(".today-line")).toContainText("cast from");
   await expect(first.locator(".today-metric strong")).toHaveText(/^\d+% Habit rate vs league \d+%$/);
-  await expect(first.locator(".today-metric")).toContainText(/\d+ of \d+ rounds · \d+ of \d+ matches/);
+  await expect(first.locator(".today-metric")).toContainText(/\d+ of \d+ rounds with an early Turret · \d+ of \d+ matches/);
   await expect(first.locator(".utility-route")).toContainText(/Route in: .+ · \d+ of \d+ attacker moves into/);
   await expect(page.locator("#map-canvas")).toHaveAttribute("data-route", "true");
   await expect(page.locator(".map-legend")).toContainText("→ route in: most common attacker move into the spot");

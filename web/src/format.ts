@@ -32,8 +32,17 @@ export function formatCardHeadline(item: RecommendationItem): string {
   return headline;
 }
 
+/** Name the rounds counted by a recommendation's denominator. */
+export function formatRecommendationCount(item: RecommendationItem): { value: string; label: string } {
+  return {
+    value: `${item.k} of ${item.n}`,
+    label: item.feature === "f" ? "won" : item.feature === "c" && item.ability ? `rounds with an early ${featureLabel(item.ability)}` : "rounds",
+  };
+}
+
 export function formatRecommendationStat(item: RecommendationItem): string {
-  return `${formatPercent(item.rate)} vs league ${formatPercent(item.league_rate)} · ${item.k} of ${item.n} ${item.feature === "f" ? "won" : "rounds"}`;
+  const count = formatRecommendationCount(item);
+  return `${formatPercent(item.rate)} vs league ${formatPercent(item.league_rate)} · ${count.value} ${count.label}`;
 }
 
 /** Describe the measured attacker movement into a utility cast-from spot. */

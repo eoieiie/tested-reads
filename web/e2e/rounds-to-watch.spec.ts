@@ -433,7 +433,7 @@ test("the fake index default drives selection and user-facing labels", async ({ 
   await expect(dialog).toContainText(index.method);
   await expect(dialog).toContainText("12 of 15 selected cards had an eligible cast in the latest match");
   await expect(dialog).toContainText("6 of 9 selected cards had an eligible cast in the latest match");
-  await expect(dialog).toContainText("First-screen test: Use today cards picked from earlier matches held in the team's latest match: VCT: 65.0% versus 35.0% league baseline, +30.0 pp (95% CI +10.0 pp to +40.0 pp); 8 of 10 first-screen cards had an eligible cast in the latest match; Game Changers: 75.0% versus 45.0% league baseline, +30.0 pp (95% CI +15.0 pp to +45.0 pp); 4 of 7 first-screen cards had an eligible cast in the latest match.");
+  await expect(dialog).toContainText("Match test of the Use today reads (picked from earlier matches, scored in each team's latest match): VCT: 65.0% versus 35.0% league baseline, +30.0 pp (95% CI +10.0 pp to +40.0 pp); 8 of 10 Use today cards had an eligible cast in the latest match; Game Changers: 75.0% versus 45.0% league baseline, +30.0 pp (95% CI +15.0 pp to +45.0 pp); 4 of 7 Use today cards had an eligible cast in the latest match.");
   await expect(dialog).toContainText("How to read a card");
   await expect(dialog).toContainText("valorant-api.com");
   await expect(dialog).toContainText("This project isn't endorsed by Riot Games");

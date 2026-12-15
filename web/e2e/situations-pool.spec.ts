@@ -4,7 +4,9 @@ import { defaultSituation, siteRanking, sumCells, type SituationCube } from "../
 for (const [team, map, group] of [["flyquest-red", "haven", "Game Changers"], ["g2-esports", "abyss", "VCT"]]) {
   test(`headline explains the match test for ${group}`, async ({ page }) => {
     await page.goto(`/?team=${team}&map=${map}`);
-    await expect(page.locator(".kpi-strip")).toContainText(`match test · all utility reads vs league in each team's latest match · ${group}`);
+    const index = await (await page.request.get("/data/index.json")).json();
+    const rounds = index.headline[group === "VCT" ? "vct" : "gc"].n.toLocaleString("en-US");
+    await expect(page.locator(".kpi-strip")).toContainText(`match test · all utility reads, ${rounds} rounds, vs league in each team's latest match · ${group}`);
     const headline = await page.locator(".kpi-highlight").innerText();
     await expect(page.locator(".side-nav-summary")).toContainText(`${headline} match test · 46 teams`);
   });

@@ -10,6 +10,7 @@ import {
   formatKn,
   formatPercent,
   formatPp,
+  formatRecommendationCount,
   formatRecommendationHeadline,
   formatRecommendationStat,
   formatRoute,
@@ -56,6 +57,15 @@ describe("display formatting", () => {
   it("formats k/n counts", () => {
     expect(formatKn(7, 12)).toBe("7/12");
     expect(formatCount(4038)).toBe("4,038");
+  });
+
+  it("names the conditional denominator for utility reads", () => {
+    expect(formatRecommendationCount({ ...recommendation, feature: "c", ability: "turret" })).toEqual({ value: "3 of 5", label: "rounds with an early Turret" });
+    expect(formatRecommendationCount({ ...recommendation, feature: "c", ability: "zero-point" })).toEqual({ value: "3 of 5", label: "rounds with an early ZERO/POINT" });
+    expect(formatRecommendationCount({ ...recommendation, feature: "c" })).toEqual({ value: "3 of 5", label: "rounds" });
+    expect(formatRecommendationCount({ ...recommendation, feature: "p_util", ability: "turret" })).toEqual({ value: "3 of 5", label: "rounds" });
+    expect(formatRecommendationCount({ ...recommendation, feature: "f" })).toEqual({ value: "3 of 5", label: "won" });
+    expect(formatRecommendationStat({ ...recommendation, feature: "c", ability: "turret" })).toBe("60% vs league 40% · 3 of 5 rounds with an early Turret");
   });
 
   it("labels cast-from utility by ability and caster position", () => {

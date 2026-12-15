@@ -5,6 +5,7 @@ import {
   formatGroupCoverage,
   formatHeadlineResult,
   formatFirstScreenTest,
+  formatTodayTestLink,
   formatPublicCardTest,
   formatPublicCardScope,
   formatMatchPeriod,
@@ -259,14 +260,28 @@ describe("brief helpers", () => {
     expect(formatPublicCardTest({ vct, gc })).toContain("6 of 9 selected cards had an eligible cast in the latest match");
     const text = formatFirstScreenTest({ vct, gc });
     expect(text).toContain("VCT: 65.0% versus 35.0% league baseline, +30.0 pp (95% CI +10.0 pp to +40.0 pp)");
-    expect(text).toContain("8 of 10 first-screen cards had an eligible cast in the latest match");
+    expect(text).toContain("8 of 10 Use today cards had an eligible cast in the latest match");
     expect(text).toContain("Game Changers: 75.0% versus 45.0% league baseline, +30.0 pp (95% CI +15.0 pp to +45.0 pp)");
-    expect(text).toContain("4 of 7 first-screen cards had an eligible cast in the latest match");
+    expect(text).toContain("4 of 7 Use today cards had an eligible cast in the latest match");
     expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, difference_interval: [-0.1, 0.4] } } })).toBe("");
     expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, difference_interval: [0, 0.4] } } })).toBe("");
     expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, cards: 0 } } })).toBe("");
     expect(formatFirstScreenTest({ vct, gc: { ...gc, use_today: { ...second, difference_interval: [null, null] } } })).not.toContain("Game Changers");
-    expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, selected_cards: undefined } } })).toContain("8 of 10 first-screen cards");
+    expect(formatFirstScreenTest({ vct: { ...vct, use_today: { ...first, selected_cards: undefined } } })).toContain("8 of 10 Use today cards");
     expect(formatFirstScreenTest(undefined)).toBe("");
+    expect(text).toContain("Match test of the Use today reads (picked from earlier matches, scored in each team's latest match):");
+  });
+
+  it("links the selected group's eligible utility cards to its match test", () => {
+    const result = { cards: 8, rounds: 20, hit_rate: 0.65, baseline_rate: 0.35, difference: 0.3,
+      difference_interval: [0.1, 0.4] as [number, number],
+      use_today_by_kind: { utility_on_map: 10, utility_other_map: 0, attack_plan: 0, weak_spot: 0, other: 0 } };
+    const results = { gc: { ...result, use_today: result } };
+    expect(formatTodayTestLink(results, "gc")).toBe("Match test of the Use today reads, Game Changers: 65.0% vs league 35.0%, 8 of 10 on-map utility cards scored in each team's latest match.");
+    expect(formatTodayTestLink(results, "vct")).toBe("");
+    expect(formatTodayTestLink({ gc: { ...result, use_today: { ...result, difference_interval: [0, 0.4] } } }, "gc")).toBe("");
+    expect(formatTodayTestLink({ gc: { ...result, use_today: { ...result, hit_rate: 0.3 } } }, "gc")).toBe("");
+    expect(formatTodayTestLink({ gc: { ...result, use_today: { ...result, use_today_by_kind: undefined } } }, "gc")).toBe("");
+    expect(formatTodayTestLink(undefined, "gc")).toBe("");
   });
 });

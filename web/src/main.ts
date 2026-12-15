@@ -21,6 +21,7 @@ import {
   formatGroupCoverage,
   formatHeadlineResult,
   formatFirstScreenTest,
+  formatTodayTestLink,
   formatPublicCardTest,
   formatPublicCardScope,
   formatScopePeriod,
@@ -39,11 +40,13 @@ import {
   escapeHtml,
   featureLabel,
   formatCardHeadline,
+  formatCount,
   formatMatchCoverage,
   formatHeldMatch,
   formatKn,
   formatPercent,
   formatPp,
+  formatRecommendationCount,
   formatRecommendationStat,
   formatRoute,
   formatRepresentativeWatchRound,
@@ -130,7 +133,9 @@ if (mount) {
 
   const updateUrl = (push = true): void => {
     if (!state) return;
-    const url = `${window.location.pathname}${serializeUrlState(state, window.location.search)}${window.location.hash}`;
+    const previous = new URLSearchParams(window.location.search);
+    if (state.team !== previous.get("team") || state.map !== previous.get("map") || state.item !== previous.get("item") || state.view !== "today" || (watchPanelOpen && watchPanelLocation !== "today")) previous.delete("watch");
+    const url = `${window.location.pathname}${serializeUrlState(state, previous.toString())}${window.location.hash}`;
     if (push) window.history.pushState(null, "", url);
     else window.history.replaceState(null, "", url);
   };
@@ -260,7 +265,8 @@ if (mount) {
     const selected = item.layer && (state?.item === itemKey || (!state?.item && activeMapHighlight?.layer === item.layer)) ? " selected" : "";
     const otherMap = item.scope === "other_map" && item.map ? featureLabel(item.map) : undefined;
     const coverage = formatMatchCoverage(item.matches_seen, item.scope === "other_map" ? undefined : teamData?.situations?.scope?.matches, otherMap);
-    const [comparison, count] = formatRecommendationStat(item).split(" · ");
+    const [comparison] = formatRecommendationStat(item).split(" · ");
+    const count = formatRecommendationCount(item);
     const route = formatRoute(item, teamData?.team ?? "");
     const shownItem = teamData?.self_scout
       ? { ...item, headline: item.kind === "utility" ? item.headline : item.self_headline ?? item.headline, detail: item.self_headline ?? item.detail, plan: item.self_plan ?? item.plan }
@@ -280,7 +286,7 @@ if (mount) {
     return `<article class="today-card${selected}" data-card-location="${location}" data-feature="${escapeHtml(item.feature)}" data-layer-name="${escapeHtml(item.layer?.name ?? "")}" data-action="select-item" data-item="${escapeHtml(itemKey)}">
       ${selected ? `<span class="on-map-tag">On map</span>` : ""}
       <div class="today-title-row"><span class="ability-well" style="background:${abilityColors[readIconKind(item)]}24">${pictureIcon(readIconKind(item))}</span><button class="line-button today-line" data-action="select-item" data-item="${escapeHtml(itemKey)}">${escapeHtml(headline)}</button>${item.player || item.agent ? `<span class="today-agent">${item.agent ? agentBadge(item.agent) : ""}${escapeHtml([item.player, item.agent ? featureLabel(item.agent) : ""].filter(Boolean).join(", "))}</span>` : ""}</div>
-      <div class="today-metric"><strong><span class="big-rate">${escapeHtml(rate)}</span> <span class="comparison-stack"><span class="habit-rate-label">Habit rate</span><span class="comparison-suffix">${escapeHtml(comparisonSuffix)}</span></span></strong><span class="metric-count"><span class="visually-hidden" aria-hidden="true"> · </span><span class="metric-group"><span class="metric-value">${escapeHtml(count.slice(0, count.lastIndexOf(" ")))}</span> <span class="metric-label">${escapeHtml(count.slice(count.lastIndexOf(" ") + 1))}</span></span>${coverage ? `<span class="visually-hidden" aria-hidden="true"> · </span><span class="metric-group"><span class="metric-value">${escapeHtml(coverage.slice(0, coverage.indexOf(" ")))}</span> <span class="metric-label">${escapeHtml(coverage.slice(coverage.indexOf(" ") + 1))}</span></span>` : ""}</span></div>
+      <div class="today-metric"><strong><span class="big-rate">${escapeHtml(rate)}</span> <span class="comparison-stack"><span class="habit-rate-label">Habit rate</span><span class="comparison-suffix">${escapeHtml(comparisonSuffix)}</span></span></strong><span class="metric-count"><span class="visually-hidden" aria-hidden="true"> · </span><span class="metric-group"><span class="metric-value">${escapeHtml(count.value)}</span> <span class="metric-label">${escapeHtml(count.label)}</span></span>${coverage ? `<span class="visually-hidden" aria-hidden="true"> · </span><span class="metric-group"><span class="metric-value">${escapeHtml(coverage.slice(0, coverage.indexOf(" ")))}</span> <span class="metric-label">${escapeHtml(coverage.slice(coverage.indexOf(" ") + 1))}</span></span>` : ""}</span></div>
       <div class="comparison-bars" aria-hidden="true"><span>${escapeHtml(teamData?.team ?? "")}</span><span class="bar-track"><i style="width:${Math.max(0, Math.min(100, (item.rate || 0) * 100))}%"></i></span><span>League</span><span class="bar-track league"><i style="width:${Math.max(0, Math.min(100, (item.league_rate || 0) * 100))}%"></i></span></div>
       ${shownItem.plan ? `<p class="recommendation-plan">${planParts ? `<span class="plan-condition">${escapeHtml(planParts[1])}</span><span class="plan-action">${escapeHtml(planParts[2])}</span>` : escapeHtml(plan)}</p>` : ""}
       ${also.map((entry) => `<p class="today-also">${abilityIcon(entry.ability, 18)}<span class="also-copy">${escapeHtml(formatAlsoItem(entry, teamData?.self_scout)).replace(/^(.*?)( · )(\d+%)/, '<span class="also-title">$1</span>$2<span class="also-rate">$3</span>')}</span></p>`).join("")}
@@ -477,6 +483,7 @@ if (mount) {
           ${showNote ? `<p class="watch-row-note">${escapeHtml(note)}</p>` : ""}
         </article>`;
       }).join("")}</section>`).join("")}</div>${rows.length > 6 && !showAllWatch ? `<button class="text-button" data-action="show-all-watch">Show all</button>` : ""}
+      <button class="watch-brief-button" data-action="brief-from-watch" data-item="${escapeHtml(keyForItem(item))}">Open in player brief</button>
     </section>`;
   };
 
@@ -613,6 +620,7 @@ if (mount) {
       const matchPeriod = formatScopePeriod(teamData.situations?.scope, teamData.data_period);
       const briefGroups = groupTodayItems(selectBriefItems(teamData, state.team, coachProfile));
       const briefItems = briefGroups.map(({ item }) => item);
+      const focusKey = search.get("view") === "brief" && search.get("item") && briefItems.some((item) => keyForItem(item) === search.get("item")) ? search.get("item") : null;
       const topItem = briefItems[0];
       const isSelfScout = teamData.self_scout;
       const briefRenderMode = mapRenderMode(topItem?.layer?.cells.length ?? mapData.cells.length);
@@ -633,9 +641,10 @@ if (mount) {
         const [comparison, count] = formatRecommendationStat(item).split(" · ");
         const rate = formatPercent(item.rate);
         const planParts = plan.match(/^(If .+?,\s+)(.+)$/i);
-        return `<article class="brief-card">
+        return `<article class="brief-card${focusKey === keyForItem(item) ? " brief-card-focus" : ""}">
+          ${focusKey === keyForItem(item) ? `<span class="brief-focus-tag">From Rounds to watch</span>` : ""}
           <div class="brief-card-heading"><span class="brief-card-number">${index + 1}<span class="visually-hidden">.</span></span> <span class="ability-well" style="background:${abilityColors[readIconKind(item)]}24">${pictureIcon(readIconKind(item), 18)}</span><h3>${escapeHtml(headline)}</h3>${item.agent ? agentBadge(item.agent) : ""}</div>
-          <p class="brief-stat"><span class="brief-rate-line"><span class="brief-rate">${escapeHtml(rate)}</span><span class="brief-comparison">${escapeHtml(comparison.slice(rate.length))}</span></span> <span class="brief-count"><span class="visually-hidden">· </span><span class="brief-count-group">${escapeHtml(count)}</span>${coverage ? ` · <span class="brief-count-group">${escapeHtml(coverage)}</span>` : ""}</span></p>
+          <p class="brief-stat"><span class="brief-habit-label">Habit rate</span> <span class="brief-rate-line"><span class="brief-rate">${escapeHtml(rate)}</span><span class="brief-comparison">${escapeHtml(comparison.slice(rate.length))}</span></span> <span class="brief-count"><span class="visually-hidden">· </span><span class="brief-count-group">${escapeHtml(count)}</span>${coverage ? ` · <span class="brief-count-group">${escapeHtml(coverage)}</span>` : ""}</span></p>
           <div class="brief-bars" aria-hidden="true"><span>${escapeHtml(teamData!.team)}</span><span class="brief-bar"><i style="width:${Math.max(0, Math.min(100, (item.rate || 0) * 100))}%"></i></span><span>League</span><span class="brief-bar league"><i style="width:${Math.max(0, Math.min(100, (item.league_rate || 0) * 100))}%"></i></span></div>
           ${formatRoute(item, teamData!.team) ? `<p class="utility-route">${escapeHtml(formatRoute(item, teamData!.team))}</p>` : ""}
           ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
@@ -646,6 +655,7 @@ if (mount) {
         </article>`;
       }).join("");
       mount.innerHTML = `<main class="brief-page">
+        ${focusKey ? `<button class="text-button brief-back" data-action="back-to-today" data-item="${escapeHtml(focusKey)}">Back to Use today</button>` : ""}
         <header class="brief-header">${appLogo()}<div class="brief-title"><span class="brief-brand">Tested Reads</span><p class="eyebrow">Scouting brief</p><h1>${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</h1></div><p class="selection-period">${escapeHtml(matchPeriod)}</p><button class="brief-print" data-action="print-brief">Print</button></header>
         <div class="brief-layout"><section class="brief-items"><h2>Strongest signals</h2>${cards}${coachProfile.situations?.length ? `<div class="brief-situations"><strong>Saved situations</strong>${coachProfile.situations.map(({ name, filter }) => { const sum = sumCells(teamData!.situations, filter); return `<div>${escapeHtml(name)} · ${sum.won} of ${sum.n} rounds${sum.n >= 8 ? ` · ${formatPercent(sum.won / sum.n)}` : ""}</div>`; }).join("")}</div>` : ""}</section>
           <section class="brief-map"><h2>Use today on the map</h2><div class="map-area brief-map-area"><canvas id="brief-map" data-render="${briefRenderMode}" data-route="${briefRoute}" data-markers="${markers.map((marker) => marker.number).join(",")}" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas><canvas id="brief-map-print" style="display:none" aria-label="Use today cast-from markers ${markers.map((marker) => marker.number).join(", ")}" role="img"></canvas></div><p class="legend-title">${escapeHtml(briefMapTitle)}</p><p class="brief-legend">${markers.length ? `${formatBriefMarkerRange(markers.map((marker) => marker.number))}: cast from, numbered as in the list · ` : ""}${selectedLegend} · heat: relative density · letters: sites</p></section>
@@ -666,6 +676,7 @@ if (mount) {
         } : undefined, markers, mount.querySelector<HTMLCanvasElement>("#brief-map-print") ?? undefined,
         (277 - (briefItems.length >= 2 ? 3 : 5)) * 96 / 25.4 / (briefItems.length === 3 ? 4 : 3));
       }
+      if (focusKey) mount.querySelector<HTMLElement>(".brief-card-focus")?.scrollIntoView({ block: "nearest" });
       return;
     }
 
@@ -691,6 +702,7 @@ if (mount) {
     const movedOut = movedOutItems.filter((item) => !coachProfile.hidden?.includes(coachKeyFor(item))).map((item) => `<p class="moved-out">Moved out of Use today: ${escapeHtml(formatCardHeadline(item))} · ${escapeHtml(profileActive ? positionReason(item, state!.team, state!.map, coachProfile, true, { position: "out", profileMoved: scoreOrder.indexOf(keyForItem(item)) !== weightedOrder.indexOf(keyForItem(item)) }) : "the original selection was restored")}</p>`).join("");
     const hidden = (coachProfile.hidden ?? []).filter((key) => key.startsWith(`${state!.team}|${state!.map}|`));
     const group = index.groups.vct.some((entry) => entry.slug === state!.team) ? "vct" : "gc";
+    const todayTestLink = formatTodayTestLink(index.public_card_test, group);
     const difference = index.headline[group].difference;
     const holder = teamData.operator?.fallback === "all_maps" ? teamData.operator.all_maps?.main_holder : teamData.operator?.main_holder;
     const poolMaps: [string, { played: number; won: number } | null][] = teamProfile?.map_pool
@@ -742,13 +754,14 @@ if (mount) {
         <label><span class="visually-hidden">Map</span><select name="map" aria-label="Map">${maps.map((entry) => `<option value="${escapeHtml(entry.map)}" ${entry.map === state?.map ? "selected" : ""}>${escapeHtml(entry.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</option>`).join("")}</select><svg class="picker-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></label>
       </div><p class="selection-period">${escapeHtml(matchPeriod)}</p></div>
       <nav class="side-nav" aria-label="Pages"><div class="side-nav-items">${pages.filter((page) => page.show).map((page) => `<button class="side-nav-item${state!.view === page.view ? " active" : ""}" aria-label="${page.title}${page.view === "operator" && page.number ? `, ${escapeHtml(page.number)} main holder` : ""}" data-action="${page.view === "brief" ? "brief" : "view"}" data-view="${page.view}" ${page.view !== "brief" ? `aria-current="${state!.view === page.view ? "page" : "false"}"` : ""}>${pictureIcon(page.icon, 20)}<span class="side-nav-title">${page.title}</span>${page.view === "operator" && page.number ? `<span class="side-nav-holder"><strong>${escapeHtml(page.number)}</strong><small>main holder</small></span>` : `<strong>${escapeHtml(page.number)}</strong>`}</button>`).join("")}</div><div class="side-nav-summary"><span>${seriesCount} series · ${roundCount} rounds</span><span>${headline} match test · ${teamCount} teams</span></div></nav>
-      ${state.view === "today" ? `<div class="kpi-strip" aria-label="Scouting results"><div><strong>${seriesCount}</strong><span>series analysed</span></div><div><strong>${roundCount}</strong><span>rounds</span></div><div><strong class="kpi-highlight">${headline}</strong><span>match test · all utility reads vs league in each team's latest match · ${group === "gc" ? "Game Changers" : "VCT"}</span></div><div><strong>${teamCount}</strong><span>teams</span></div></div>` : ""}
+      ${state.view === "today" ? `<div class="kpi-strip" aria-label="Scouting results"><div><strong>${seriesCount}</strong><span>series analysed</span></div><div><strong>${roundCount}</strong><span>rounds</span></div><div><strong class="kpi-highlight">${headline}</strong><span>match test · all utility reads, ${formatCount(index.headline[group].n)} rounds, vs league in each team's latest match · ${group === "gc" ? "Game Changers" : "VCT"}</span></div><div><strong>${teamCount}</strong><span>teams</span></div></div>` : ""}
       <div class="section-heading">
         <p class="visually-hidden">${escapeHtml(teamData.team)} · ${escapeHtml(teamData.map.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))}</p>${teamData.self_scout ? `<span class="self-scout-tag">Self-scout</span>` : ""}
       </div>
       ${state.view === "today" || state.view === "attack" || state.view === "utility" || state.view === "operator" || state.view === "players" || state.view === "habits" ? `<div class="first-screen-grid">
       ${state.view === "today" ? `<section class="today-section" aria-labelledby="today-title">
         <h1 id="today-title">${todayTitle}</h1>
+        ${todayTestLink ? `<p class="today-test-link">${escapeHtml(todayTestLink)}</p>` : ""}
         ${firstVisitQuestion()}
         ${todayContent}
         ${hidden.length ? `<div class="hidden-reads"><button class="text-button" data-action="hidden-toggle">Hidden (${hidden.length}) · ${hiddenOpen ? "Close" : "Show"}</button>${hiddenOpen ? `<ul>${hidden.map((key) => `<li>${escapeHtml(key.split("|").at(-1) ?? "")} <button class="text-button" data-action="coach-hide" data-card-key="${escapeHtml(key)}">Unhide</button></li>`).join("")}</ul>` : ""}</div>` : ""}
@@ -821,7 +834,7 @@ if (mount) {
           updateUrl(false);
         } else {
           watchPanelOpen = allItems.some((item) => keyForItem(item) === state?.item);
-          if (watchPanelOpen && !watchPanelLocation) watchPanelLocation = "list";
+          if (watchPanelOpen && !watchPanelLocation) watchPanelLocation = new URLSearchParams(window.location.search).get("watch") === "1" && state.view === "today" ? "today" : "list";
         }
       }
       if (!state.item) {
@@ -1047,6 +1060,14 @@ if (mount) {
       const params = new URLSearchParams({ view: "brief", team: state.team, map: state.map });
       if (dataRoot === "data-fake") params.set("data", "fake");
       window.open(`${window.location.pathname}?${params.toString()}`, "_blank");
+    } else if (action === "brief-from-watch" || action === "back-to-today") {
+      const item = button.dataset.item;
+      if (!item) return;
+      const params = new URLSearchParams({ team: state.team, map: state.map, item });
+      if (action === "brief-from-watch") params.set("view", "brief");
+      else params.set("watch", "1");
+      if (dataRoot === "data-fake") params.set("data", "fake");
+      window.location.assign(`${window.location.pathname}?${params.toString()}`);
     } else if (action === "print-brief") {
       window.print();
     } else if (action === "print-player") {
@@ -1117,6 +1138,9 @@ if (mount) {
     } else if (action === "close-watch") {
       watchPanelOpen = false;
       watchPanelLocation = "";
+      const params = new URLSearchParams(window.location.search);
+      params.delete("watch");
+      window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}${window.location.hash}`);
       render();
     } else if (action === "operator-layer") {
       const time = button.dataset.window;
