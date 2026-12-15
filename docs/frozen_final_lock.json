@@ -1,0 +1,28 @@
+{
+  "rule": "Frozen Use today card test",
+  "held_out": "latest third of distinct match dates per group (pipeline.card_holdout.split_blocks final block); whole series stay together",
+  "training": "earlier two thirds only (build and select blocks); cards, players and spots are chosen from them",
+  "feature": [
+    "c"
+  ],
+  "cards": "Use today utility cards (pipeline.selection.select_today) for every team-map that plays in the held-out block",
+  "score": "cast-spot hit rate of each card's player in the held-out block versus the same agent and ability of other teams in the held-out block; series-cluster bootstrap 95% interval, 1,000 draws, seed 7",
+  "history": {
+    "vct": "all",
+    "gc": "na2026"
+  },
+  "runs": "one; the job refuses to score again once the private result exists",
+  "rule_files": {
+    "pipeline/frozen_final.py": "44be9696d44d3fb046591859dd2ce591bf91bb8c03bb375536987e7c031abc2b",
+    "pipeline/jobs/frozen_final_job.py": "517d1c1397ec3d71bee47445194a4bcdeb1cd9a92403d7abf2955afee07fa8f8",
+    "pipeline/card_holdout.py": "375dce3ea0e8b750437a993b41f4469c3714dd12831b664d73943cfa4e17d084",
+    "pipeline/selection.py": "d3bc0da89784ae8e3710419a0fde2b86c2bdb46d4b526070a4cfeb257734f159",
+    "pipeline/recommend.py": "50be880c8037959c7aad6fadcf5cb66404717947217274c3b4c3ea88d2d39f47",
+    "pipeline/history.py": "5706b36ad8c544cc076163522036a16437f1edf437a2d7035a54460ad2353817",
+    "pipeline/chronology.py": "d536ba297ba963ef1afa116c055ba1877588f78ede504047f0e3a9ff277c8be2",
+    "pipeline/candidates.py": "3a3b3f05e1cf4162166fa1742251c575061e9bbc4956bf6597f739271d5a8990",
+    "pipeline/holdout.py": "3d8e3879dc28598c603982f0f572e8a982c41724275ff888e2169d831bbf5681",
+    "pipeline/callouts.py": "87316fcd49b50b3d59eca183cc876470faf3baef5a1d846571882130c7abbb37",
+    "pipeline/extract.py": "0169adb1b09dcdb78075e9b499ab4e61fa74376688a9bf92ab9e7f92673bec53"
+  }
+}
