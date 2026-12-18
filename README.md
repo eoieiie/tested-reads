@@ -2,6 +2,8 @@
 
 VALORANT opponent scouting for Cloud9 and Game Changers coaches
 
+Live demo, no sign-in: https://tested-reads.vercel.app
+
 ## A preparation case
 
 On Haven, FlyQuest Red's Jazzyk1ns (Killjoy) cast Turret from C Garage in 48 of 76 rounds with an early Turret (used before or within 20 s after barriers drop): 63% vs league 20%. Evidence includes Map 5 Rounds 11 and 10 against Shopify Rebellion Gold at Game Changers NA - Split 1 2026. Plan: If Killjoy casts Turret from C Garage early, check the area around C Garage with a drone or utility before you push through Mid Doors.
