@@ -18,3 +18,5 @@ def test_fake_demo_has_every_file_the_index_uses() -> None:
                 paths += [f"teams/{team['slug']}/{entry['map']}.json", f"maps/{entry['map']}.json"]
     missing = sorted({path for path in paths if not (_FAKE / path).is_file()})
     assert missing == []
+    profiles = [json.loads(path.read_text(encoding="utf-8")) for path in _FAKE.glob("teams/*/profile.json")]
+    assert all(profile["scope"]["matches"] for profile in profiles), "a fake team opens with no match"

@@ -134,13 +134,17 @@ def build_fake_export(output_directory: str | Path, seed: int = 17) -> dict[str,
             "n": 0,
             "passed": False,
         }
-        for group, team in (("vct", "Cloud9"), ("gc", "Cloud9 GC")):
-            series_id = f"fake-cloud9-{group}"
+        # A Game Changers team is read from its matches before the latest one, so that group gets two.
+        for group, team, series_id, date in (
+            ("vct", "Cloud9", "fake-cloud9-vct", "2026-01-02"),
+            ("gc", "Cloud9 GC", "fake-cloud9-gc-earlier", "2026-01-01"),
+            ("gc", "Cloud9 GC", "fake-cloud9-gc", "2026-01-02"),
+        ):
             series_group[series_id] = group
             series_info[series_id] = {
                 "event": "VCT Fake Event" if group == "vct" else "Game Changers NA - Fake 2026",
-                "date": "2026-01-02",
-                "scheduled_start": "2026-01-02T00:00:00Z",
+                "date": date,
+                "scheduled_start": f"{date}T00:00:00Z",
             }
             for record in group_rounds[:]:
                 if str(record["series_id"]) != "fake-series-01":
