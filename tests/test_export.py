@@ -1251,6 +1251,9 @@ def test_fake_export_tool_is_deterministic(tmp_path: Path) -> None:
     assert (output / "index.json").is_file()
     assert all(item["k"] <= item["n"] for item in recommendations)
     assert first_files == second_files
+    demo = _ROOT / "web" / "public" / "data-fake"
+    committed = {path.relative_to(demo): json.loads(path.read_text(encoding="utf-8")) for path in demo.rglob("*.json")}
+    assert committed == {path: json.loads(content) for path, content in first_files.items()}
 
 
 def test_readme_data_and_riot_notices_and_code_license_are_present() -> None:

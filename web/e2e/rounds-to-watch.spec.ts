@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { formatScopePeriod } from "../src/brief";
 import { densityLegendLabels, densityThresholds } from "../src/map";
 
 test.afterEach(async ({ page }) => {
@@ -242,7 +243,9 @@ test("Use today rounds open inline and stay visible at 1280x720", async ({ page 
   });
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa");
   await expect(page.getByRole("heading", { name: "Use today" })).toBeVisible();
-  await expect(page.locator(".selection-period")).toHaveText(/^Matches [A-Z][a-z]{2} \d{4}(?: – [A-Z][a-z]{2} \d{4})?$/);
+  const { situations } = await page.evaluate(() => fetch("./data-fake/teams/fake-bravo/fakemapa.json").then((response) => response.json()));
+  expect(formatScopePeriod(situations.scope)).toMatch(/^\d+ match(?:es)? · [A-Z][a-z]{2} \d{4}(?: – [A-Z][a-z]{2} \d{4})?$/);
+  await expect(page.locator(".selection-period")).toHaveText(formatScopePeriod(situations.scope));
 
   const cards = page.locator(".today-card");
   await expect(cards).toHaveCount(3);
@@ -391,6 +394,7 @@ test("the fake index default drives selection and user-facing labels", async ({ 
     const response = await route.fetch();
     const data = await response.json();
     data.data_period = { start: "2025-01-01", end: "2025-08-31" };
+    Object.assign(data.situations.scope, { matches: 14, start: "2025-01-01", end: "2025-08-31" });
     data.attack_plan = [];
     data.utility = [];
     data.weak_spots = [{ feature: "f", title: "Synthetic weakness", headline: "Synthetic weakness", line: "Aggregate", stat: "8/12", k: 8, n: 12, league_rate: 0.4, plan: "Fake plan", watch: [], layer: null }];
@@ -410,7 +414,7 @@ test("the fake index default drives selection and user-facing labels", async ({ 
   await expect(teamSelect.locator("optgroup").nth(0).locator("option")).toHaveText(["Fake Bravo", "Team 1234"]);
   await expect(teamSelect.locator("optgroup").nth(1)).toHaveAttribute("label", "VCT");
   await expect(teamSelect.locator("optgroup").nth(2)).toHaveAttribute("label", "Game Changers");
-  await expect(page.locator(".selection-period")).toHaveText("Matches Jan 2025 – Aug 2025");
+  await expect(page.locator(".selection-period")).toHaveText("14 matches · Jan 2025 – Aug 2025");
   const data = await page.evaluate(() => fetch("./data-fake/teams/fake-alpha/fakemapa.json").then((response) => response.json()));
   const team = [...index.groups.vct, ...index.groups.gc].find((entry) => entry.slug === index.default.team);
   await expect(page.locator(".side-nav-item")).toHaveCount(3 + Number(Boolean(data.operator?.main_holder)) + Number(Boolean(data.situations?.cells?.length)) + Number(Boolean(team.maps.length)));
@@ -622,6 +626,7 @@ test("Brief opens a printable PDF with eligible standout cards", async ({ page }
     const response = await route.fetch();
     const data = await response.json();
     data.data_period = { start: "2025-01-16", end: "2025-08-31" };
+    Object.assign(data.situations.scope, { matches: 7, start: "2025-01-16", end: "2025-08-31" });
     const top = {
       feature: "a40", title: "Synthetic brief top", headline: "Synthetic brief headline", line: "Fake aggregate",
       stat: "6/8 · league 4/8", plan: "Check A Main for Trapwire before you commit there.", use_today: true, matches_seen: 4,
@@ -645,9 +650,9 @@ test("Brief opens a printable PDF with eligible standout cards", async ({ page }
 
   await expect(brief).toHaveURL(/view=brief&team=fake-bravo&map=fakemapa&data=fake/);
   await expect(brief.getByRole("heading", { name: "Synthetic brief headline" })).toBeVisible();
-  await expect(brief.locator(".brief-header")).toContainText("Matches Jan 2025 – Aug 2025");
+  await expect(brief.locator(".brief-header")).toContainText("7 matches · Jan 2025 – Aug 2025");
   await expect(brief.locator(".brief-card")).toHaveCount(2);
-  await expect(brief.locator(".brief-card").first().locator(".brief-stat")).toContainText("6 of 8 rounds · 4 matches");
+  await expect(brief.locator(".brief-card").first().locator(".brief-stat")).toContainText("6 of 8 rounds · 4 of 7 matches");
   await expect(brief.locator(".brief-card").first()).toContainText("Check A Main for Trapwire before you commit there.");
   await expect(brief.locator(".brief-card").first().locator(".brief-evidence")).toContainText("vs Fake Opponent · Fake Event · Map 2 · Round 14");
   await expect(brief.locator(".brief-card").first().locator(".brief-evidence")).toContainText("vs Fake Other · Fake Stage · Map 1 · Round 5");
