@@ -316,16 +316,23 @@ async function fetchJson<T>(path: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function loadIndex(root: DataRoot): Promise<IndexData> {
-  return fetchJson<IndexData>(`./${root}/index.json`);
+export async function loadIndex(root: DataRoot): Promise<IndexData> {
+  const index = await fetchJson<IndexData>(`./${root}/index.json`);
+  // A group without a measured card test is exported with an empty result.
+  const tests = index.public_card_test;
+  if (tests) for (const group of Object.keys(tests) as GroupName[]) if (!tests[group]?.cards) delete tests[group];
+  return index;
 }
 
-export function loadTeamMap(
+export async function loadTeamMap(
   root: DataRoot,
   teamSlug: string,
   map: string,
 ): Promise<TeamMapData> {
-  return fetchJson<TeamMapData>(`./${root}/teams/${teamSlug}/${map}.json`);
+  const data = await fetchJson<TeamMapData>(`./${root}/teams/${teamSlug}/${map}.json`);
+  // A team without an Operator round on the map is exported with an empty operator object.
+  if (data.operator && !data.operator.defence_rounds) delete data.operator;
+  return data;
 }
 
 export function loadMap(root: DataRoot, map: string): Promise<MapData> {

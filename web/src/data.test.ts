@@ -22,6 +22,22 @@ describe("aggregate data loaders", () => {
     expect(fetchMock).toHaveBeenCalledWith("./data/teams/cloud9/abyss.json");
   });
 
+  it("drops a group without a measured card test", async () => {
+    const payload = { public_card_test: { vct: { cards: 3 }, gc: {} } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => payload }));
+
+    const index = await loadIndex("data-fake");
+    expect(index.public_card_test).toEqual({ vct: { cards: 3 } });
+  });
+
+  it("treats an empty operator object as no Operator data", async () => {
+    const payload = { team: "Fake Opponent GC", map: "fakemapa", operator: {} };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => payload }));
+
+    const data = await loadTeamMap("data-fake", "fake-opponent-gc", "fakemapa");
+    expect(data.operator).toBeUndefined();
+  });
+
   it("loads map density and marker aggregates", async () => {
     const payload = { cells: [[1, 2, 3]], sites: [], zones: [], callouts: [] };
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => payload });

@@ -50,7 +50,6 @@ import {
   formatRecommendationStat,
   formatRoute,
   formatRepresentativeWatchRound,
-  formatTime,
   formatWatchRound,
   groupWatchRounds,
   recommendationDetail,

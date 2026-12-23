@@ -56,7 +56,7 @@ npm run build
 npm run preview -- --host 127.0.0.1 --port 5611
 ```
 
-Open the displayed local address; add `?data=fake` to browse the synthetic demo data. Stop the preview with Ctrl+C.
+Open the displayed local address (http://127.0.0.1:5611); add `?data=fake` to browse the synthetic demo data. Stop the preview with Ctrl+C.
 
 ## Rebuild the aggregates
 
@@ -83,6 +83,15 @@ npm --prefix web run build
 The zones job downloads the public map callout file from valorant-api.com into `C9_WORK_DIR/callouts.json` if it is missing. The safe runner stores private logs under `C9_LOG_DIR` and prints only approved aggregate summaries. Refresh the headline text in this section from the generated output after exporting.
 
 ## Tests and checks
+
+The Python tools use only the standard library of Python 3.14 (`compression.zstd` is new in that version); pytest is the only package. Create the environment once, with this name, because the tests start tools through it:
+
+```sh
+python3.14 -m venv .venv
+.venv/bin/pip install pytest
+```
+
+Install the browser for the end-to-end run once: `cd web && npm ci && npx playwright install chromium`.
 
 ```sh
 .venv/bin/python -m pytest -q

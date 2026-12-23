@@ -21,9 +21,3 @@ web/dist/
 web/test-results/
 # IDE project files hold local interpreter paths
 .idea/
-# Fake demo exports written by tools/make_fake_export.py with its default output folder
-web/public/data-fake/players/
-web/public/data-fake/teams/cloud9/
-web/public/data-fake/teams/cloud9-gc/
-web/public/data-fake/teams/fake-opponent-gc/
-web/public/data-fake/teams/fake-opponent-vct/
