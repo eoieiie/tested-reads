@@ -55,6 +55,7 @@ import {
   recommendationDetail,
 } from "./format";
 import { densityColors, densityLegendLabels, densityThresholds, observeMap, mapRenderMode, routeCallout, type MapHighlight } from "./map";
+import { markFocus, returnFocus, type FocusMark } from "./focus";
 import { parseUrlState, serializeUrlState, type AppState, type TabId, type ViewId } from "./state";
 import {
   cardFacets,
@@ -113,6 +114,9 @@ if (mount) {
   let coachProfile = coachStore.get();
   let coachPanelOpen = false;
   let noteEditorKey = "";
+  let closingNoteKey = "";
+  let mouseHeld = false;
+  let focusMark: FocusMark | null = null;
   const openCoachActions = new Set<string>();
   let exampleProfileActive = false;
   let lastTodayContext = "";
@@ -133,7 +137,8 @@ if (mount) {
   const updateUrl = (push = true): void => {
     if (!state) return;
     const previous = new URLSearchParams(window.location.search);
-    if (state.team !== previous.get("team") || state.map !== previous.get("map") || state.item !== previous.get("item") || state.view !== "today" || (watchPanelOpen && watchPanelLocation !== "today")) previous.delete("watch");
+    if (state.team !== previous.get("team") || state.map !== previous.get("map") || state.item !== previous.get("item") || state.view !== "today" || (teamData && !watchPanelOpen) || (watchPanelOpen && watchPanelLocation !== "today")) previous.delete("watch");
+    if (watchPanelOpen && watchPanelLocation === "today" && state.view === "today") previous.set("watch", "1");
     const url = `${window.location.pathname}${serializeUrlState(state, previous.toString())}${window.location.hash}`;
     if (push) window.history.pushState(null, "", url);
     else window.history.replaceState(null, "", url);
@@ -496,7 +501,18 @@ if (mount) {
     resizeObserver = observeMap(canvas, mapData, highlight);
   };
 
+  // draw() replaces the page's markup, so the control in use is remembered and gets focus back.
+  const rememberFocus = (): void => { focusMark = markFocus(mount) ?? focusMark; };
   const render = (): void => {
+    if (closingNoteKey && noteEditorKey === closingNoteKey) noteEditorKey = "";
+    closingNoteKey = "";
+    rememberFocus();
+    draw();
+    if (focusMark) returnFocus(mount, focusMark);
+    focusMark = null;
+  };
+
+  const draw = (): void => {
     if (!mount || !index || !teamData || !mapData || !state) return;
     const team = visibleTeam();
     const maps = team?.maps ?? [];
@@ -792,6 +808,7 @@ if (mount) {
   const loadView = async (): Promise<void> => {
     if (!mount || !index || !state) return;
     const currentRequest = ++requestNumber;
+    rememberFocus();
     mount.innerHTML = `<main class="loading-state"><p>Loading opponent data…</p></main>`;
     try {
       const team = visibleTeam();
@@ -867,6 +884,16 @@ if (mount) {
     }
   };
 
+  const closeCoachPanel = (): void => {
+    coachPanelOpen = false;
+    render();
+    mount.querySelector<HTMLElement>('[data-action="coach-open"]')?.focus({ preventScroll: true });
+  };
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.isComposing || !coachPanelOpen || mount.querySelector("dialog[open]")) return;
+    closeCoachPanel();
+  });
+
   mount.addEventListener("keydown", (event) => {
     const target = event.target;
     if (!(target instanceof HTMLButtonElement) || !target.matches(".side-nav-item")) return;
@@ -877,8 +904,25 @@ if (mount) {
     items[(items.indexOf(target) + direction + items.length) % items.length]?.focus();
   });
 
+  const saveNote = (field: HTMLTextAreaElement): string => {
+    const key = field.dataset.cardKey ?? "";
+    if (!key) return "";
+    coachProfile = setNote(coachProfile, key, field.value);
+    coachStore.save(coachProfile);
+    exampleProfileActive = false;
+    return key;
+  };
+  // A finished note closes after the click or key press that ended it, so that press still reaches its control.
+  const closeNoteLater = (): void => { window.setTimeout(() => { if (closingNoteKey && !mouseHeld) render(); }); };
+  window.addEventListener("mousedown", () => { mouseHeld = true; }, true);
+  window.addEventListener("mouseup", () => { mouseHeld = false; closeNoteLater(); }, true);
+
   mount.addEventListener("input", (event) => {
     const target = event.target;
+    if (target instanceof HTMLTextAreaElement && target.dataset.action === "coach-note-field") {
+      saveNote(target);
+      return;
+    }
     if (!(target instanceof HTMLInputElement) || target.dataset.action !== "habit-date") return;
     const selection = selectedPlayerHabit(target);
     if (!selection) return;
@@ -905,13 +949,8 @@ if (mount) {
       return;
     }
     if (target instanceof HTMLTextAreaElement && target.dataset.action === "coach-note-field") {
-      const key = target.dataset.cardKey;
-      if (!key) return;
-      coachProfile = setNote(coachProfile, key, target.value);
-      coachStore.save(coachProfile);
-      exampleProfileActive = false;
-      noteEditorKey = "";
-      render();
+      closingNoteKey = saveNote(target);
+      closeNoteLater();
       return;
     }
     if (target instanceof HTMLInputElement && target.dataset.action === "coach-import-file") {
@@ -1162,8 +1201,7 @@ if (mount) {
       coachPanelOpen = !coachPanelOpen;
       render();
     } else if (action === "coach-close") {
-      coachPanelOpen = false;
-      render();
+      closeCoachPanel();
     } else if (action === "coach-prep") {
       const choice = button.dataset.prepFirst as PrepFirst | undefined;
       if (!choice || !prepOptions.some(([value]) => value === choice)) return;
@@ -1217,11 +1255,13 @@ if (mount) {
       if (!key) return;
       noteEditorKey = noteEditorKey === key ? "" : key;
       render();
+      if (noteEditorKey) mount.querySelector<HTMLTextAreaElement>(".coach-note-input")?.focus({ preventScroll: true });
     } else if (action === "coach-preset") {
       const preset = COACH_PRESETS[Number(button.dataset.preset)];
       if (!preset) return;
       coachProfile = preset.profile;
       coachStore.save(coachProfile);
+      coachStore.dismissQuestion();
       exampleProfileActive = true;
       render();
     } else if (action === "coach-export") {
@@ -1252,7 +1292,7 @@ if (mount) {
     if (!index) return;
     state = parseUrlState(window.location.search, index);
     watchPanelOpen = Boolean(state.item);
-    watchPanelLocation = watchPanelOpen ? "list" : "";
+    watchPanelLocation = "";
     void loadView();
   });
 
