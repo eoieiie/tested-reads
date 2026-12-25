@@ -480,6 +480,85 @@ def test_public_recommendation_exports_standouts_without_validation_metadata() -
     assert _public_recommendation({**item, "baseline": "insufficient"}) is None
 
 
+@pytest.mark.parametrize(("ability", "effect"), [("zero-point", "suppression"), ("prowler", "nearsight")])
+def test_public_recommendation_names_the_effect_of_abilities_that_do_not_reveal(ability: str, effect: str) -> None:
+    """ZERO/POINT suppresses and Prowler nearsights, so a card must not tell players to wait for a reveal."""
+    item = {
+        "feature": "c", "kind": "utility", "k": 80, "n": 100, "league_rate": 0.4, "league_n": 100,
+        "title": "Utility", "ability": ability, "action": "Hold the first peek until the reveal ends.",
+        "plan": "On pistol rounds, if Fade (Fake Player) casts it from B Main early, hold the first peek until the reveal ends.",
+    }
+
+    public_item = _public_recommendation(item)
+
+    assert public_item is not None
+    assert "reveal" not in public_item["plan"] + public_item["action"]
+    assert public_item["action"].endswith(f"{effect} ends.") and public_item["action"][0].isupper()
+    assert public_item["plan"] == (
+        "On pistol rounds, if Fade (Fake Player) casts it from B Main early, "
+        + public_item["action"][0].lower() + public_item["action"][1:]
+    )
+    recon = _public_recommendation({**item, "ability": "recon-bolt"})
+    assert recon is not None and (recon["plan"], recon["action"]) == (item["plan"], item["action"])
+
+
+def test_self_scout_copy_calls_only_scouting_abilities_a_scan() -> None:
+    """A Cloud9 card asks for a new scan timing only when the ability scans."""
+    item = {"kind": "utility", "agent": "kayo", "map": "abyss", "spot": "A Main", "k": 8, "n": 10, "league_rate": 0.1}
+    assert "scan" in _self_scout_copy({**item, "ability": "recon-bolt"})[1]
+    for ability in ("zero-point", "prowler"):
+        assert "scan" not in _self_scout_copy({**item, "ability": ability})[1]
+
+
+def test_committed_cards_mention_a_reveal_only_for_abilities_that_reveal() -> None:
+    """Keep the shipped card text in step with the wording rule."""
+    wrong = [
+        f"{path.parent.name}/{path.stem} {item['ability']}"
+        for path in sorted((_ROOT / "web/public/data/teams").glob("*/*.json"))
+        for section in ("today", "utility")
+        for item in json.loads(path.read_text(encoding="utf-8")).get(section, [])
+        if item.get("ability") in {"zero-point", "prowler"}
+        and re.search(r"reveal|scan timing", " ".join(str(item.get(key, "")) for key in ("plan", "action", "self_plan")))
+    ]
+    assert wrong == []
+
+
+def test_public_recommendation_describes_the_light_site_as_counted() -> None:
+    """A tie counts for the earlier letter, and a site light in under half the rounds is not called their lighter site."""
+    line = "On Fake, site {} had the fewest defenders 40 s after barriers drop in {} of the {} defence rounds with position samples (league 20%)."
+    base = {"feature": "a40", "kind": "attack_plan", "league_rate": 0.2, "league_n": 100, "title": "Thin site"}
+
+    def public(site: str, k: int, n: int) -> dict[str, object]:
+        """Return the public card for a fake light site."""
+        item = _public_recommendation({
+            **base, "site": site, "k": k, "n": n, "line": line.format(site, k, n), "detail": line.format(site, k, n),
+            "plan": f"On a late hit, site {site} has been their lighter site 40 s after barriers drop.",
+        })
+        assert item is not None
+        return item
+
+    often, rare = public("A", 74, 85), public("B", 40, 100)
+    assert often["plan"] == "On a late hit, site A has been their lighter site 40 s after barriers drop."
+    assert "site A had the fewest defenders, alone or tied, 40 s after" in str(often["detail"]) and often["line"] == often["detail"]
+    assert rare["plan"] == "On a late hit, look at site B: 40 s after barriers drop they left it lightest more often than the league does."
+    assert rare["detail"] == line.format("B", 40, 100)
+
+
+def test_committed_light_site_cards_follow_the_wording_rule() -> None:
+    """Keep the shipped light-site cards in step with the wording rule."""
+    cards = [
+        item
+        for path in sorted((_ROOT / "web/public/data/teams").glob("*/*.json"))
+        for section in ("today", "attack_plan")
+        for item in json.loads(path.read_text(encoding="utf-8")).get(section, [])
+        if item.get("kind") == "attack_plan"
+    ]
+    assert cards
+    for item in cards:
+        assert ("has been their lighter site" in item["plan"]) == (2 * item["k"] > item["n"])
+        assert ("alone or tied" in item["detail"]) == (item["site"] == "A")
+
+
 def test_public_recommendation_exports_time_window_only_for_timed_headlines() -> None:
     base = {
         "feature": "c", "kind": "utility", "k": 80, "n": 100,

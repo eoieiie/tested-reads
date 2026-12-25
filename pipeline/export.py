@@ -591,6 +591,8 @@ def _self_scout_copy(item: dict[str, Any]) -> tuple[str, str]:
             "contact": "vary your timing instead of repeating it on contact",
             "other": "vary your timing and position",
         }[family]
+        if ability_key.lower() in _EFFECT_RESPONSES:
+            action = "vary your timing and the line you use"
         return (
             f"Your {ability} was cast from {spot} in {k} of the {n} defence rounds where you used it before or within 20 s after barriers drop "
             f"(league {agent} on {map_label}: {league}%).",
@@ -743,6 +745,46 @@ def _event_coverage(
     }
 
 
+# The card rules write one response for every scouting ability. These two do not reveal anyone, so the card names their effect.
+_REVEAL_RESPONSE = "hold the first peek until the reveal ends."
+_EFFECT_RESPONSES = {
+    "zero-point": "shoot the blade or back out of its range, then push once the suppression ends.",
+    "prowler": "shoot the Prowler before it reaches you, or hold the first peek until the nearsight ends.",
+}
+
+
+def name_ability_effect(item: dict[str, Any]) -> dict[str, Any]:
+    """Word the response to ZERO/POINT and Prowler by what the ability does; counts and rounds stay as they are."""
+    response = _EFFECT_RESPONSES.get(str(item.get("ability", "")).lower())
+    if response is None:
+        return item
+    changed = dict(item)
+    if isinstance(item.get("plan"), str):
+        changed["plan"] = item["plan"].replace(_REVEAL_RESPONSE, response)
+    if item.get("action") == _REVEAL_RESPONSE[0].upper() + _REVEAL_RESPONSE[1:]:
+        changed["action"] = response[0].upper() + response[1:]
+    return changed
+
+
+# A round with equal counts goes to the earlier letter, so only the last site on a map is always strictly the lightest.
+_TIE_LINE = re.compile(r"^(On (?:.+?, site A|(?:Haven|Lotus), site B) had the fewest defenders) ")
+
+
+def describe_light_site(item: dict[str, Any]) -> dict[str, Any]:
+    """Word a light-site card as it was counted: name ties, and call a site their lighter one only above half the rounds."""
+    if item.get("kind") != "attack_plan":
+        return item
+    changed = {
+        key: _TIE_LINE.sub(r"\1, alone or tied, ", value) if key in {"line", "detail"} and isinstance(value, str) else value
+        for key, value in item.items()
+    }
+    if 2 * int(item.get("k", 0)) <= int(item.get("n", 0)):
+        changed["plan"] = (
+            f"On a late hit, look at site {item.get('site')}: 40 s after barriers drop they left it lightest more often than the league does."
+        )
+    return changed
+
+
 def _public_recommendation(item: dict[str, Any]) -> dict[str, Any] | None:
     """Return a sanitized public item only when it is a measured standout."""
     if not stands_out(item):
@@ -780,7 +822,7 @@ def _public_recommendation(item: dict[str, Any]) -> dict[str, Any] | None:
             return [sanitize(child) for child in value]
         return value
 
-    public_item = sanitize(deepcopy(item))
+    public_item = describe_light_site(name_ability_effect(sanitize(deepcopy(item))))
     window = _recommendation_window(item)
     if window is not None:
         public_item["window"] = window
