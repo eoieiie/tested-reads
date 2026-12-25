@@ -307,3 +307,47 @@ test("picking a team opens the map with the most of its rounds, not an empty one
   await page.goto("/?team=cloud9-gc");
   await expect(page).toHaveURL(/map=lotus/);
 });
+
+test("the longest team names are shown whole on wide and narrow screens", async ({ page }) => {
+  for (const width of [1440, 1024, 768, 390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const [team, map] of [["shopify-rebellion-gold", "ascent"], ["hyperspeed-golden", "split"]]) {
+      await page.goto('/?team=' + team + '&map=' + map);
+      const select = page.getByRole("combobox", { name: "Team" });
+      await expect(select).toHaveValue(team);
+      await page.evaluate(() => document.fonts.ready);
+      const missing = await select.evaluate((element: HTMLSelectElement) => {
+        const style = getComputedStyle(element);
+        const probe = document.createElement("span");
+        probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
+        probe.style.font = style.font;
+        probe.style.letterSpacing = style.letterSpacing;
+        probe.textContent = element.selectedOptions[0]!.textContent!.trim();
+        document.body.append(probe);
+        const cut = probe.getBoundingClientRect().width - element.clientWidth;
+        probe.remove();
+        return Math.round(cut);
+      });
+      expect(missing, team + " is cut at " + width + "px").toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), team + " overflows at " + width + "px").toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test("the top buttons hold their labels on a phone", async ({ page }) => {
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/?team=flyquest-red&map=haven");
+    await expect(page.getByRole("button", { name: "About the numbers" })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const outside = await page.locator(".topbar-actions button, .topbar-actions a").evaluateAll((buttons) => buttons.map((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const label = range.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      return Math.max(box.left - label.left, label.right - box.right);
+    }));
+    expect(outside).toHaveLength(3);
+    for (const gap of outside) expect(gap, "a label leaves its button at " + width + "px").toBeLessThanOrEqual(0);
+  }
+});
