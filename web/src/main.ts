@@ -384,6 +384,9 @@ if (mount) {
       </article>`;
     }).join("");
     const cards: PlayerCard[] = data.players.slice(0, 5);
+    // A card can repeat a habit listed above it. Both then use the league rate of the habit, so the two lines agree.
+    const leagueRate = (card: PlayerCard): number | null => habits.find((habit) => card.window === "t15" && habit.player === card.player
+      && habit.agent === card.agent && habit.zone === card.top_zone && habit.k === card.k && habit.n === card.n)?.league_rate ?? card.league_rate;
     const nothing = habitRows || cards.length || loadingOpponentHabits ? "" : allOpponentHabitMaps ? "No habits on any map." : `No habits or player cards on ${featureLabel(data.map)}.`;
     return `${viewSwitch}<button class="outline-button" data-action="toggle-opponent-habit-maps" aria-pressed="${allOpponentHabitMaps}">All maps</button>${loadingOpponentHabits ? "<p>Loading other maps…</p>" : ""}${conclusion}
       ${habitRows ? `<div class="habit-list">${habitRows}</div>` : ""}
@@ -393,7 +396,7 @@ if (mount) {
         const agent = card.agent.toLowerCase() === "kay/o" ? "KAY/O" : featureLabel(card.agent);
         return `<article class="player-card">
           <strong>${escapeHtml(card.player)}</strong><span>${agentBadge(card.agent)}${escapeHtml(agent)} · ${escapeHtml(card.top_zone)} · ${escapeHtml(card.window.replace(/^t/, ""))} s after barriers drop</span>
-          <span>${formatKn(card.k, card.n)} · ${formatPercent(card.share)} share · league ${formatPercent(card.league_rate)}</span>
+          <span>${formatKn(card.k, card.n)} · ${formatPercent(card.share)} share · league ${formatPercent(leagueRate(card))}</span>
           ${changing ? `<span class="changes-often">Changes often</span>` : ""}
         </article>`;
       }).join("")}</div>`;

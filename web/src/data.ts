@@ -225,6 +225,7 @@ export interface Habit {
   held_k: number;
   held_n: number;
   vs_league_pp: number;
+  league_rate?: number;
   map?: string;
   team?: string;
   league_k?: number;

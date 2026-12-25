@@ -351,3 +351,14 @@ test("the top buttons hold their labels on a phone", async ({ page }) => {
     for (const gap of outside) expect(gap, "a label leaves its button at " + width + "px").toBeLessThanOrEqual(0);
   }
 });
+
+test("a habit and its player card compare with the same league rate", async ({ page }) => {
+  for (const [team, map, player] of [["ghost-gaming", "abyss", "sarie"], ["puppy-thieves", "haven", "zoriental"]]) {
+    await page.goto("/?team=" + team + "&map=" + map + "&view=habits");
+    const row = page.locator(".habit-row", { hasText: player }).first();
+    const gap = Number((await row.innerText()).match(/([+-][0-9.]+) pp/)?.[1]);
+    const card = await page.locator(".player-card", { hasText: player }).filter({ hasText: "15 s after" }).innerText();
+    const [, share, league] = (card.match(/([0-9]+)% share · league ([0-9]+)%/) ?? []).map(Number);
+    expect(Math.abs(share - league - gap), player + " on " + map + ": " + share + "% minus " + league + "% against " + gap + " pp").toBeLessThanOrEqual(1);
+  }
+});
