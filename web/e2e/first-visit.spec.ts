@@ -27,6 +27,40 @@ async function installLists(page: Page, lists: Record<string, unknown[]>): Promi
   });
 }
 
+test("a team without reads opens on a page that has content", async ({ page }) => {
+  await installLists(page, {});
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa");
+  await expect(page.locator(".side-nav-item.active")).toHaveCount(1);
+  await expect(page.locator(".side-nav-item.active")).not.toHaveAttribute("data-view", "habits");
+  await expect(page).not.toHaveURL(/view=habits/);
+  await page.locator('.side-nav-item[data-view="habits"]').click();
+  await expect(page.locator('.side-nav-item[data-view="habits"]')).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".page-content")).toContainText("No habits or player cards on Fakemapa.");
+});
+
+test("picking a team that has no reads never lands on empty headings", async ({ page }) => {
+  await page.goto("/?team=flyquest-red&map=haven");
+  await page.getByRole("combobox", { name: "Team" }).selectOption("team-heretics");
+  await expect(page).toHaveURL(/team=team-heretics/);
+  await expect(page.locator(".side-nav-item.active")).not.toHaveAttribute("data-view", "habits");
+  await expect(page.locator(".page-content")).not.toBeEmpty();
+});
+
+test("the Habits page shows a heading only above something", async ({ page }) => {
+  await installLists(page, { weak_spots: [fakeRead("Fake weak spot", "weak_spot", "f")] });
+  await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&view=habits");
+  const content = page.locator(".page-content");
+  await expect(content.getByRole("heading", { name: "Weak spots" })).toBeVisible();
+  await expect(content.getByRole("heading", { name: "Player cards" })).toHaveCount(0);
+  await expect(content).not.toContainText("Counts are defence rounds");
+
+  await page.goto("/?data=fake&team=fake-alpha&view=habits");
+  await expect(content.getByRole("heading", { name: "Opponent habits" })).toBeVisible();
+  await expect(content.getByRole("heading", { name: "Player cards" })).toBeVisible();
+  await expect(content.getByRole("heading", { name: "Weak spots" })).toHaveCount(0);
+  await expect(content).not.toContainText("No habits or player cards");
+});
+
 test("the keyboard keeps its place after a control redraws the page", async ({ page }) => {
   await page.goto("/?team=flyquest-red&map=haven");
   const nav = (view: string) => page.locator(`.side-nav-item[data-view="${view}"]`);
@@ -124,4 +158,62 @@ test("Rounds to watch survives a reload, Back and Forward", async ({ page }) => 
   await expect(panel).toBeVisible();
   await page.locator('.side-nav-item[data-view="utility"]').click();
   await expect(page).not.toHaveURL(/watch=1/);
+});
+
+test("a situation nobody played is said in words, never as 0 of 0", async ({ page }) => {
+  const main = page.locator("main");
+  const timeout = main.getByRole("heading", { name: "Right after a timeout" });
+  await page.goto("/?team=flyquest-red&map=haven&view=situations&sit=attack,any,eco,tied,any");
+  await expect(main.locator(".situation-result")).toHaveText("No rounds match");
+  await expect(main).toContainText("No plants on A in these rounds");
+  await expect(main).not.toContainText("0 of 0");
+
+  await page.goto("/?team=flyquest-red&map=haven&view=situations&sit=defence,any,full,any,any");
+  await expect(main.locator(".situation-result")).toContainText("38 of 64 rounds");
+  await expect(timeout).toBeVisible();
+
+  await page.goto("/?team=sentinels&map=haven&view=situations");
+  await expect(main.locator(".situation-result")).toBeVisible();
+  await expect(timeout).toHaveCount(0);
+  await expect(main).not.toContainText("0 of 0");
+});
+
+test("a brief with no cards says so instead of leaving its heading bare", async ({ page }) => {
+  await page.goto("/?team=team-heretics&map=icebox&view=brief");
+  await expect(page.locator(".brief-items")).toHaveText("Strongest signalsNo cards to print for Icebox.");
+  await page.goto("/?team=flyquest-red&map=haven&view=brief");
+  await expect(page.locator(".brief-card").first()).toBeVisible();
+  await expect(page.locator(".brief-items")).not.toContainText("No cards to print");
+});
+
+test("their attack puts the most planted site first, as its heading says", async ({ page }) => {
+  await page.goto("/?team=flyquest-red&map=haven&view=situations&sit=attack,any,any,any,any");
+  await expect(page.getByRole("heading", { name: "Plant share by site" })).toBeVisible();
+  const shares = (await page.locator(".site-row-head strong:last-child").allTextContents()).map(Number.parseFloat);
+  expect(shares).toHaveLength(3);
+  expect(shares).toEqual([...shares].sort((a, b) => b - a));
+  await expect(page.locator(".site-row.top-site")).toContainText("Site C");
+  await expect(page.locator(".site-after")).toContainText("After planting C");
+});
+
+test("a weak spot's number is named a round win rate, not a habit rate", async ({ page }) => {
+  await page.goto("/?team=flyquest-red&map=haven&view=habits");
+  const spot = page.locator(".today-card", { hasText: "Their full-buy attack vs full buy" });
+  await expect(spot.locator(".metric-count")).toContainText("10 of 31 won");
+  await expect(spot.locator(".habit-rate-label")).toHaveText("Round win rate");
+  await page.goto("/?team=2game-esports&map=haven&view=brief");
+  const printed = page.locator(".brief-card", { hasText: "after winning the first duel" });
+  await expect(printed.locator(".brief-habit-label")).toHaveText("Round win rate");
+  await page.goto("/?team=flyquest-red&map=haven");
+  await expect(page.locator(".today-card .habit-rate-label").first()).toHaveText("Habit rate");
+});
+
+test("a player whose lane comes from another map still gets a sentence", async ({ page }) => {
+  await page.goto("/?team=100-thieves&map=bind&view=players");
+  const card = page.locator(".roster-card", { has: page.getByRole("heading", { name: "neT", exact: true }) });
+  await expect(card.locator(".roster-meta")).toContainText("Lotus · other map");
+  await expect(card.locator(".player-status")).toHaveText("Lane varies on Lotus: each lane appears in less than 30% of attack rounds.");
+  for (const other of await page.locator(".roster-card").all()) {
+    expect(await other.locator(".player-brief-line, .player-status").count()).toBeGreaterThan(0);
+  }
 });
