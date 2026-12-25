@@ -362,3 +362,27 @@ test("a habit and its player card compare with the same league rate", async ({ p
     expect(Math.abs(share - league - gap), player + " on " + map + ": " + share + "% minus " + league + "% against " + gap + " pp").toBeLessThanOrEqual(1);
   }
 });
+
+test("the big numbers in the top row stay clear of the words under them", async ({ page }) => {
+  for (const width of [1920, 1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/?team=flyquest-red&map=haven");
+    await page.locator(".kpi-strip").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const overlaps = await page.locator(".kpi-strip > div").evaluateAll((cells) => cells.map((cell) => {
+      const [number, words] = [cell.querySelector("strong")!, cell.querySelector("span")!];
+      const style = getComputedStyle(number);
+      const pen = document.createElement("canvas").getContext("2d")!;
+      pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const tail = pen.measureText(number.textContent!).actualBoundingBoxDescent;
+      const mark = document.createElement("i");
+      mark.style.cssText = "display:inline-block;width:0;height:0";
+      number.append(mark);
+      const baseline = mark.getBoundingClientRect().bottom;
+      mark.remove();
+      return { number: number.textContent, overlap: Math.round((baseline + tail - words.getBoundingClientRect().top) * 10) / 10 };
+    }));
+    expect(overlaps).toHaveLength(4);
+    for (const { number, overlap } of overlaps) expect(overlap, `${number} runs into its words at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});

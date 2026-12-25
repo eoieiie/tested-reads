@@ -2025,7 +2025,7 @@ body.printing-player .roster-card-head .agent-badge { width: 30px; height: 30px;
   .side-nav-summary { color: var(--ink-2); font-size: 12px; }
   .side-nav-summary span { display: block; }
   .kpi-strip { margin: 20px 0; }
-  .kpi-strip strong { font-size: 44px; font-weight: 700; }
+  .kpi-strip strong { margin: -4px 0 4px; font-size: 44px; font-weight: 700; }
   .kpi-strip span { font-size: 13px; }
   .today-also { grid-template-columns: 18px 78px minmax(0, 1fr); }
   @media (min-width: 1024px) {
