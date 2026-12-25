@@ -218,6 +218,9 @@ export function placeMarkers(
   });
 }
 
+/** The two weights the map labels are drawn in. */
+const mapFonts = ["600 13px Barlow", "700 22px Barlow"];
+
 /** Redraw only when the independently sized map area changes materially. */
 export function observeMap(canvas: HTMLCanvasElement, data: MapData, selected?: MapHighlight, markers: { number: number; u: number; v: number }[] = [], printCanvas?: HTMLCanvasElement, printDrawSize?: number): ResizeObserver {
   const area = canvas.parentElement!;
@@ -232,6 +235,16 @@ export function observeMap(canvas: HTMLCanvasElement, data: MapData, selected?: 
   };
   drawMap(canvas, data, selected, markers);
   redrawPrint();
+  // Canvas text keeps the font it was drawn with, so draw once more when Barlow arrives after the map.
+  // When it never arrives the first drawing stays.
+  const fonts = canvas.ownerDocument?.fonts;
+  if (fonts && !mapFonts.every((font) => fonts.check(font))) {
+    Promise.all(mapFonts.map((font) => fonts.load(font))).then(() => {
+      if (!canvas.isConnected) return;
+      drawMap(canvas, data, selected, markers);
+      redrawPrint();
+    }, () => undefined);
+  }
   const observer = new ResizeObserver(() => {
     const bounds = area.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) return;
