@@ -46,6 +46,38 @@ test("picking a team that has no reads never lands on empty headings", async ({ 
   await expect(page.locator(".page-content")).not.toBeEmpty();
 });
 
+test("a team without reads opens on its own data, not on the Cloud9 roster", async ({ page }) => {
+  await page.goto("/?team=flyquest-red&map=haven");
+  // Roso GC has one match and no page of its own, so the roster is all there is to open.
+  for (const [team, view] of [["team-heretics", "operator"], ["evictix-gc", "operator"], ["roso-gc", "players"]]) {
+    await page.getByRole("combobox", { name: "Team" }).selectOption(team);
+    await expect(page).toHaveURL(new RegExp('team=' + team + '&'));
+    await expect(page.locator(".side-nav-item.active")).toHaveAttribute("data-view", view);
+  }
+});
+
+test("a page the app picked does not follow to the next team, and a page the reader picked does", async ({ page }) => {
+  await page.goto("/?team=flyquest-red&map=haven");
+  const team = page.getByRole("combobox", { name: "Team" });
+  const active = page.locator(".side-nav-item.active");
+  await team.selectOption("team-heretics");
+  await expect(active).toHaveAttribute("data-view", "operator");
+  await team.selectOption("fnatic");
+  await expect(active).toHaveAttribute("data-view", "today");
+  await page.locator('.side-nav-item[data-view="operator"]').click();
+  await team.selectOption("sentinels");
+  await expect(page.getByText(/matches on Abyss/).first()).toBeVisible();
+  await expect(active).toHaveAttribute("data-view", "operator");
+});
+
+test("changing to a map with reads opens Use today again", async ({ page }) => {
+  await page.goto("/?team=hyperspeed-golden&map=bind");
+  const active = page.locator(".side-nav-item.active");
+  await expect(active).not.toHaveAttribute("data-view", "today");
+  await page.getByRole("combobox", { name: "Map" }).selectOption("split");
+  await expect(active).toHaveAttribute("data-view", "today");
+});
+
 test("the Habits page shows a heading only above something", async ({ page }) => {
   await installLists(page, { weak_spots: [fakeRead("Fake weak spot", "weak_spot", "f")] });
   await page.goto("/?data=fake&team=fake-bravo&map=fakemapa&view=habits");

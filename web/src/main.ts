@@ -118,6 +118,12 @@ if (mount) {
   let mouseHeld = false;
   let focusMark: FocusMark | null = null;
   const openCoachActions = new Set<string>();
+  // The page the app opened itself because the asked one was empty. The next team or map starts from Use today again.
+  let pickedView: ViewId | null = null;
+  const leavePickedView = (): void => {
+    if (state && state.view === pickedView) state.view = "today";
+    pickedView = null;
+  };
   let exampleProfileActive = false;
   let lastTodayContext = "";
   let lastTodayOrder = "";
@@ -760,7 +766,10 @@ if (mount) {
     const headline = difference === null ? "—" : `${difference >= 0 ? "+" : ""}${(difference * 100).toFixed(1)}pp`;
     const teamCount = index.groups.vct.length + index.groups.gc.length;
     if (!pages.some((page) => page.view === state!.view && page.show)) {
-      state.view = pages.find((page) => page.show && page.view !== "brief" && (page.view !== "habits" || hasHabits))?.view ?? "today";
+      // The Players page is the Cloud9 roster, so it opens only when the chosen team has nothing of its own.
+      const filled = pages.filter((page) => page.show && page.view !== "brief" && (page.view !== "habits" || hasHabits));
+      state.view = (filled.find((page) => page.view !== "players") ?? filled[0])?.view ?? "today";
+      pickedView = state.view;
       updateUrl(false);
     }
     const scope = state.view === "operator"
@@ -992,6 +1001,7 @@ if (mount) {
       if (!nextTeam || !index) return;
       state.team = nextTeam.slug;
       state.map = openingMap(index, nextTeam);
+      leavePickedView();
       state.item = "";
       activeMapHighlight = null;
       operatorLayerActive = false;
@@ -1002,6 +1012,7 @@ if (mount) {
       void loadView();
     } else if (target.name === "map") {
       state.map = target.value;
+      leavePickedView();
       state.item = "";
       activeMapHighlight = null;
       operatorLayerActive = false;
@@ -1137,6 +1148,7 @@ if (mount) {
       const view = button.dataset.view as ViewId | undefined;
       if (!view || !["today", "attack", "utility", "situations", "pool", "habits", "players", "operator"].includes(view)) return;
       state.view = view;
+      pickedView = null;
       state.tab = view === "players" ? "players" : view === "utility" ? "utility" : view === "habits" || view === "operator" ? "habits" : "attack_plan";
       habitView = "players";
       state.item = "";
@@ -1223,6 +1235,7 @@ if (mount) {
       coachStore.dismissQuestion();
       state.tab = choice === "operator" ? "habits" : choice;
       state.view = choice === "operator" ? "operator" : choice === "habits" || choice === "weak_spots" ? "habits" : "today";
+      pickedView = null;
       habitView = "players";
       state.item = "";
       state.notice = "";
@@ -1304,6 +1317,7 @@ if (mount) {
   window.addEventListener("popstate", () => {
     if (!index) return;
     state = parseUrlState(window.location.search, index);
+    pickedView = null;
     watchPanelOpen = Boolean(state.item);
     watchPanelLocation = "";
     void loadView();
