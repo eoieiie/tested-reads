@@ -160,6 +160,53 @@ test("Rounds to watch survives a reload, Back and Forward", async ({ page }) => 
   await expect(page).not.toHaveURL(/watch=1/);
 });
 
+test("only maps the team has played are requested", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const match = new URL(request.url()).pathname.match(/\/data\/teams\/100-thieves-gc\/(\w+)\.json$/);
+    if (match && match[1] !== "profile") asked.push(match[1]);
+  });
+  await page.goto("/?team=100-thieves-gc&map=abyss");
+  await expect(page.locator("footer")).toBeVisible();
+  const played = await page.evaluate(async () => {
+    const index = await fetch("./data/index.json").then((response) => response.json());
+    return [...index.groups.vct, ...index.groups.gc].find((entry: { slug: string }) => entry.slug === "100-thieves-gc").maps.map((entry: { map: string }) => entry.map);
+  });
+  expect(asked).toContain("abyss");
+  expect(asked.filter((map) => !played.includes(map))).toEqual([]);
+});
+
+test("the browser tab carries the product name", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("Tested Reads · Opponent scouting");
+});
+
+test("on a phone the chosen menu item stays in view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const inView = (): Promise<boolean> => page.locator(".side-nav-item.active").evaluate((item) => {
+    const box = item.getBoundingClientRect();
+    return box.left >= 0 && box.right <= window.innerWidth;
+  });
+  await page.goto("/?team=flyquest-red&map=haven");
+  expect(await inView()).toBe(true);
+  await page.locator('.side-nav-item[data-view="pool"]').click();
+  await expect(page).toHaveURL(/view=pool/);
+  await expect.poll(inView).toBe(true);
+  await page.reload();
+  await expect(page.locator(".side-nav-item.active")).toHaveAttribute("data-view", "pool");
+  await expect.poll(inView).toBe(true);
+  expect(await page.evaluate(() => window.scrollX)).toBe(0);
+});
+
+test("on a phone no team's figures push the page sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const search of ["?team=evil-geniuses&map=abyss", "?team=leviat-n-esports&map=bind", "?team=swimtrek-blue&map=bind&view=situations"]) {
+    await page.goto(`/${search}`);
+    await expect(page.locator("footer")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), search).toBe(390);
+  }
+});
+
 test("a situation nobody played is said in words, never as 0 of 0", async ({ page }) => {
   const main = page.locator("main");
   const timeout = main.getByRole("heading", { name: "Right after a timeout" });

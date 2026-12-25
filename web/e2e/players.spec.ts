@@ -5,6 +5,8 @@ test("player cards use the group roster, fall back by map and print one card", a
     const response = await route.fetch();
     const data = await response.json();
     data.players = { vct: "players/vct.json" };
+    const team = data.groups.vct.find((entry: { slug: string }) => entry.slug === "fake-bravo");
+    team.maps.push({ ...team.maps[0], map: "other" });
     await route.fulfill({ response, json: data });
   });
   await page.route("**/data-fake/players/vct.json", (route) => route.fulfill({ json: {

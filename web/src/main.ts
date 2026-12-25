@@ -512,6 +512,12 @@ if (mount) {
     closingNoteKey = "";
     rememberFocus();
     draw();
+    // On a phone the menu scrolls sideways; a redraw must not leave the chosen item out of view.
+    const menu = mount.querySelector<HTMLElement>(".side-nav");
+    const chosen = menu?.querySelector<HTMLElement>(".side-nav-item.active");
+    if (menu && chosen && menu.scrollWidth > menu.clientWidth) {
+      menu.scrollLeft += chosen.getBoundingClientRect().left - menu.getBoundingClientRect().left - (menu.clientWidth - chosen.offsetWidth) / 2;
+    }
     if (focusMark) returnFocus(mount, focusMark);
     focusMark = null;
   };
@@ -831,7 +837,7 @@ if (mount) {
       if (currentRequest !== requestNumber) return;
       const currentMap = state.map;
       const fallbackMaps = new Set((nextRoster?.roster ?? []).map((player) => playerMap(player, currentMap))
-        .filter((map): map is string => Boolean(map && map !== currentMap)));
+        .filter((map): map is string => Boolean(map && map !== currentMap && team.maps.some((entry) => entry.map === map))));
       const fallbackData = await Promise.all([...fallbackMaps].map(async (map) => {
         try {
           return [map, await loadTeamMap(dataRoot, team.slug, map)] as const;
