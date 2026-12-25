@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IndexData } from "./data";
-import { parseUrlState, serializeUrlState } from "./state";
+import { openingMap, parseUrlState, serializeUrlState } from "./state";
 
 const index: IndexData = {
   generated_at: "2026-01-01T00:00:00Z",
@@ -104,5 +104,24 @@ describe("URL state", () => {
     expect(state.sit).toEqual({ side: "attack", round: "gun", buy: "full", score: "behind", ults: "2+" });
     expect(parseUrlState(serializeUrlState(state, ""), index).sit).toEqual(state.sit);
     expect(parseUrlState("?tab=utility", index).sit).toBeUndefined();
+  });
+
+  it("opens a team on its default or first map, or on its most played map when the first has one half of defence or less", () => {
+    const teams = {
+      ...index,
+      groups: {
+        vct: [{ team: "Alpha", slug: "alpha", maps: [{ map: "abyss", def_rounds: 9 }, { map: "lotus", def_rounds: 71 }, { map: "split", def_rounds: 71 }] }],
+        gc: [
+          { team: "Bravo GC", slug: "bravo-gc", maps: [{ map: "abyss", def_rounds: 50 }, { map: "haven", def_rounds: 12 }] },
+          { team: "Delta GC", slug: "delta-gc", maps: [{ map: "ascent", def_rounds: 13 }, { map: "lotus", def_rounds: 71 }] },
+        ],
+      },
+    };
+    expect(openingMap(teams, teams.groups.vct[0])).toBe("lotus");
+    expect(openingMap(teams, teams.groups.gc[0])).toBe("haven");
+    expect(openingMap(teams, teams.groups.gc[1])).toBe("ascent");
+    expect(openingMap(teams, undefined)).toBe("");
+    expect(parseUrlState("?team=alpha", teams)).toMatchObject({ team: "alpha", map: "lotus", notice: "" });
+    expect(parseUrlState("?team=alpha&map=abyss", teams)).toMatchObject({ map: "abyss" });
   });
 });

@@ -56,7 +56,7 @@ import {
 } from "./format";
 import { densityColors, densityLegendLabels, densityThresholds, observeMap, mapRenderMode, routeCallout, type MapHighlight } from "./map";
 import { markFocus, returnFocus, type FocusMark } from "./focus";
-import { parseUrlState, serializeUrlState, type AppState, type TabId, type ViewId } from "./state";
+import { openingMap, parseUrlState, serializeUrlState, type AppState, type TabId, type ViewId } from "./state";
 import {
   cardFacets,
   cardKey,
@@ -989,9 +989,9 @@ if (mount) {
     state.notice = "";
     if (target.name === "team") {
       const nextTeam = allTeams().find((entry) => entry.slug === target.value);
-      if (!nextTeam) return;
+      if (!nextTeam || !index) return;
       state.team = nextTeam.slug;
-      state.map = nextTeam.maps[0]?.map ?? "";
+      state.map = openingMap(index, nextTeam);
       state.item = "";
       activeMapHighlight = null;
       operatorLayerActive = false;

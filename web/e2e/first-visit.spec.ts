@@ -264,3 +264,14 @@ test("a player whose lane comes from another map still gets a sentence", async (
     expect(await other.locator(".player-brief-line, .player-status").count()).toBeGreaterThan(0);
   }
 });
+
+test("picking a team opens the map with the most of its rounds, not an empty one", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Team" }).selectOption("cloud9-gc");
+  await expect(page).toHaveURL(/team=cloud9-gc&map=lotus/);
+  await expect(page.locator(".hero .selection-period")).toHaveText("6 matches · Jul 2026 – Aug 2026");
+  await page.getByRole("combobox", { name: "Team" }).selectOption("flyquest-red");
+  await expect(page).toHaveURL(/team=flyquest-red&map=haven/);
+  await page.goto("/?team=cloud9-gc");
+  await expect(page).toHaveURL(/map=lotus/);
+});
