@@ -59,12 +59,12 @@ def render_numbers(index: dict[str, Any]) -> str:
                 output.append(f"{label}: {rates}{eligible}")
     if card_results:
         lines.append(
-            "Public-card test of selected cards on eligible casts in the latest match "
+            "Public-card test of selected utility cards on eligible casts in the latest match "
             "(series-cluster bootstrap intervals): " + "; ".join(card_results) + "."
         )
     if first_screen_results:
         lines.append(
-            "First-screen test: Use today cards picked from earlier matches held in the team's latest match: "
+            "First-screen test: Use today utility cards picked from earlier matches held in the team's latest match: "
             + "; ".join(first_screen_results) + "."
         )
     scopes = []
@@ -89,7 +89,7 @@ def render_numbers(index: dict[str, Any]) -> str:
     team_specific = index.get("team_specific_headline", {})
     if team_specific.get("vct") is True and team_specific.get("gc") is True:
         lines.append(
-            "Other-team check: They are specific to the team: with another team's history in place of theirs, "
+            "Other-team check: Utility reads are specific to the team: with another team's history in place of theirs, "
             "the hit rate falls below the league baseline."
         )
     return "\n\n".join(lines)

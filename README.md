@@ -28,7 +28,7 @@ Route in: Mid Doors · 6 of 11 attacker moves into C Garage in FlyQuest Red's de
 
 ## How the reads are checked
 
-Each public card needs at least eight rounds, with the league rate outside the team's Wilson 95% interval; the method and results below are generated from `web/public/data/index.json` by `.venv/bin/python tools/readme_numbers.py`.
+Each public card needs at least eight rounds, with the league rate outside the team's Wilson 95% interval; the method and results below are generated from `web/public/data/index.json` by `.venv/bin/python tools/readme_numbers.py`, except the one-time test, which `pipeline/jobs/frozen_final_job.py` scored.
 
 Each utility read is built from earlier matches and tested on the team's latest match against a league baseline from matches before it.
 
@@ -38,13 +38,15 @@ The public-card and first-screen tests choose cards with the same selection code
 
 Prediction test without public-card selection thresholds: utility reads from earlier matches held in each team's latest match more often than a league baseline: +5.2 pp in VCT (95% CI +2.1 pp to +7.9 pp), +6.2 pp in Game Changers (95% CI +2.8 pp to +9.5 pp).
 
-Public-card test of selected cards on eligible casts in the latest match (series-cluster bootstrap intervals): VCT: 79 cards, 615 rounds (card-rounds), 43.6% hit rate versus 21.3% league baseline, +22.3 pp (95% CI +16.1 pp to +27.9 pp); 79 of 109 selected cards had an eligible cast in the latest match; Game Changers: 56 cards, 455 rounds (card-rounds), 51.0% hit rate versus 22.1% league baseline, +28.9 pp (95% CI +20.6 pp to +35.7 pp); 56 of 74 selected cards had an eligible cast in the latest match.
+Public-card test of selected utility cards on eligible casts in the latest match (series-cluster bootstrap intervals): VCT: 79 cards, 615 rounds (card-rounds), 43.6% hit rate versus 21.3% league baseline, +22.3 pp (95% CI +16.1 pp to +27.9 pp); 79 of 109 selected cards had an eligible cast in the latest match; Game Changers: 56 cards, 455 rounds (card-rounds), 51.0% hit rate versus 22.1% league baseline, +28.9 pp (95% CI +20.6 pp to +35.7 pp); 56 of 74 selected cards had an eligible cast in the latest match.
 
-First-screen test: Use today cards picked from earlier matches held in the team's latest match: VCT: 43.0% versus 20.5% league baseline, +22.5 pp (95% CI +15.8 pp to +28.7 pp); 73 of 100 first-screen cards had an eligible cast in the latest match; Game Changers: 53.3% versus 23.0% league baseline, +30.3 pp (95% CI +20.7 pp to +38.5 pp); 52 of 70 first-screen cards had an eligible cast in the latest match.
+First-screen test: Use today utility cards picked from earlier matches held in the team's latest match: VCT: 43.0% versus 20.5% league baseline, +22.5 pp (95% CI +15.8 pp to +28.7 pp); 73 of 100 first-screen cards had an eligible cast in the latest match; Game Changers: 53.3% versus 23.0% league baseline, +30.3 pp (95% CI +20.7 pp to +38.5 pp); 52 of 70 first-screen cards had an eligible cast in the latest match.
+
+One-time test on later dates: with the card rules locked first, VCT cards chosen once from the first two thirds of match dates (88 matches) were scored on the last third (42 matches): 25.1% versus 20.0% league, +5.0 pp (95% CI -3.3 pp to +13.9 pp); 17 of the 42 selected cards had an eligible cast on those dates, and no Game Changers cards were selected.
 
 Public-card test scope: The card test scores Use today reads on the selected map. VCT: 73 of 100 Use today utility reads on the map had a cast in the held-out match; 567 card-rounds over 349 distinct rounds in 40 matches; Game Changers: 52 of 70 Use today utility reads on the map had a cast in the held-out match; 424 card-rounds over 251 distinct rounds in 25 matches.
 
-Other-team check: They are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.
+Other-team check: Utility reads are specific to the team: with another team's history in place of theirs, the hit rate falls below the league baseline.
 
 ## Open the demo
 

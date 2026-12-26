@@ -39,7 +39,7 @@ def test_render_numbers_uses_index_values_and_group_labels() -> None:
 
     assert "+20.0 pp in VCT (95% CI +5.0 pp to +35.0 pp)" in result
     assert "+15.0 pp in Game Changers (95% CI +4.0 pp to +23.0 pp)" in result
-    assert "They are specific to the team: with another team's history in place of theirs" in result
+    assert "Other-team check: Utility reads are specific to the team: with another team's history in place of theirs" in result
     assert _index()["method"] in result
     assert "placebo" not in result.casefold()
     assert "Descriptive" not in result
@@ -47,7 +47,7 @@ def test_render_numbers_uses_index_values_and_group_labels() -> None:
     assert "Not passed" not in result and "Not built" not in result
     without_team_specific = _index()
     without_team_specific["team_specific_headline"] = {"vct": True, "gc": False}
-    assert "They are specific to the team" not in render_numbers(without_team_specific)
+    assert "specific to the team" not in render_numbers(without_team_specific)
 
 
 def test_render_numbers_reports_public_card_scope_without_significance() -> None:
@@ -182,7 +182,7 @@ def test_first_screen_and_public_card_results_include_eligible_counts() -> None:
     assert "12 of 15 selected cards had an eligible cast in the latest match" in rendered
     assert "6 of 9 selected cards had an eligible cast in the latest match" in rendered
     first_screen = next(line for line in rendered.split("\n\n") if line.startswith("First-screen test:"))
-    assert "Use today cards picked from earlier matches" in first_screen
+    assert "Use today utility cards picked from earlier matches" in first_screen
     assert "VCT: 65.0% versus 35.0% league baseline, +30.0 pp (95% CI +10.0 pp to +40.0 pp)" in first_screen
     assert "8 of 10 first-screen cards had an eligible cast in the latest match" in first_screen
     assert "Game Changers: 75.0% versus 45.0% league baseline, +30.0 pp (95% CI +15.0 pp to +45.0 pp)" in first_screen
